@@ -1,3 +1,4 @@
+import {Avatar, Author, Glyph} from './person.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {api} from '../src/api.mjs';
 import {createElement, Fragment, createContext, useContext, useEffect, useRef, useState} from '../vendor/ui.js';
@@ -65,21 +66,34 @@ export function CardFace({item,promoted}) {
     </div>
   </>;
 }
-export function Meeting({item,selected,go,top}) {
-  const hash = '#meeting-'+item.id;
+export function Meeting({item,selected,go,top,own=false}) {
+  const {liked,count}=interestStats(item,useContext(LikesContext));
+  const hash='#meeting-'+item.id;
   return <article>
-    <a className="row" data-promoted={top || undefined} aria-description={top?'В топе':undefined} href={hash} aria-current={selected || undefined} onClick={e=>{
-      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      go(hash);
-    }}>
-      <CardFace item={item} promoted={top}/>
+    <a className="event-row" data-promoted={top||undefined} href={hash} aria-current={selected||undefined}
+      onClick={e=>{
+        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();go(hash);
+      }}>
+      {!own&&(item.photo||item.image||item.design&&item.design!=='plain'
+        ? <Cover item={item}/> : <Avatar person={item}/>)}
+      <div className="event-content">
+        <div className="event-top">
+          {!own&&<Author person={item}/>}
+          <span className="attendance" data-liked={liked||undefined}>
+            {liked?'Я бы пошёл':count?'Хотят пойти':'Пока никого'}
+            {count>0&&<><Glyph name="check" size={16}/>{count}</>}
+          </span>
+        </div>
+        <h2>{top&&'🔥 '}{item.title}</h2>
+        <div className="event-meta"><Time item={item}/><span>·</span><span>{item.shortPlace||item.place}</span></div>
+      </div>
     </a>
   </article>;
 }
 export function Hero({item,mini=false,promoted}){
   const design=designOf(item),src=photoSource(item);
-  const cover=<Cover item={item}/>;
+  const cover=item.scene==='stories'?<div className="cover mock-cover" role="img" aria-label="Кот на диване">🐈</div>:<Cover item={item}/>;
   return <div className={'hero'+(mini?' mini':'')} data-design={design}>
     {src && design==='plain' && <div className="blur"><img key={src} alt="" src={src} onError={e=>{e.currentTarget.hidden=true;}}/></div>}
     {promoted ? <div className="hot-cover">

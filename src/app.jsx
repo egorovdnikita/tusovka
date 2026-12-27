@@ -1,11 +1,14 @@
+import {Profile} from './profile.jsx';
+import {Avatar,Author,Glyph} from './person.jsx';
+import {loadProfile} from './identity.js';
+import {samples,presentExamples} from './samples.js';
 import {useMeetings} from './use-meetings.jsx';
 import {api, editableImage, staticDemo} from '../src/api.mjs';
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider, Button} from '../vendor/ui.js';
 import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
-import {ended, fromMessage, repeatDraft, readInvitation} from '../src/experience.mjs';
+import {occurrence, ended, fromMessage, repeatDraft, readInvitation} from '../src/experience.mjs';
 import {examples, when} from '../src/meetings.mjs';
-import {board, compact, icon, Action, RoundButton} from './ui.jsx';
-import {BottomSheet} from './sheets.jsx';
+import {board, compact, Action} from './ui.jsx';
 import {LikesContext, Meeting} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu} from './meeting-menu.jsx';
@@ -46,7 +49,22 @@ function App({restart,logout}) {
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
   const {created,status,reload,accept,updateDetail,forget,revision}=useMeetings();
-  const [prefs,setPrefs]=useState(()=>board?{likes:{},views:{}}:loadPrefs());
+  const [fixtures]=useState(()=>samples(Date.now()));
+  const [prefs,setPrefs]=useState(()=>board?{likes:{[occurrence(fixtures[3])]:true},views:{}}:loadPrefs());
+  const [profile,setProfile]=useState(loadProfile);
+  useEffect(()=>{
+    const sync=()=>setProfile(loadProfile());
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[]);
+  const [step,setStep]=useState('view');
+  const [showExamples,setExamples]=useState(()=>{
+    try{return localStorage.getItem('tusovki.hide-examples')!=='yes';}catch{return true;}
+  });
+  function toggleExamples(){
+    setExamples(!showExamples);
+    try{localStorage.setItem('tusovki.hide-examples',showExamples?'yes':'no');}catch{}
+  }
   const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
   function selectCommunity(place){
     close();
@@ -101,7 +119,8 @@ function App({restart,logout}) {
     document.addEventListener('visibilitychange',update);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[]);
-  const items = (board?created:[...created,...demoItems,...cityExamples]).filter(item=>!Object.hasOwn(reports,item.id));
+  const publicItems=presentExamples(created,showExamples&&!api.moderation,fixtures);
+  const items = (board?publicItems:[...created,...demoItems,...cityExamples]).filter(item=>!Object.hasOwn(reports,item.id));
   function leavePanel() {
     setToast('');
     history.replaceState({},'',location.href.split('#')[0]);
@@ -131,6 +150,7 @@ function App({restart,logout}) {
     notify(persisted?'Скрытые встречи снова видны':'Встречи возвращены до перезагрузки');
   }
   const choosing = hash==='#communities';
+  const personal=hash==='#mine'&&!api.moderation;
   const mine=!staticDemo&&(hash==='#mine'||(board&&api.moderation&&hash==='#moderation'));
   // При выборе вуза из формы сохраняем в ней даже загруженное фото.
   const editorHash = choosing ? history.state?.editor : hash;
@@ -181,15 +201,17 @@ function App({restart,logout}) {
     const key=active.theme;
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
-  const open = !!active || !!checking || editing || choosing || mine;
+  const open = !!active || !!checking || editing || choosing || mine || personal;
   const login=board&&api.moderation&&!api.signedIn&&(mine||editing);
-  const panelTitle = login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?(seed?.original?'Изменить встречу':seed?.repeat?'Повтор встречи':'Новая встреча'):active?.title;
+  const profileTitle=step==='code'?'Код из СМС':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
+  const panelTitle = personal?profileTitle:login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?(seed?.original?'Изменить встречу':seed?.repeat?'Повтор встречи':'Новая встреча'):active?.title;
   function notify(message,ms=2600) {
     clearTimeout(timer.current);
     setToast(message);
     timer.current = setTimeout(()=>setToast(''),ms);
   }
   function go(next) {
+    if(next==='#mine')setStep('view');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
     const editor=next==='#communities' && editing ? editorHash : undefined;
@@ -199,6 +221,7 @@ function App({restart,logout}) {
     setHash(next);
   }
   function close() {
+    if(personal&&step!=='view'){setStep(step==='code'?'edit':'view');return;}
     if(choosing && editing){go(editorHash);return;}
     if (history.state?.panel) history.back();
     else {
@@ -236,6 +259,7 @@ function App({restart,logout}) {
   useEffect(()=>{
     const resize = ()=>setMobile(compact.matches);
     const navigate = ()=>{
+      if(location.hash!=='#mine')setStep('view');
       if(location.hash.startsWith('#draft='))setSeed(incomingDraft());
       else if(location.hash==='#create')setSeed(undefined);
       setHash(location.hash);
@@ -250,31 +274,33 @@ function App({restart,logout}) {
     };
   },[]);
   useEffect(()=>{
-    if (!open || mobile) return;
+    if (!open) return;
     const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer')) close();};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
-  },[open,mobile,hash]);
+  },[open,mobile,hash,step]);
   useLayoutEffect(()=>{
     if (open) {
-      if(mobile)return;
       panel.current.scrollTop=0;
-      panel.current.focus({preventScroll:true});
+      if(step!=='code')panel.current.focus({preventScroll:true});
     } else {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
       if (hash && hash!=='#map' && !status) notify('Встреча недоступна или удалена');
     }
-  },[hash,mobile,open,status]);
+  },[hash,mobile,open,step]);
   function content(dismiss,exit=after=>after()){
-    return <aside id="side" ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
+    return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
+        {active&&<div className="person-title"><Avatar person={active.mine&&profile?profile:active}/><Author person={active.mine&&profile?profile:active}/></div>}
         {active ? <MeetingMenu edit={edit} remove={remove} notify={notify} key={active.id} item={active} repeat={repeat} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
-        <RoundButton name="close" className="glass" label="Закрыть" id="close" size={24} onClick={dismiss}/>
+        <button type="button" id="close" aria-label="Закрыть" onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
       </div>
       {login && <Access restart={restart}/>}
-      {mine && !login && <section className="mine">
+      {personal&&<Profile profile={profile} update={setProfile} created={created.filter(item=>item.mine)} signedIn={api.signedIn}
+        {...{step,setStep,go,notify,now,logout,status,showExamples,toggleExamples}}/>}
+      {mine && !personal && !login && <section className="mine">
         {board?<><small>{api.moderator?'Вход модератора действует до 15 минут.':'Управляйте встречами в этом браузере до 14 дней после окончания последней встречи. При выходе или очистке данных сайта доступ пропадёт.'}</small>
           {api.signedIn && <Button family="neutral" size="s" onClick={logout}>Выйти</Button>}</>:<small>Созданные в этой сессии. Закрытые видны только вам.</small>}
         {board && <a href={new URL('../credits.html',import.meta.url).href}>Лицензии</a>}
@@ -298,25 +324,14 @@ function App({restart,logout}) {
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
-      <Feed status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
-      <nav id="dock" inert={open&&mobile} aria-label="Основная навигация">
-        {[['timeline','posts-carousel-vertical','Лента'],['create','add-circle','Создать']].map(([id,name,label])=>{
-          const current=editing ? id==='create' : id==='timeline';
-          return <Button key={id} id={id} family="static" size="s" className="nav-item"
-            aria-label={id==='create'?'Создать встречу':label} aria-current={current?'page':undefined}
-            onClick={()=>{
-              if(id==='create')return createMeeting();
-              if(open)return close();
-              window.scrollTo({top:0,behavior:'smooth'});
-            }}><span>{icon(name,24)}{label}</span></Button>;
-        })}
+      <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
+      <nav id="dock" hidden={open&&mobile} aria-label="Основная навигация">
+        <Button id="create" family="static" className="primary-pill" aria-label="Создать встречу"
+          startIcon={<Glyph name="add" size={24}/>} onClick={createMeeting}>Создать</Button>
       </nav>
-      {open && (mobile ?
-        <BottomSheet key={hash} label={panelTitle} close={close}>
-          {(dismiss,exit)=><>{content(dismiss,exit)}{toast && <div id="toast" role="status">{toast}</div>}</>}
-        </BottomSheet> : content(close))}
+      {open && content(close)}
     </div>
-    {toast && !(mobile && open) && <div id="toast" role="status">{toast}</div>}
+    {toast && <div id="toast" role="status">{toast}</div>}
     </LikesContext.Provider>
   </BoxUIProvider>;
 }

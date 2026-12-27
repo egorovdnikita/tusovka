@@ -1,5 +1,6 @@
+import {Avatar,Glyph} from './person.jsx';
 import {staticDemo} from '../src/api.mjs';
-import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef, Button, Icon} from '../vendor/ui.js';
+import {createElement, useState, Fragment as ReactFragment, useLayoutEffect, useRef, Button} from '../vendor/ui.js';
 import {communities} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
@@ -10,16 +11,18 @@ import {Meeting} from './cards.jsx';
 function CommunityMark({place}) {
   return place.logo && !staticDemo
     ? <img className="place-mark" data-school={place.id} width="28" height="28" src={'assets/'+place.logo} alt=""/>
-    : <span className="place-mark">{icon(place.icon||'square-academic-cap',20)}</span>;
+    : <span className="place-mark" data-school={place.id}>{icon(place.icon||'square-academic-cap',20)}</span>;
 }
 
-function CommunityTitle({current,open,toggle}) {
+function CommunityTitle({current,open,toggle,profile,go,search,showSearch}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
-    <h1>Тусовки</h1>
+    <h1 className="sr-only">Тусовки</h1>
     <button type="button" className="select-community" title={current.name} aria-haspopup="dialog"
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
-      <CommunityMark place={current}/><span>{current.name}</span><Icon name="alt-arrow-down" size={24} iconStyle="linear"/>
+      <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
+    <button className="show-search" type="button" aria-label="Поиск встреч" aria-expanded={search} onClick={()=>showSearch(!search)}>{icon('magnifier',20)}</button>
+    <button className="profile-link" type="button" aria-label="Профиль" onClick={()=>go('#mine')}><Avatar person={profile}/></button>
   </div>;
 }
 
@@ -39,7 +42,7 @@ export function CommunityList({current,select}) {
 
 function CategoryStrip({items,topic,setTopic}) {
   const ref=useRef();
-  const ids=rankThemes(items);
+  const ids=items.some(i=>i.scene)?['','coffee','study','music','games','anime','photo','sport',...(items.some(i=>i.theme==='other')?['other']:[])]:rankThemes(items);
   const order=ids.join('|');
   useLayoutEffect(()=>{
     const el=ref.current;
@@ -75,19 +78,22 @@ function CategoryStrip({items,topic,setTopic}) {
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
   </nav>;
 }
-export function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
+export function Feed({profile,status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
+  const [search,showSearch]=useState(false);
   const results = items.filter(item=>matches(item,topic,query));
+  const examples=results.filter(item=>item.scene);
+  const real=rankFeed(relevance(results.filter(item=>!item.scene),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity}/>
-      <div className="search">
+      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} {...{go,profile,search}} showSearch={on=>{showSearch(on);if(!on)setQuery('');}}/>
+      {search&&<div className="search">
         {icon('magnifier',22)}
-        <input id="query" type="search" placeholder="Поиск встреч" aria-label="Поиск встреч"
+        <input autoFocus id="query" type="search" placeholder="Поиск встреч" aria-label="Поиск встреч"
           maxLength={100} value={query} onChange={e=>setQuery(e.target.value)}
-          onKeyDown={e=>{if(e.key==='Escape')setQuery('')}}/>
-      </div>
+          onKeyDown={e=>{if(e.key==='Escape'){setQuery('');showSearch(false);}}}/>
+      </div>}
       <CategoryStrip key={community.id} {...{items,topic,setTopic}}/>
-      <div className="feed-status" role="status">
+      <div className="feed-status" hidden={!search&&!status&&!staticDemo} role="status">
         <span>{staticDemo?'Демо · встречи вымышлены':status || (board?previewBoard?'Проверка · локально':'Афиша Якутска':'Локальный сервер')}</span>
         {staticDemo && <a href={new URL('../credits.html',import.meta.url).href}>Лицензии</a>}
         {!staticDemo && status && status!=='Загрузка…' && <button type="button" onClick={reload}>Повторить</button>}
@@ -97,8 +103,11 @@ export function Feed({status,reload,createMeeting,community,choosing,toggleCommu
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
     <section id="list" aria-label="Публичные встречи">
-      {rankFeed(relevance(results,now,preferences),now).map(item=><Meeting key={item.id} item={item} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
+      {real.map(item=><Meeting key={item.id} item={item} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
+      {examples.length>0&&real.length>0&&<h2 className="mock-label">Примеры встреч</h2>}
+      {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
     </section>
+    {!!examples.length&&!real.length&&<p className="mock-label">Демо · встречи вымышлены</p>}
     {board && !status && !items.length && !topic && !query ? <section id="empty">
       <h2>Пока нет встреч</h2><p>Создайте первую встречу или выберите другую ленту.</p>
       <Action onClick={createMeeting}>Создать встречу</Action>
