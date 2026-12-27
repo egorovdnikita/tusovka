@@ -303,9 +303,14 @@ test('Лимит учитывает активные встречи, в том �
   sql.prepare('UPDATE meetings SET ends=1 WHERE id=?').run(id);
   const edit=()=>call('meetings/'+id,token,'PUT',entry,{'If-Match':'"1"'});
   assert.equal((await edit()).status,409);
+  const create=()=>call('meetings',token,'POST',{...entry,title:'Новая встреча'});
+  assert.equal((await create()).status,409);
   sql.exec("UPDATE meetings SET blocked=1 WHERE owner='old-0'");
   assert.equal((await edit()).status,200);
-  assert.equal(sql.prepare('SELECT count(*) n FROM meetings').get().n,501);
+  assert.equal((await create()).status,409);
+  sql.exec("UPDATE meetings SET ends=1 WHERE owner='old-1'");
+  assert.equal((await create()).status,201);
+  assert.equal(sql.prepare('SELECT count(*) n FROM meetings').get().n,502);
 });
 
 test('Афиша сообщает режим оформления и не выдаёт реквизиты',async t=>{
