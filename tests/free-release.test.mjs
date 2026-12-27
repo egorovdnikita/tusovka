@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {buildSync} from 'esbuild';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,writeFileSync,rmSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -22,6 +23,13 @@ test('В бесплатный выпуск попадает только гот�
   assert.deepEqual(readdirSync(site).sort(),['index.html','requisites.html','v']);
   const read=file=>readFileSync(join(site,file),'utf8');
   const version=read('index.html').match(/v\/[a-f0-9]{20}\//)[0];
+  // Проверяем импорты уже после замены API на транспорт реального сайта.
+  const entry=join(site,version,'assets/app.js');
+  const linked=buildSync({entryPoints:[entry],platform:'browser',bundle:true,write:false,
+    format:'esm',metafile:true,absWorkingDir:site});
+  assert.ok(Object.hasOwn(linked.metafile.inputs,version+'src/client.mjs'));
+  assert.ok(Object.keys(linked.metafile.inputs).every(name=>name.startsWith(version)));
+  assert.doesNotMatch(linked.outputFiles[0].text,/localhost:|api\.example\.com|data-test-payments/);
   assert.ok(read('requisites.html').includes(version+'style.css'));
   assert.match(read('index.html'),/href="\/requisites.html"/);
   assert.doesNotMatch(readFileSync(join(out,'worker.js'),'utf8'),/promotion_orders|yookassa/i);
