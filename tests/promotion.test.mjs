@@ -62,3 +62,13 @@ test('Срок и стиль сохраняются после перезагр�
   assert.equal(activeUntil(saved,now),now+6*hour);
   assert.equal(quote(legacy,standard,now).price,0);
 });
+
+test('Обычная правка после истечения показа не продлевает топ, явный выбор запускает новый',async()=>{
+  const {freeAppearance}=await import('../src/validation.mjs');
+  const first={...event,...freeAppearance(event,choice,now)};
+  const end=first.promotedUntil;
+  assert.equal(freeAppearance(event,choice,end-1,first).promotedUntil,end);
+  assert.deepEqual(freeAppearance(event,choice,end,first),{design:choice.design});
+  assert.equal(freeAppearance(event,{...choice,renew:true},end,first).promotedUntil,end+6*hour);
+  assert.throws(()=>freeAppearance(event,{...choice,renew:1},end,first));
+});

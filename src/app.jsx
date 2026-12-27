@@ -564,7 +564,7 @@ function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
           {[0,...periods].map(period=>{
             const cost=pay&&quote(item,{design,hours:period},now).price;
             return <button key={period} type="button" disabled={busy} aria-pressed={hours===period}
-              onClick={()=>{setChoice({design,hours:period});showFeed(true);}}>
+              onClick={()=>{setChoice({design,hours:period,renew:!!period&&previous?.promotedHours===period&&!activeUntil(previous,now)});showFeed(true);}}>
               <span className="choice-dot">{hours===period && icon('check-circle',22)}</span>
               <span>{period?'В топе до '+period+' часов':design==='plain'?'Без продвижения':'Только оформление'}</span>
               {pay&&<strong>{cost?cost+' ₽':'Бесплатно'}</strong>}
@@ -580,7 +580,7 @@ function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
         : apply?'Оформление сохранится вместе со встречей.':'Здесь можно примерить оформление и посмотреть карточку в ленте.'}</p>
       <div className="studio-actions">
         {error&&<p role="alert" className="form-error">{error}</p>}
-        {apply?<Action type="button" onClick={()=>{apply({design,hours});hide();}}>Применить</Action>:
+        {apply?<Action type="button" onClick={()=>{apply({design,hours,...(choice.renew&&{renew:true})});hide();}}>Применить</Action>:
           pay&&price>0?<Action type="button" disabled={busy} onClick={()=>pay({design,hours})}>
           {busy?'Проверяем заказ…':'Оплатить '+price+' ₽'}</Action>:
           <Action type="button" onClick={hide}>{pay?'Оставить без изменений':'Закрыть предпросмотр'}</Action>}
@@ -800,7 +800,7 @@ function Editor({publish,now,hidden,seed={}}) {
     description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
 
-  const appearance={design:choice.design,hours:freePeriods(draft,now,seed.original).includes(choice.hours)?choice.hours:0};
+  const appearance={design:choice.design,...(choice.renew&&{renew:true}),hours:freePeriods(draft,now,seed.original).includes(choice.hours)?choice.hours:0};
   const styleLabel=[appearance.design!=='plain'&&designs[appearance.design],
     appearance.hours&&'Топ до '+appearance.hours+' ч'].filter(Boolean).join(' · ');
 

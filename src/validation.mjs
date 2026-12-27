@@ -13,13 +13,15 @@ const fields=['title','date','time','place','group','description','host','listed
 // Клиент выбирает стиль и длительность. Время показа задаёт сервер.
 export function freeAppearance(item,choice,now,previous) {
   if(choice===undefined)return {};
-  if(!choice||typeof choice!=='object'||Array.isArray(choice)||Object.keys(choice).length!==2||
+  if(!choice||typeof choice!=='object'||Array.isArray(choice)||Object.keys(choice).length!==(choice.renew===true?3:2)||
     typeof choice.design!=='string'||!Object.hasOwn(designs,choice.design)||![0,6,24].includes(choice.hours))
     throw new Invalid('Проверьте оформление встречи.');
   const {design,hours}=choice;
   if(!hours)return {design};
   if(!item.listed)throw new Invalid('Для продвижения откройте встречу.');
   const keep=previous?.promotedHours===hours&&activeUntil(previous,now);
+  // Открытая до конца показа форма не должна заново запускать истёкший срок.
+  if(!keep&&previous?.promotedHours===hours&&!choice.renew)return {design};
   if(!keep&&!offers(item,now).includes(hours))throw new Invalid('Выберите доступный срок продвижения.');
   const promotedAt=keep?previous.promotedAt:now;
   const promotedUntil=Math.min(startsAt(item),keep?previous.promotedUntil:now+hours*3600000);
