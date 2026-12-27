@@ -22,7 +22,7 @@ export function reply(data,status=200,headers={}){
   return Response.json(data,{status,headers:out});
 }
 export class Failure extends Error{
-  constructor(status,message){super(message);this.status=status;}
+  constructor(status,message,retry=0){super(message);this.status=status;this.retry=retry;}
 }
 export const fail=(status,message)=>{throw new Failure(status,message);};
 export const missing=()=>fail(404,'Встреча недоступна или удалена.');
@@ -45,7 +45,7 @@ export async function body(req,limit){
     chunks.push(value);
   }
   try{
-    const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await new Blob(chunks).arrayBuffer()));
+    const value=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(await new Blob(chunks).arrayBuffer()));
     if(value && typeof value==='object' && !Array.isArray(value))return value;
   }catch{}
   fail(400,'Некорректный JSON.');

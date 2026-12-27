@@ -203,6 +203,7 @@ async function dispatch(req,env,clock,processor,paymentFetch){
 }
 
 // Для общей афиши принимаем только пиксели. Старый режим JPEG требует отдельного обработчика.
+/** @param {{processor?: Function, clock?: () => number, paymentFetch?: typeof fetch}} [options] */
 export function createWorker({processor,clock=Date.now,paymentFetch=fetch}={}){
   return {
     async scheduled(_event,env){await reconcilePromotions(env,clock,paymentFetch);},
@@ -216,9 +217,11 @@ export function createWorker({processor,clock=Date.now,paymentFetch=fetch}={}){
     try{
       result=await dispatch(req,env,clock,processor,paymentFetch);
     }catch(error){
-      result=error instanceof Invalid||error instanceof Failure
-        ?reply({error:error.message},error.status||400,error.retry?{'Retry-After':String(error.retry)}:{})
-        :unavailable();
+      if(error instanceof Failure){
+        result=reply({error:error.message},error.status,error.retry?{'Retry-After':String(error.retry)}:{});
+      }else if(error instanceof Invalid){
+        result=reply({error:error.message},400);
+      }else result=unavailable();
     }
     result.headers.set('Access-Control-Allow-Origin',site);
     result.headers.set('X-Tusovka-Promotion',promotionMode(env));

@@ -22,7 +22,7 @@ export function dashboard(){
     part('../src/thumbnail.mjs','export const side','export function photoData'),
     read('../src/validation.mjs'),
     // В этой сборке JSON с чужим JPEG никогда не принимаем, даже при ошибке конфигурации.
-    "function jpeg(){throw new Invalid('Передайте пиксели обложки.');}",
+    "function jpeg(_image,_limit){throw new Invalid('Передайте пиксели обложки.');}",
     ...['storage','quota','review','moderation','payments','worker'].map(name=>read('worker/'+name+'.mjs'))
   ].join('\n').replace(/^import \{[^\n]+\} from '[^']+';$/gm,'').replace(/^export (?!default )/gm,'');
   if(/^import |node:|require\(|process\.env|localStorage|document\./m.test(code)||

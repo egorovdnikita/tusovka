@@ -7,6 +7,7 @@ const minute=60000,day=86400000;
 export async function charge(db,actor,now,kind,upload=false){
   const read=kind==='read';
   // Общие гости не расходуют персональный лимит авторов.
+  /** @type {Array<[string, number, number]>} */
   const limits=kind==='visitor'
     ?[['new:'+actor,minute,4],['new-day:'+actor,day,20],['new:global',minute,20],['new-day:global',day,300]]
     :actor===null ? [['guest:minute',minute,120],['guest:day',day,6000]] : read
@@ -37,7 +38,5 @@ export async function charge(db,actor,now,kind,upload=false){
     const [,width]=limits.find(([key])=>key===row.name);
     return Math.ceil(((row.blocked_until+1)*width-now)/1000);
   });
-  const error=new Failure(429,'Лимит пилота исчерпан. Попробуйте позже.');
-  error.retry=Math.max(1,...wait);
-  throw error;
+  throw new Failure(429,'Лимит пилота исчерпан. Попробуйте позже.',Math.max(1,...wait));
 }
