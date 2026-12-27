@@ -1,0 +1,31 @@
+# Локальные данные и настройки
+.env*
+.dev.vars*
+*.key
+*.pem
+*.p12
+*.sqlite*
+*.db*
+*.log
+.data/
+.wrangler/
+.firebase/
+.firebaserc
+wrangler.toml
+node_modules/
+.DS_Store
+# Сборки и локальные вложения
+/dist/
+/release/
+/site/
+/archive/
+*.zip
+*.tar
+*.gz
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.svg
+/assets/app.js
+/assets/camera.js
