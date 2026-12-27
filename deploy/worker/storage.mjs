@@ -1,5 +1,5 @@
 import {decodePixels} from '../../src/thumbnail.mjs';
-import {validate,Invalid,reasons,boardLastDate} from '../../src/validation.mjs';
+import {freeAppearance,validate,Invalid,reasons,boardLastDate} from '../../src/validation.mjs';
 import {startsAt} from '../../src/promotion.mjs';
 import {jpeg} from '../../server/jpeg.mjs';
 
@@ -122,14 +122,16 @@ export function repository(db,now,grant){
     if(String(old.version)!==version)conflict();
     return old;
   }
-  async function save(sid,id,version,input,uploads){
+  async function save(sid,id,version,input,uploads,free=false){
     const current=id?await owner(sid,id,version):null;
-    const {pixels,keepPhoto,...data}=input;
+    const {pixels,keepPhoto,appearance,...data}=input;
+    if(appearance!==undefined&&!free)fail(400,'Оформление при сохранении недоступно.');
     if(keepPhoto!==undefined && (keepPhoto!==true||!current?.photo||pixels!==undefined||data.image))
       fail(400,'Проверьте действие с обложкой.');
     if(!uploads&&current?.photo&&!keepPhoto)fail(409,'Изменение встречи с фото временно отключено.');
     if(pixels!==undefined&&uploads!=='pixels')fail(422,'Загрузка обложек отключена.');
     const {image,...fields}=validate(data,now);
+    Object.assign(fields,freeAppearance(fields,appearance,now,current));
     if(grant?.actor.startsWith('visitor:')&&fields.date>boardLastDate(now))
       fail(400,'Выберите дату в пределах 90 дней.');
     if(image&&typeof uploads!=='function')fail(422,'Загрузка фотографий для пилота отключена.');

@@ -151,8 +151,9 @@ export const api={
   watch:options=>watch(null,options),
   watchDetail:watch,
   async save(input,original){
-    const {image,...other}=input;
+    const {image,appearance,...other}=input;
     const fields=validate(other);
+    if(appearance)fields.appearance=appearance;
     delete fields.theme;
     delete fields.image;
     if(image===null&&original?.photo)fields.keepPhoto=true;

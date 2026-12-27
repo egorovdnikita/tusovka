@@ -73,7 +73,12 @@ export async function boardPreview({payments=false,yookassa=false}={}){
   }).listen(0,'127.0.0.1');
   await once(bridge,'listening');
   const origin='http://localhost:'+bridge.address().port;
-  const server=preview(0,boardBundle(origin,{review:true}));
+  const bundle=boardBundle(origin,{review:true});
+  if(payments||yookassa){
+    const html=bundle.files.get('index.html').toString();
+    bundle.files.set('index.html',Buffer.from(html.replace('<html ','<html data-test-payments="true" ')));
+  }
+  const server=preview(0,bundle);
   await once(server,'listening');
   page='http://127.0.0.1:'+server.address().port;
   return {page,origin,sql,close(){

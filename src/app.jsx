@@ -5,12 +5,13 @@ import {createElement,Fragment,Fragment as ReactFragment,createContext,useContex
 import {communities,cityExamples,loadCommunity,inCommunity} from '../src/communities.mjs';
 import { ended,timing,symbol,localISO,minute,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,interestStats } from '../src/experience.mjs';
 import { storyURL,drawStory } from '../src/story.mjs';
-import { designs,activeUntil,offers,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
+import { startsAt,designs,activeUntil,offers,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
 import { rankThemes, matches, resizePhoto, themes, examples,
   detectTheme, yakutskNow, when, groupTarget, groupLink } from '../src/meetings.mjs';
 
 const board=!!api.board;
 const previewBoard=document.documentElement.dataset.deployment==='review';
+const testPayments=previewBoard&&document.documentElement.dataset.testPayments==='true';
 const limit=(n,min,max)=>Math.max(min,Math.min(n,max));
 const themeIcons = {
   sport:'running',games:'gamepad',anime:'cat',coffee:'cup-hot',music:'music-note',photo:'camera',study:'book',other:'widget'
@@ -516,17 +517,26 @@ function Hero({item,mini=false,promoted}){
     <div className="meta"><Time item={item} expanded/><span className="kind">{themes[item.theme]}</span></div>
   </div>;
 }
-function Studio({item,initial,close,now,pay,busy,error}) {
-  const [choice,setChoice]=useState(initial);
-  const {design,hours,until,price}=quote(item,choice,now);
+function freePeriods(item,now,previous){
   const periods=offers(item,now);
+  if(periods.length===1&&previous?.promotedHours===24&&activeUntil(previous,now))periods.push(24);
+  return periods;
+}
+function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
+  const [choice,setChoice]=useState(initial);
+  const periods=freePeriods(item,now,previous);
+  const offer=quote(item,choice,now);
+  const {design,price}=offer;
+  const hours=periods.includes(choice.hours)?choice.hours:0;
+  const keep=hours&&previous?.promotedHours===hours&&activeUntil(previous,now);
+  const until=keep?Math.min(keep,startsAt(item)):offer.until;
   const [feedPreview,showFeed]=useState(false);
   const preview={...item,design,theme:item.theme || detectTheme(item.title,item.description || '')};
 
   return <BottomSheet label="Выделить встречу" close={close} centered={!compact.matches}>
     {hide=><section className="studio">
       <div className="studio-head">
-        <h3>{pay?'Выделить встречу':'Предпросмотр оформления'}</h3>
+        <h3>{apply?'Оформление встречи':pay?'Выделить встречу':'Предпросмотр оформления'}</h3>
         <RoundButton label="Закрыть оформление" name="close" onClick={hide}/>
       </div>
       <div className="studio-preview">
@@ -540,7 +550,7 @@ function Studio({item,initial,close,now,pay,busy,error}) {
           </div> : <Hero item={preview} mini promoted={!!until}/>}
         </div>
       </div>
-      <h4>Оформление встречи</h4>
+      <h4>Стиль карточки</h4>
       <div className="styles" role="group" aria-label="Оформление">
         {Object.entries(designs).map(([key,name])=>
           <button type="button" key={key} disabled={busy} aria-pressed={design===key}
@@ -552,28 +562,29 @@ function Studio({item,initial,close,now,pay,busy,error}) {
         <h4>Продвижение в ленте</h4>
         <div className="plans" role="group" aria-label="Продвижение">
           {[0,...periods].map(period=>{
-            const cost=quote(item,{design,hours:period},now).price;
+            const cost=pay&&quote(item,{design,hours:period},now).price;
             return <button key={period} type="button" disabled={busy} aria-pressed={hours===period}
               onClick={()=>{setChoice({design,hours:period});showFeed(true);}}>
               <span className="choice-dot">{hours===period && icon('check-circle',22)}</span>
               <span>{period?'В топе до '+period+' часов':design==='plain'?'Без продвижения':'Только оформление'}</span>
-              <strong>{cost?cost+' ₽':'Бесплатно'}</strong>
+              {pay&&<strong>{cost?cost+' ₽':'Бесплатно'}</strong>}
             </button>;
           })}
         </div>
       </>}
       <p className="notice" aria-live="polite">{until
-        ? (pay?'Показ в топе до ':'Пример показа в ленте до ')+timeLabel(until)+'.'
+        ? (apply||pay?'Показ в топе до ':'Пример показа в ленте до ')+timeLabel(until)+'.'
         : !item.listed ? 'Закрытые встречи видны только автору.'
         : !periods.length ? 'Встреча уже началась. Продвижение недоступно.'
         : pay ? price?'Оформление действует до изменения встречи.':'Обычная публикация бесплатна.'
-        : 'Здесь можно примерить оформление и посмотреть карточку в ленте.'}</p>
+        : apply?'Оформление сохранится вместе со встречей.':'Здесь можно примерить оформление и посмотреть карточку в ленте.'}</p>
       <div className="studio-actions">
         {error&&<p role="alert" className="form-error">{error}</p>}
-        {pay&&price>0?<Action type="button" disabled={busy} onClick={()=>pay({design,hours})}>
+        {apply?<Action type="button" onClick={()=>{apply({design,hours});hide();}}>Применить</Action>:
+          pay&&price>0?<Action type="button" disabled={busy} onClick={()=>pay({design,hours})}>
           {busy?'Проверяем заказ…':'Оплатить '+price+' ₽'}</Action>:
           <Action type="button" onClick={hide}>{pay?'Оставить без изменений':'Закрыть предпросмотр'}</Action>}
-        <small>{pay?'Тестовый режим · деньги не списываются.':'Пробные цены. Оплата и продвижение недоступны.'}</small>
+        {pay?<small>Тестовый режим · деньги не списываются.</small>:apply&&<small>{item.listed?'Оформление и продвижение бесплатны':'Оформление бесплатно'}</small>}
       </div>
     </section>}
   </BottomSheet>;
@@ -733,7 +744,8 @@ function Detail({item,notify,like,now,change,reload}) {
       item.listed && <Button family="neutral" size="l" className="story-entry" startIcon={brand('Instagram')}
         onClick={()=>setStory(true)}>Добавить в сторис</Button>}
     {story && item.listed && <Story item={item} close={()=>setStory(false)}/>}
-    {board&&item.mine&&item.listed&&item.checkout&&<Promotion {...{item,now,reload}}/>}
+    {testPayments&&board&&item.mine&&item.listed&&item.checkout&&<Promotion {...{item,now,reload}}/>}
+    {item.mine&&activeUntil(item,now)>0&&!testPayments&&<p className="detail-state">В топе до {timeLabel(activeUntil(item,now))}</p>}
     {item.host && <Info name="user-rounded" title={item.host} caption="Организатор"/>}
     <Info name="map-point" title={item.place} caption="Место встречи">
       <RoundButton name="copy" className="copy-place" label="Скопировать место" size={16}
@@ -765,7 +777,11 @@ function Editor({publish,now,hidden,seed={}}) {
   const [bot,showBot]=useState(false);
   const manual=useRef(new Set(seed.repeat||seed.original?['date','time','place']:[]));
   const [showStudio,setShowStudio]=useState(false);
-  const choice={design:'aurora',hours:0};
+  const free=!staticDemo&&!testPayments&&!api.moderator;
+  const [choice,setChoice]=useState(()=>({
+    design:designOf(seed.original||{}),
+    hours:seed.original&&activeUntil(seed.original,now)?seed.original.promotedHours||0:0
+  }));
   const formRef=useRef();
   const [placeName,setPlaceName] = useState(seed.place||'');
   const [listed,setListed] = useState(!!seed.listed);
@@ -780,8 +796,12 @@ function Editor({publish,now,hidden,seed={}}) {
   const [next] = useState(()=>new Date(Date.parse(yakutskNow()+'Z')+7200000).toISOString());
   const [date,setDate]=useState(seed.date||next.slice(0,10));
   const [time,setTime]=useState(seed.time||next.slice(11,13)+':00');
-  const draft={...(keepPhoto?seed.original:{}),description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
+  const draft={photo:keepPhoto?seed.original.photo:undefined,version:seed.original?.version,id:seed.original?.id,description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
+
+  const appearance={design:choice.design,hours:freePeriods(draft,now,seed.original).includes(choice.hours)?choice.hours:0};
+  const styleLabel=[appearance.design!=='plain'&&designs[appearance.design],
+    appearance.hours&&'Топ до '+appearance.hours+' ч'].filter(Boolean).join(' · ');
 
   function suggest(text){
     setTitle(text);
@@ -828,7 +848,8 @@ function Editor({publish,now,hidden,seed={}}) {
     setBusy(true);
     setError('');
     try {
-      await publish({title,date,time,place,group,listed,description,image:photo,coverId,host:value('host')},seed.original);
+      await publish({title,date,time,place,group,listed,description,image:photo,coverId,host:value('host'),
+        ...(free&&(styleLabel||seed.original?.design)&&{appearance})},seed.original);
     } catch(error) {
       setError(error.message);
     } finally {setBusy(false);}
@@ -879,10 +900,10 @@ function Editor({publish,now,hidden,seed={}}) {
       {staticDemo && <small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
       <Action type="submit" disabled={busy||staticDemo}>{staticDemo?'Сохранение недоступно':busy?'Обработка…':seed.original?'Сохранить изменения':listed?'Опубликовать встречу':'Сохранить для себя'}</Action>
       <Action type="button" className="action highlight-action" aria-haspopup="dialog" disabled={busy}
-        onClick={()=>setShowStudio(true)}>Предпросмотр оформления</Action>
+        onClick={()=>setShowStudio(true)}>{free?styleLabel||'Оформить встречу':'Предпросмотр оформления'}</Action>
     </div>
     {bot && <BotComposer close={()=>showBot(false)} apply={importMessage}/>}
-    {showStudio && <Studio item={draft} initial={choice} now={now} close={()=>setShowStudio(false)}/>}
+    {showStudio && <Studio item={draft} previous={seed.original} initial={appearance} apply={free?setChoice:null} now={now} close={()=>setShowStudio(false)}/>}
   </form>;
 }
 

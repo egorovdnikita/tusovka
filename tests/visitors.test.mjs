@@ -248,3 +248,44 @@ test('Браузер · уход во время проверки доступа
   await assert.rejects(openPilotSession({...args,send:()=>Response.json({},{status:401})}),{status:401});
   assert.deepEqual(clears,[true,false]);
 });
+
+test('Бесплатное оформление и топ видны гостю, повторная правка не продлевает показ',async t=>{
+  const {call,open,sql}=setup(t),owner=await open();
+  const entry={...item,pixels:undefined,listed:true,appearance:{design:'sunset',hours:24}};
+  const response=await call('meetings',owner,'POST',entry);
+  assert.equal(response.status,201);
+  const saved=await response.json(),path='meetings/'+saved.id;
+  assert.equal(saved.promotedUntil-saved.promotedAt,24*3600000);
+  const [guest]=await (await call('board')).json();
+  assert.equal(guest.design,'sunset');
+  assert.equal(guest.promotedUntil,saved.promotedUntil);
+  assert.equal(guest.checkout,undefined);
+  assert.equal(sql.prepare('SELECT count(*) n FROM promotion_orders').get().n,0);
+  const edit=(version,appearance,listed=true)=>call(path,owner,'PUT',{...entry,listed,appearance},{'If-Match':'"'+version+'"'});
+  const changed=await (await edit(1,{design:'frost',hours:24})).json();
+  assert.equal(changed.promotedUntil,saved.promotedUntil);
+  assert.equal(changed.design,'frost');
+  assert.equal((await edit(1,entry.appearance)).status,409);
+  const closed=await (await edit(2,{design:'rhythm',hours:0},false)).json();
+  assert.equal(closed.design,'rhythm');
+  assert.equal(closed.promotedUntil,undefined);
+  assert.deepEqual(await (await call('board')).json(),[]);
+});
+test('Оформление отклоняет подмену цены, срока и продвижение закрытой встречи',async t=>{
+  const {call,open,env}=setup(t),owner=await open();
+  const create=(appearance,listed=true)=>call('meetings',owner,'POST',{...item,pixels:undefined,listed,appearance});
+  const choice={design:'aurora',hours:6};
+  for(const invalid of [{...choice,price:0},{...choice,promotedUntil:1},{...choice,hours:48},{...choice,design:'constructor'}])
+    assert.equal((await create(invalid)).status,400);
+  assert.equal((await create(choice,false)).status,400);
+});
+test('Бесплатное оформление отключено на стенде тестовой оплаты',async t=>{
+  const {call,open,env}=setup(t),owner=await open();
+  const create=appearance=>call('meetings',owner,'POST',{...item,pixels:undefined,listed:true,appearance});
+  const choice={design:'aurora',hours:6};
+  env.PAYMENTS='yookassa-test';
+  assert.equal((await create(choice)).status,400);
+  env.PAYMENTS='disabled';
+  const result=await (await create(choice)).json();
+  assert.equal(result.promotedUntil-result.promotedAt,6*3600000);
+});

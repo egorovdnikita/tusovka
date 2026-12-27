@@ -196,7 +196,8 @@ async function dispatch(req,env,clock,processor,paymentFetch){
   }
   if(input.coverId!==undefined)fail(400,'Обложки прототипа недоступны.');
   if(input.image&&!uploads)fail(422,'Загрузка фотографий отключена.');
-  const saved=present(await db.save(actor,id,version,input,uploads));
+  const free=visitorsEnabled(env)&&actor.startsWith('visitor:')&&(!env.PAYMENTS||env.PAYMENTS==='disabled');
+  const saved=present(await db.save(actor,id,version,input,uploads,free));
   if(paymentShop(env)&&actor.startsWith('visitor:')&&saved.listed)saved.checkout='available';
   return reply(saved,id?200:201);
 }
