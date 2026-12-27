@@ -9,5 +9,8 @@
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "build": "node deploy/prepare.mjs",
     "start": "node checks/board-preview.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

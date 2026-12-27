@@ -1,53 +1,17 @@
-import {readFileSync, writeFileSync} from 'node:fs';
-import Parser from './vendor/parser.cjs';
+import {buildSync} from 'esbuild';
+import {writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 
-const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
-const parse = code => Parser.parse(code,{ecmaVersion:'latest',sourceType:'module'});
-const quote = JSON.stringify;
-
-// Оставляем нативные модули JS. Преобразуем только JSX в вызовы React.createElement.
-function compile(code) {
-  function render(node) {
-    if (node.type==='JSXText') {
-      const lines=node.value.replaceAll('\t',' ').split(/\r?\n/);
-      const text=lines.map((s,i)=> {
-        if(i) s=s.trimStart();
-        if(i<lines.length-1) s=s.trimEnd();
-        return s;
-      }).filter(Boolean).join(' ');
-      return text ? quote(text) : '';
-    }
-    if (node.type==='JSXExpressionContainer')
-      return node.expression.type==='JSXEmptyExpression'?'':'('+render(node.expression)+')';
-    if (node.type==='JSXElement'||node.type==='JSXFragment') {
-      const tag=node.openingElement;
-      const name=tag?code.slice(tag.name.start,tag.name.end):'Fragment';
-      const props=(tag?.attributes||[]).map(a=>{
-        if(a.type==='JSXSpreadAttribute')return '...('+render(a.argument)+')';
-        if(a.type!=='JSXAttribute'||!a.name.name)throw Error('Неизвестный атрибут JSX');
-        return quote(a.name.name)+':'+(!a.value?'true':a.value.type==='Literal'?quote(a.value.value):render(a.value));
-      });
-      const args=[/^[a-z]/.test(name)?quote(name):name,props.length?'{'+props.join(',')+'}':'null',
-        ...node.children.map(render).filter(Boolean)];
-      return 'createElement('+args.join(',')+')';
-    }
-    // Сохраняем исходный JS между вложенными JSX-выражениями.
-    let cursor=node.start, out='';
-    const children=Object.values(node).flat().filter(x=>x?.type && typeof x.start==='number').sort((a,b)=>a.start-b.start);
-    for(const child of children) {
-      if(child.start<cursor)continue;
-      out+=code.slice(cursor,child.start)+render(child);
-      cursor=child.end;
-    }
-    return out+code.slice(cursor,node.end);
-  }
-  const result=render(parse(code));
-  parse(result);
-  return result;
-}
-
+// JSX собирается вместе. Модули API и данные подменяются для каждого режима отдельно.
 export function compileApp(){
-  return new Map([['assets/app.js',Buffer.from(compile(read('src/app.jsx')))]]);
+  const {outputFiles}=buildSync({
+    absWorkingDir:fileURLToPath(new URL('.',import.meta.url)),
+    entryPoints:['src/app.jsx'],bundle:true,write:false,
+    platform:'browser',format:'esm',target:'es2022',charset:'utf8',
+    jsxFactory:'createElement',jsxFragment:'Fragment',
+    external:['*.mjs','*/vendor/ui.js']
+  });
+  return new Map([['assets/app.js',Buffer.from(outputFiles[0].contents)]]);
 }
 
 if(import.meta.main){
