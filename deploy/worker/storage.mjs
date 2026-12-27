@@ -157,14 +157,15 @@ export function repository(db,now,grant){
     if(id){
       const updates=await change(`UPDATE OR IGNORE meetings SET info=?,${keepPhoto?'':'photo=?,'}listed=?,ends=?,duplicate=?,version=version+1
         WHERE id=? AND owner=? AND blocked=0 AND version=?
-        AND (ends>? OR (SELECT count(*) FROM meetings WHERE owner=? AND ends>?)<50)`,
-        ...values,id,sid,Number(version),now,sid,now);
+        AND (ends>? OR ((SELECT count(*) FROM meetings WHERE ends>? AND blocked=0)<500
+          AND (SELECT count(*) FROM meetings WHERE owner=? AND ends>? AND blocked=0)<50))`,
+        ...values,id,sid,Number(version),now,now,sid,now);
       if(!updates)fail(409,'Конфликт версии или повтор встречи.');
     }else{
       id=crypto.randomUUID();
       const inserted=await change(`INSERT OR IGNORE INTO meetings(info,photo,listed,ends,duplicate,id,owner,created)
-        SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM meetings)<500
-        AND (SELECT count(*) FROM meetings WHERE owner=? AND ends>?)<50`,...values,id,sid,now,sid,now);
+        SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM meetings WHERE ends>? AND blocked=0)<500
+        AND (SELECT count(*) FROM meetings WHERE owner=? AND ends>? AND blocked=0)<50`,...values,id,sid,now,now,sid,now);
       if(!inserted)fail(409,'Такая встреча уже существует или исчерпан лимит пилота.');
     }
     return read(sid,id);

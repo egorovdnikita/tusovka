@@ -289,3 +289,21 @@ test('Бесплатное оформление отключено на стен
   const result=await (await create(choice)).json();
   assert.equal(result.promotedUntil-result.promotedAt,6*3600000);
 });
+
+test('Лимит учитывает активные встречи, в том числе при переносе старой',async t=>{
+  const {sql,open,call}=setup(t),token=await open();
+  const seed=sql.prepare("INSERT INTO meetings(id,owner,info,listed,ends,created,duplicate) VALUES(?,?,?,1,?,1,?)");
+  const old={...item,date:'2020-01-01',listed:true,pixels:undefined};
+  for(let i=0;i<500;i++)seed.run(crypto.randomUUID(),'old-'+i,JSON.stringify(old),1,String(i));
+  const entry={...item,listed:true,pixels:undefined};
+  const response=await call('meetings',token,'POST',entry);
+  assert.equal(response.status,201);
+  const {id}=await response.json();
+  sql.prepare('UPDATE meetings SET ends=? WHERE id<>?').run(Date.now()+86400000,id);
+  sql.prepare('UPDATE meetings SET ends=1 WHERE id=?').run(id);
+  const edit=()=>call('meetings/'+id,token,'PUT',entry,{'If-Match':'"1"'});
+  assert.equal((await edit()).status,409);
+  sql.exec("UPDATE meetings SET blocked=1 WHERE owner='old-0'");
+  assert.equal((await edit()).status,200);
+  assert.equal(sql.prepare('SELECT count(*) n FROM meetings').get().n,501);
+});
