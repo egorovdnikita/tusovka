@@ -1,32 +1,34 @@
-// Сборка одного модуля для редактора Cloudflare без npm, Wrangler и сетевых вызовов.
+// Сборка одного модуля Cloudflare из тех же импортов, что у локального API.
+import {build} from 'esbuild';
+import {fileURLToPath} from 'node:url';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {communities} from '../src/communities.mjs';
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
-function part(file,start,end){
-  const source=read(file);
-  const a=source.indexOf(start),b=source.indexOf(end,a);
-  if(a<0||b<=a)throw Error('Проверьте границы модуля '+file);
-  return source.slice(a,b);
+const root=fileURLToPath(new URL('../',import.meta.url));
+async function bundleWorker(){
+  const result=await build({
+    absWorkingDir:root,
+    stdin:{contents:"export {default} from './deploy/worker/worker.mjs';",resolveDir:root},
+    bundle:true,format:'esm',platform:'neutral',target:'es2022',charset:'utf8',write:false,
+    plugins:[{name:'cloudflare',setup(builder){
+      // Валидации нужны только идентификаторы, без логотипов и данных браузера.
+      builder.onLoad({filter:/\/src\/communities\.mjs$/},()=>({
+        contents:'export const communities='+JSON.stringify(communities.map(({id})=>({id})))
+      }));
+      builder.onLoad({filter:/\/server\/jpeg\.mjs$/},()=>({
+        contents:"import {Invalid} from '../src/validation.mjs'; export function jpeg(){throw new Invalid('Передайте пиксели обложки.');}"
+      }));
+    }}]
+  });
+  const code=result.outputFiles[0].text;
+  if(/^import |node:|require\(|process\.env|localStorage|document\./m.test(code))
+    throw Error('Проверьте зависимости Worker.');
+  return code;
 }
+const code=await bundleWorker();
 export function dashboard(){
-  const meetings='../src/meetings.mjs';
-  const code=[
-    '// Тусовки. Сборка для Cloudflare Worker. Нужна привязка DB. По умолчанию выключен.',
-    'const communities='+JSON.stringify(communities.map(({id})=>({id})))+';',
-    'const examples=[];',
-    part(meetings,'const topics =','function yakutskNow'),
-    part(meetings,'function groupLink','export function groupTarget'),
-    part('../src/promotion.mjs','export const designs','export function applyChoice'),
-    part('../src/thumbnail.mjs','export const side','export function photoData'),
-    read('../src/validation.mjs'),
-    // В этой сборке JSON с чужим JPEG никогда не принимаем, даже при ошибке конфигурации.
-    "function jpeg(_image,_limit){throw new Invalid('Передайте пиксели обложки.');}",
-    ...['storage','quota','review','moderation','payments','worker'].map(name=>read('worker/'+name+'.mjs'))
-  ].join('\n').replace(/^import \{[^\n]+\} from '[^']+';$/gm,'').replace(/^export (?!default )/gm,'');
-  if(/^import |node:|require\(|process\.env|localStorage|document\./m.test(code)||
-     code.split('export default createWorker();').length!==2)throw Error('Проверьте зависимости Worker.');
   const sql=['0001_initial','0002_review','0003_payments'].map(name=>read('worker/migrations/'+name+'.sql')).join('\n');
   const statements=[];
   let current='';
