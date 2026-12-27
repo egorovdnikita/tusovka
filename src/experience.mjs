@@ -34,8 +34,9 @@ export function parseMessage(raw,now=Date.now()){
   const text=raw.trim();
   const local=localISO(now);
   const result={theme:detectTheme(text,'')};
-  const clock=text.match(/(?:^|[^\d])(\d{1,2})[:.](\d\d)(?!\d)/) ||
-    text.match(/(?:^|\s)(?:в|к)\s+([01]?\d|2[0-3])(?=\s|[!?,.]|$)/iu);
+  const clock=text.match(/(?:^|[^\d])(\d{1,2}):(\d\d)(?!\d)/) ||
+    text.match(/(?:^|\s)(?:в|к)\s+([01]?\d|2[0-3])(?:\.(\d\d))?(?=\s|[!?,.]|$)/iu) ||
+    text.match(/(?:^|[^\d.])(\d{1,2})\.(1[3-9]|[2-5]\d|00)(?![\d.])/);
   const delay=text.match(/через\s+(?:(\d{1,3})\s*)?(час|мин)/iu);
   const day=text.match(/послезавтра|завтра|сегодня/iu)?.[0].toLowerCase();
   if(day)result.date=localISO(now+({сегодня:0,завтра:1,послезавтра:2}[day])*24*hour).slice(0,10);

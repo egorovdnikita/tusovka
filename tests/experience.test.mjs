@@ -76,3 +76,9 @@ test('Счётчик интереса общий для карточки и де
   assert.equal(interestStats(event).count,0);
   assert.equal(interestStats(event,{[occurrence(event)]:true}).count,1);
 });
+
+test('Явное время важнее числовой даты, сохраняем часы с точкой',()=>{
+  for(const [text,expected] of [['12.01 в 18:30','18:30'],['05.02 к 16','16:00'],
+    ['в 18.05','18:05'],['19.30','19:30'],['12.01',undefined]])
+    assert.equal(parseMessage(text,now).time,expected,text);
+});
