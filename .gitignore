@@ -29,3 +29,4 @@ node_modules/
 *.svg
 /assets/app.js
 /assets/camera.js
+/cloudflare/

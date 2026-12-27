@@ -1,0 +1,250 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {database,worker} from '../checks/worker.mjs';
+import {adapter} from './memory-d1.mjs';
+import {assertNoSharedCache} from './cache-policy.mjs';
+import {digest} from '../deploy/worker/storage.mjs';
+import {createWorker} from '../deploy/worker/worker.mjs';
+import {openPilotSession} from '../deploy/worker/client.mjs';
+import {reasons} from '../src/validation.mjs';
+
+const day=86400000;
+const future=(now,days)=>new Date(now+days*day+9*3600000).toISOString().slice(0,10);
+const item={title:'Вечер настолок',place:'У входа',point:[129.72,62.03],community:'all',
+  date:future(Date.now(),30),time:'17:00',listed:false,pixels:Buffer.alloc(196608,42).toString('base64')};
+function setup(t,handler=worker){
+  const sql=database();
+  t.after(()=>sql.close());
+  const env={MODE:'closed-pilot',PUBLIC_BOARD:'enabled',VISITORS:'enabled',UPLOADS:'pixels',
+    SITE_ORIGIN:'https://example.web.app',DB:adapter(sql)};
+  const call=async(path,token,method='GET',body,headers={})=>{
+    const r=await handler.fetch(new Request('https://preview.example.workers.dev/api/'+path,{
+      method,body:JSON.stringify(body),headers:{
+        Origin:env.SITE_ORIGIN,'CF-Connecting-IP':'192.0.2.10',
+        ...(token?{Authorization:'Bearer '+token}:{}),
+        ...(body?{'Content-Type':'application/json'}:{}),...headers
+      }
+    }),env);
+    assertNoSharedCache(r.headers);
+    assert.equal(r.headers.has('set-cookie'),false);
+    return r;
+  };
+  const issue=(headers={},body)=>call('visitor',null,'POST',body,{'X-Tusovka-Visitor':'1',...headers});
+  const open=async()=>{
+    const r=await issue();
+    assert.equal(r.status,201);
+    const {token}=await r.json();
+    assert.ok(/^[a-f0-9]{64}$/.test(token));
+    return token;
+  };
+  return {env,sql,call,issue,open};
+}
+test('Посетитель · отдельное включение, только с сайта и через preflight, подмена роли отклоняется',async t=>{
+  const {env,sql,call,issue}=setup(t);
+  env.VISITORS='off';
+  assert.equal((await issue()).status,404);
+  env.VISITORS='enabled';
+  assert.equal((await issue({Origin:'https://other.web.app'})).status,403);
+  assert.equal((await issue({Cookie:'anything=1'})).status,403);
+  assert.equal((await issue({'CF-Connecting-IP':''})).status,503);
+  assert.equal((await issue({'X-Tusovka-Visitor':''})).status,403);
+  assert.equal((await issue({},{actor:'c',moderator:true})).status,400);
+  assert.equal((await call('visitor?actor=c',null,'POST')).status,400);
+  const options=h=>call('visitor',null,'OPTIONS',undefined,{'Access-Control-Request-Method':'POST',
+    'Access-Control-Request-Headers':h});
+  assert.equal((await options('authorization')).status,403);
+  const r=await options('x-tusovka-visitor');
+  assert.equal(r.status,204);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'),env.SITE_ORIGIN);
+  assert.equal(r.headers.get('Access-Control-Allow-Headers'),'x-tusovka-visitor');
+  assert.equal(sql.prepare('SELECT count(*) n FROM access_grants').get().n,0);
+});
+test('Два посетителя с одного IP · закрытая запись, фото, карта, запрет чужих прав и отзыв',async t=>{
+  const {sql,call,open,env}=setup(t);
+  const a=await open(),b=await open();
+  assert.ok(a!==b);
+  const hash=await digest(a);
+  const {actor,issued_at,expires}=sql.prepare('SELECT actor,issued_at,expires FROM access_grants WHERE token_hash=?').get(hash);
+  assert.ok(actor.startsWith('visitor:'));
+  assert.equal(expires-issued_at,14*day);
+  assert.equal(sql.prepare('SELECT count(*) n FROM access_grants WHERE token_hash IN (?,?)').get(a,b).n,0);
+  // Даже ошибка оператора не должна превратить браузерную сессию в модератора.
+  sql.prepare('INSERT INTO moderators(actor) VALUES(?)').run(actor);
+  assert.equal((await call('review',a)).status,403);
+  assert.equal((await (await call('session',a)).json()).moderator,undefined);
+  const saved=await call('meetings',a,'POST',item);
+  assert.equal(saved.status,201);
+  const {id,photo}=await saved.json();
+  const path='meetings/'+id,board='board/'+id;
+  const match={'If-Match':'"1"'};
+  for(const uri of [path,board,path+'/photo?v=1',photo.slice(5)]){
+    assert.equal((await call(uri,a)).status,200);
+    assert.equal((await call(uri,b)).status,404);
+  }
+  assert.deepEqual(await (await call('board',b)).json(),[]);
+  assert.deepEqual((await (await call('map',b)).json()).items,[]);
+  assert.equal((await call(path,b,'PUT',item,match)).status,404);
+  assert.equal((await call(path,b,'DELETE',undefined,match)).status,404);
+  assert.equal((await call(path+'/reports',b,'POST',{reason:reasons[0]},match)).status,404);
+  assert.equal((await call(path,a,'PUT',{...item,listed:true},match)).status,200);
+  const other=await (await call(board,b)).json();
+  assert.equal(other.mine,false);
+  assert.equal('owner' in other,false);
+  assert.equal((await call(other.photo.slice(5),b)).status,200);
+  const v2={'If-Match':'"2"'};
+  assert.equal((await call(path,b,'PUT',item,v2)).status,403);
+  assert.equal((await call(path,b,'DELETE',undefined,v2)).status,403);
+  assert.equal((await call(path,a,'PUT',item,v2)).status,200);
+  assert.equal((await call(other.photo.slice(5),b)).status,404);
+  assert.equal((await call(board,b)).status,404);
+  env.VISITORS='off';
+  assert.equal((await call(path,a)).status,503);
+  env.VISITORS='enabled';
+  assert.equal((await call(path,a)).status,200);
+  assert.equal((await call('session',a,'DELETE')).status,204);
+  assert.equal((await call(path,a)).status,401);
+  assert.equal((await call(path,await open())).status,404);
+});
+test('Посетитель · ограничения выдачи и истечение через 14 дней без собственных встреч',async t=>{
+  let now=Date.UTC(2026,11,27);
+  const {open,call,issue,sql}=setup(t,createWorker({clock:()=>now}));
+  const a=await open();
+  for(let i=1;i<4;i++)await open();
+  const denied=await issue();
+  assert.equal(denied.status,429);
+  assert.ok(Number(denied.headers.get('Retry-After'))>0);
+  assert.equal(sql.prepare('SELECT count(*) n FROM access_grants').get().n,4);
+  assert.equal(sql.prepare("SELECT count(*) n FROM budgets WHERE bucket LIKE '%192.0.2.10%'").get().n,0);
+  now+=14*day-1;
+  assert.equal((await call('session',a)).status,200);
+  now++;
+  assert.equal((await call('session',a)).status,401);
+  assert.equal((await call('meetings',a,'POST',item)).status,401);
+});
+
+test('Лимит фото · закрытие и удаление обложки не требуют новой загрузки',async t=>{
+  const now=Date.now();
+  const {call,open}=setup(t,createWorker({clock:()=>now}));
+  const a=await open(),b=await open();
+  const {pixels,...fields}=item;
+  const keep={...fields,keepPhoto:true};
+  assert.equal((await call('meetings',a,'POST',keep)).status,400);
+  const {id}=await (await call('meetings',a,'POST',{...item,listed:true})).json();
+  const edit=(data,version,who=a)=>call('meetings/'+id,who,'PUT',data,{'If-Match':'"'+version+'"'});
+  assert.equal((await edit(keep,1,b)).status,403);
+  assert.equal((await edit({...keep,pixels},1)).status,400);
+  const replacement=Buffer.alloc(196608,61);
+  const changed=await edit({...item,listed:true,pixels:replacement.toString('base64')},1);
+  assert.equal(changed.status,200);
+  const {photo}=await changed.json();
+  assert.equal((await call(photo.slice(5),b)).status,200);
+  assert.equal((await edit(item,2)).status,429);
+  assert.equal((await edit(keep,1)).status,409);
+  const closed=await edit(keep,2);
+  assert.equal(closed.status,200);
+  const next=(await closed.json()).photo.slice(5);
+  for(const uri of [next,photo.slice(5),'board/'+id])assert.equal((await call(uri,b)).status,404);
+  assert.equal((await call(photo.slice(5),a)).status,404);
+  assert.ok(Buffer.from(await (await call(next,a)).arrayBuffer()).subarray(54).equals(replacement));
+  const removed=await edit(fields,3);
+  assert.equal(removed.status,200);
+  assert.equal((await removed.json()).photo,'');
+  assert.equal((await call(next,a)).status,404);
+  assert.equal((await edit(keep,4)).status,400);
+});
+
+test('Автор · встреча на 13-й день, возврат после перерыва, перенос, отзыв и конечный срок',async t=>{
+  const start=Date.UTC(2030,0,1);
+  let now=start;
+  const {open,call,sql}=setup(t,createWorker({clock:()=>now}));
+  const a=await open(),b=await open();
+  now+=13*day;
+  const create=async(token,days,title)=> {
+    const res=await call('meetings',token,'POST',{...item,title,date:future(now,days)});
+    assert.equal(res.status,201);
+    return res.json();
+  };
+  const first=await create(a,30,'Шахматы');
+  await create(a,1,'Настолки');
+  await create(b,60,'Другая встреча');
+  const path='meetings/'+first.id;
+  now+=20*day;
+  const session=async()=> (await call('session',a)).json();
+  assert.deepEqual(await session(),{visitor:true,remainingMs:24*day+10*3600000});
+  assert.equal((await (await call('board/'+first.id,a)).json()).mine,true);
+  assert.equal((await call(first.photo.slice(5),a)).status,200);
+  for(const who of [null,b]){
+    assert.equal((await call('board/'+first.id,who)).status,404);
+    assert.equal((await call(first.photo.slice(5),who)).status,404);
+  }
+  const {pixels,...fields}=item;
+  const edit={...fields,keepPhoto:true,date:future(now,90),listed:true};
+  const match={'If-Match':'"1"'};
+  assert.equal((await call(path,b,'PUT',edit,match)).status,404);
+  assert.equal((await call(path,a,'PUT',{...edit,date:future(now,91)},match)).status,400);
+  assert.equal((await call('meetings',a,'POST',{...item,date:'9999-12-31'})).status,400);
+  assert.equal((await call(path,a,'PUT',edit,match)).status,200);
+  const duration=104*day+10*3600000;
+  assert.equal((await session()).remainingMs,duration);
+  assert.equal((await call('review',a)).status,403);
+  assert.equal((await call(path,b,'DELETE',undefined,{'If-Match':'"2"'})).status,403);
+  assert.equal((await call('session',b,'DELETE')).status,204);
+  assert.equal((await call('session',b)).status,401);
+  now+=duration-1;
+  assert.equal((await session()).remainingMs,1);
+  assert.equal((await call(path+'/photo?v=2',a)).status,200);
+  now++;
+  for(const uri of ['session',path,path+'/photo?v=2'])assert.equal((await call(uri,a)).status,401);
+  assert.equal((await call(path,a,'DELETE',undefined,{'If-Match':'"2"'})).status,401);
+  assert.equal(sql.prepare('SELECT count(*) n FROM meetings').get().n,3);
+});
+
+test('Браузер · таймер дольше 24 суток, старый срок не стирает доступ, отзыв завершает сессию',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.UTC(2030,0,1)});
+  const {open,call}=setup(t,createWorker({clock:Date.now}));
+  const token=await open();
+  const clears=[];
+  const connect=()=>openPilotSession({origin:'https://example.com',token,visitor:true,
+    onClear:preserve=>clears.push(preserve),send:req=>call(new URL(req.url).pathname.slice(5),token,req.method)});
+  const old=await connect();
+  const result=await call('meetings',token,'POST',{...item,date:future(Date.now(),90)});
+  assert.equal(result.status,201);
+  const current=await connect();
+  t.mock.timers.tick(14*day);
+  assert.equal(old.signal.aborted,true);
+  assert.deepEqual(clears,[true]);
+  for(let i=0;i<4;i++)t.mock.timers.tick(20*day);
+  assert.equal((await current.board())[0].mine,true);
+  assert.equal((await call('session',token,'DELETE')).status,204);
+  await assert.rejects(current.board(),{status:401});
+  assert.deepEqual(clears,[true,false]);
+});
+
+test('Срок · чужая встреча, блокировка и удаление не оставляют продлённый доступ',async t=>{
+  let now=Date.UTC(2030,0,1);
+  const {open,call,sql}=setup(t,createWorker({clock:()=>now}));
+  const a=await open(),b=await open();
+  for(const days of [20,50])assert.equal((await call('meetings',a,'POST',{...item,date:future(now,days)})).status,201);
+  now+=15*day;
+  assert.equal((await call('session',b)).status,401);
+  const [last,first]=await (await call('board',a)).json().then(rows=>rows.sort((x,y)=>y.date.localeCompare(x.date)));
+  assert.equal((await call('meetings/'+last.id,a,'DELETE',undefined,{'If-Match':'"1"'})).status,204);
+  assert.equal((await (await call('session',a)).json()).remainingMs,19*day+10*3600000);
+  sql.prepare('UPDATE meetings SET blocked=1 WHERE id=?').run(first.id);
+  assert.equal((await call('session',a)).status,401);
+});
+
+test('Браузер · уход во время проверки доступа не имитирует серверный отказ 401',async t=>{
+  const events=new EventTarget();
+  globalThis.addEventListener=events.addEventListener.bind(events);
+  globalThis.removeEventListener=events.removeEventListener.bind(events);
+  t.after(()=>{delete globalThis.addEventListener;delete globalThis.removeEventListener;});
+  const clears=[];
+  const args={origin:'https://example.com',visitor:true,token:'a'.repeat(64),onClear:keep=>clears.push(keep)};
+  await assert.rejects(openPilotSession({...args,send:req=>{
+    events.dispatchEvent(new Event('pagehide'));
+    req.signal.throwIfAborted();
+  }}),{name:'AbortError'});
+  await assert.rejects(openPilotSession({...args,send:()=>Response.json({},{status:401})}),{status:401});
+  assert.deepEqual(clears,[true,false]);
+});

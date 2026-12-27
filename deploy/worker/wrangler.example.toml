@@ -1,0 +1,25 @@
+# Только образец для отдельного пустого аккаунта. Не является рабочей конфигурацией.
+name = "REPLACE_WITH_PILOT_NAME"
+account_id = "REPLACE_WITH_NEW_ACCOUNT_ID"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+MODE = "disabled"
+SITE_ORIGIN = ""
+UPLOADS = "disabled"
+PUBLIC_BOARD = "disabled"
+VISITORS = "disabled"
+# YANDEX_TILES_KEY хранить только в Secrets Worker.
+YANDEX_TILES = "disabled"
+YANDEX_TILES_ORIGIN = ""
+YANDEX_PICKER = "disabled"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE_WITH_EMPTY_DATABASE"
+database_id = "REPLACE_WITH_NEW_DATABASE_ID"
+migrations_dir = "migrations"
