@@ -30,6 +30,19 @@ const placePatterns=[
   ['hub',/цси/iu],['lab',/улк(?:а|ом|е)?/iu],['library',/нац(?:иональн\S*\s+)?библиотек[аеиу]/iu],
   ['cafe',/кофемат[аеу]?/iu],['hall',/дом[ае]? дружбы народов/iu],['square',/площад[ьи] ленина/iu]
 ];
+// Дату без года переносим на следующий год только после её календарного дня.
+function calendarDate(text,today){
+  const dates=text.matchAll(/(?<![\d.])(\d{1,2})\.(0[1-9]|1[0-2])(?:\.(\d{4}))?(?!\d)/g);
+  for(const match of dates){
+    if(!match[3]&&/(?:^|\s)(в|к)\s+$/iu.test(text.slice(0,match.index)))continue;
+    const day=match[1].padStart(2,'0'),suffix=match[2]+'-'+day;
+    const year=match[3]||Number(today.slice(0,4))+Number(suffix<today.slice(5));
+    const date=year+'-'+suffix;
+    const stamp=Date.parse(date+'T00:00:00Z');
+    if(Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===date)return date;
+  }
+}
+
 export function parseMessage(raw,now=Date.now()){
   const text=raw.trim();
   const local=localISO(now);
@@ -40,12 +53,16 @@ export function parseMessage(raw,now=Date.now()){
   const delay=text.match(/через\s+(?:(\d{1,3})\s*)?(час|мин)/iu);
   const day=text.match(/послезавтра|завтра|сегодня/iu)?.[0].toLowerCase();
   if(day)result.date=localISO(now+({сегодня:0,завтра:1,послезавтра:2}[day])*24*hour).slice(0,10);
+  if(!day){
+    const explicit=calendarDate(text,local.slice(0,10));
+    if(explicit)result.date=explicit;
+  }
   if(delay){
     const stamp=localISO(now+(Number(delay[1])||1)*(delay[2].toLowerCase()==='час'?hour:minute));
     result.date=stamp.slice(0,10);result.time=stamp.slice(11,16);
   }else if(clock && +clock[1]<24 && +(clock[2]||0)<60){
     result.time=clock[1].padStart(2,'0')+':'+(clock[2]||'00');
-    if(!day)result.date=localISO(now+(result.time<=local.slice(11,16)?24*hour:0)).slice(0,10);
+    if(!result.date)result.date=localISO(now+(result.time<=local.slice(11,16)?24*hour:0)).slice(0,10);
   }
   for(const [key,pattern] of placePatterns){
     const match=pattern.exec(text);

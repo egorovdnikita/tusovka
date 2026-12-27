@@ -82,3 +82,11 @@ test('Явное время важнее числовой даты, сохран
     ['в 18.05','18:05'],['19.30','19:30'],['12.01',undefined]])
     assert.equal(parseMessage(text,now).time,expected,text);
 });
+
+test('Дата встречи по Якутску учитывает смену года и длину месяца',()=>{
+  assert.equal(fromMessage('Прогулка 12.01 в 18:30',now).date,'2027-01-12');
+  assert.equal(parseMessage('05.02.2028 в 16:00',now).date,'2028-02-05');
+  assert.equal(parseMessage('26.12 в 18:00',now).date,'2026-12-26');
+  assert.equal(parseMessage('31.02',now).date,undefined);
+  assert.equal(parseMessage('в 18.05',now).date,'2026-12-26');
+});
