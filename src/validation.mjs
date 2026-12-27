@@ -1,5 +1,5 @@
 import {communities} from './communities.mjs';
-import {detectTheme, examples, groupLink, validPoint} from './meetings.mjs';
+import {detectTheme, examples, groupLink} from './meetings.mjs';
 import {startsAt} from './promotion.mjs';
 
 export const reasons=['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'];
@@ -8,7 +8,7 @@ export const boardLastDate=now=>new Date(now+90*86400000+9*3600000).toISOString(
 export const maxImage=1024*1024;
 export const maxBody=1450000;
 export class Invalid extends Error {}
-const fields=['title','date','time','place','group','description','host','listed','point','community','image','coverId'];
+const fields=['title','date','time','place','group','description','host','listed','community','image','coverId'];
 
 export function validate(input,now=Date.now()) {
   if(!input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).some(k=>!fields.includes(k)))
@@ -29,12 +29,11 @@ export function validate(input,now=Date.now()) {
     throw new Invalid('Выберите существующую дату и будущее время по Якутску.');
   const group=groupLink(text('group',350,'Группа'));
   if(group===null)throw new Invalid('Укажите ссылку на группу Telegram или WhatsApp.');
-  const {community,listed,point=null,coverId,image=''}=input;
+  const {community,listed,coverId,image=''}=input;
   if(!communities.some(c=>c.id===community)||typeof listed!=='boolean')throw new Invalid('Проверьте ленту и видимость.');
-  if(point!==null && !validPoint(point))throw new Invalid('Укажите точку на карте заново.');
   if(coverId!==undefined && (!examples.some(i=>i.id===coverId)||image))throw new Invalid('Замените обложку.');
   if(typeof image!=='string'||image.length>4*Math.ceil(maxImage/3)+23||
      (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))
     throw new Invalid('Нужно фото JPEG до 1 МБ после сжатия.');
-  return {title,date,time,place,group,description,host,listed,point,community,coverId,image,theme:detectTheme(title,description)};
+  return {title,date,time,place,group,description,host,listed,community,coverId,image,theme:detectTheme(title,description)};
 }

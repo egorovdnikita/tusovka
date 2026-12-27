@@ -6,4 +6,3 @@
 - `../assets/app.css` — готовые стили кнопок и переменные Box UI из прототипа. Шрифты [Inter](../assets/Inter-regular-LICENSE.txt) и [Inter Tight](../assets/Inter-LICENSE.txt) остаются в assets.
 - `parser.cjs` — локально собранные [Acorn 8.18.0](acorn-LICENSE.txt) и [acorn-jsx 5.3.2](acorn-jsx-LICENSE.txt). Парсер используется только при сборке. Преобразование поддерживает JSX проекта, включая фрагменты, атрибуты и вложенные выражения. Полноценной обработки TypeScript и сторонних плагинов нет.
 - [qrcode-generator 1.4.4](../assets/QR-LICENSE.txt) в `src/qrcode.mjs` адаптирован под стандартный экспорт ES-модуля.
-- В [src/tiles.mjs](../src/tiles.mjs) перенесены только `mercatorRaw` и `mercatorRaw.invert` из `src/projection/mercator.js` библиотеки d3-geo 3.1.0. Вместо импорта математических функций используются те же привязки к Math. Лицензия ISC Майка Бостока включена рядом с кодом. GeographicLib не используется.

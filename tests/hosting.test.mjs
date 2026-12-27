@@ -9,8 +9,8 @@ import {boardBundle,buildBoard} from '../deploy/board.mjs';
 
 const archive=join(mkdtempSync(join(tmpdir(),'hosting-test-')),'site.zip');
 const result=pack(archive);
-assert.equal(result.entries,33);
-assert.equal(result.publicFiles,31);
+assert.equal(result.entries,30);
+assert.equal(result.publicFiles,28);
 const origin='https://events.example.workers.dev';
 function extracted(){
   const cwd=mkdtempSync(join(tmpdir(),'hosting-check-'));
@@ -20,12 +20,12 @@ function extracted(){
 }
 test('Cloud Shell · полный состав ZIP, проверка всех байтов, другой адрес меняет версию и CSP',()=>{
   const result=pack(archive,true);
-  assert.equal(result.publicFiles,31);
+  assert.equal(result.publicFiles,28);
   const {cwd,setup,site}=extracted();
   assert.ok(!existsSync(join(cwd,'firebase.json'))&&!existsSync(site));
   writeFileSync(join(cwd,'template','extra.txt'),'Посторонний материал');
   assert.equal(setup(origin+'/').status,0);
-  assert.equal(buildBoard(origin,site,true),31);
+  assert.equal(buildBoard(origin,site,true),28);
   const {hosting}=JSON.parse(readFileSync(join(site,'firebase.json'),'utf8'));
   assert.equal(hosting.public,'public');
   for(const key of ['target','site','rewrites','redirects','predeploy','postdeploy'])assert.equal(hosting[key],undefined);

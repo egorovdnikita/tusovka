@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ended,timing,minute,hour,parseMessage,fromMessage,repeatDraft,readInvitation,mapOrder,relevance,symbol,occurrence,interestStats} from '../src/experience.mjs';
-import {applyChoice,startsAt} from '../src/promotion.mjs';
+import {ended,timing,minute,hour,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,symbol,occurrence,interestStats} from '../src/experience.mjs';
+import {startsAt} from '../src/promotion.mjs';
 import {groupTarget} from '../src/meetings.mjs';
 import {codeFor,storyURL} from '../src/story.mjs';
 
-const event={id:'a',date:'2026-12-26',time:'19:00',listed:true,title:'Волейбол 🏐',place:'СК «Триумф»',theme:'sport',point:[129.7,62.02]};
+const event={id:'a',date:'2026-12-26',time:'19:00',listed:true,title:'Волейбол 🏐',place:'СК «Триумф»',theme:'sport'};
 const start=startsAt(event),now=start-2*hour;
 
 test('Относительное время и граница двух часов',()=>{
@@ -36,26 +36,19 @@ test('Повтор сохраняет поля, новая дата без чу�
   assert.equal(repeat.promotedUntil,undefined);
   assert.equal(repeat.id,undefined);
 });
-test('Порядок близких встреч учитывает расстояние и открытые темы',()=>{
-  const b={...event,id:'b',time:'19:08',point:[129.6,62.05],theme:'music'};
+test('Порядок встреч учитывает время, интерес и открытые темы',()=>{
+  const b={...event,id:'b',time:'19:08',theme:'music'};
   assert.equal(relevance([event,b],now)[0],event);
   assert.equal(relevance([event,b],now,{views:{music:4}})[0],b);
-  assert.equal(relevance([event,b],now,{position:b.point})[0],b);
   assert.equal(relevance([event,{...b,time:'19:00'}],now,{likes:{[occurrence({...b,time:'19:00'})]:true}})[0].id,'b');
-});
-test('В общей точке приоритет действует до окончания продвижения, оформление приоритета не даёт',()=>{
-  const b={...event,id:'b',time:'19:15'};
-  const top=applyChoice(b,{hours:6,design:'frost'},now);
-  const styled=applyChoice(b,{hours:0,design:'frost'},now);
-  assert.equal(mapOrder([event,top],now)[0],top);
-  assert.equal(mapOrder([top,event],startsAt(b))[0],event);
-  assert.equal(mapOrder([styled,event],now)[0],event);
 });
 test('QR открывает переносимое приглашение без фото, чата, имени и параметров страницы',()=>{
   const url=storyURL({...event,host:'Личное',group:'private',image:'secret'},'https://example.com/?user=123#meeting-a');
   assert.equal(url.startsWith('https://example.com/#invite='),true);
   const data=readInvitation(new URL(url).hash);
-  assert.deepEqual(data.point,event.point);
+  assert.equal(data.place,event.place);
+  assert.ok(!('point' in data));
+  assert.equal(storyURL({...event,point:[129.7,62.02]},'https://example.com/'),url);
   assert.equal(data.title,event.title);
   assert.equal(data.group,'');
   assert.equal(data.host,undefined);

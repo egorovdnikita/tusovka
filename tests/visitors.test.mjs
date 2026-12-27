@@ -10,7 +10,7 @@ import {reasons} from '../src/validation.mjs';
 
 const day=86400000;
 const future=(now,days)=>new Date(now+days*day+9*3600000).toISOString().slice(0,10);
-const item={title:'Вечер настолок',place:'У входа',point:[129.72,62.03],community:'all',
+const item={title:'Вечер настолок',place:'У входа',community:'all',
   date:future(Date.now(),30),time:'17:00',listed:false,pixels:Buffer.alloc(196608,42).toString('base64')};
 function setup(t,handler=worker){
   const sql=database();
@@ -59,7 +59,7 @@ test('Посетитель · отдельное включение, тольк�
   assert.equal(r.headers.get('Access-Control-Allow-Headers'),'x-tusovka-visitor');
   assert.equal(sql.prepare('SELECT count(*) n FROM access_grants').get().n,0);
 });
-test('Два посетителя с одного IP · закрытая запись, фото, карта, запрет чужих прав и отзыв',async t=>{
+test('Два посетителя с одного IP · закрытая запись, фото, запрет чужих прав и отзыв',async t=>{
   const {sql,call,open,env}=setup(t);
   const a=await open(),b=await open();
   assert.ok(a!==b);
@@ -82,7 +82,7 @@ test('Два посетителя с одного IP · закрытая зап�
     assert.equal((await call(uri,b)).status,404);
   }
   assert.deepEqual(await (await call('board',b)).json(),[]);
-  assert.deepEqual((await (await call('map',b)).json()).items,[]);
+  assert.equal((await call('map',b)).status,404);
   assert.equal((await call(path,b,'PUT',item,match)).status,404);
   assert.equal((await call(path,b,'DELETE',undefined,match)).status,404);
   assert.equal((await call(path+'/reports',b,'POST',{reason:reasons[0]},match)).status,404);

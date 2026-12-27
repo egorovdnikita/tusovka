@@ -17,17 +17,13 @@ export function dashboard(){
     'const communities='+JSON.stringify(communities.map(({id})=>({id})))+';',
     'const examples=[];',
     part(meetings,'const topics =','function yakutskNow'),
-    part(meetings,'export function validPoint','export function mapLink'),
     part(meetings,'function groupLink','export function groupTarget'),
     part('../src/promotion.mjs','export const startsAt','\n'),
     part('../src/thumbnail.mjs','export const side','export function photoData'),
-    part('../src/tiles.mjs','export const tilesConfig','// Параметры URL'),
-    part('../src/tiles.mjs','export function tileRequest','// Зум камеры'),
-    read('../server/tile-data.mjs'),
     read('../src/validation.mjs'),
     // В этой сборке JSON с чужим JPEG никогда не принимаем, даже при ошибке конфигурации.
     "function jpeg(){throw new Invalid('Передайте пиксели обложки.');}",
-    ...['storage','quota','review','moderation','tiles','worker'].map(name=>read('worker/'+name+'.mjs'))
+    ...['storage','quota','review','moderation','worker'].map(name=>read('worker/'+name+'.mjs'))
   ].join('\n').replace(/^import \{[^\n]+\} from '[^']+';$/gm,'').replace(/^export (?!default )/gm,'');
   if(/^import |node:|require\(|process\.env|localStorage|document\./m.test(code)||
      code.split('export default createWorker();').length!==2)throw Error('Проверьте зависимости Worker.');

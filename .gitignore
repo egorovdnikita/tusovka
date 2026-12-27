@@ -28,5 +28,4 @@ node_modules/
 *.webp
 *.svg
 /assets/app.js
-/assets/camera.js
 /cloudflare/

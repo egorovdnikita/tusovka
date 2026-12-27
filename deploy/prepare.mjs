@@ -9,8 +9,8 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 export const destination=join(root,'dist');
 export const hosting=JSON.parse(readFileSync(join(root,'firebase.json'),'utf8')).hosting;
 const sources=[
-  'credits.html','src/artwork.mjs','style.css','vendor/ui.js','assets/app.css','assets/app.js','assets/camera.js',
-  ...['api','communities','discovery','experience','meetings','promotion','qrcode','story','tiles','validation'].map(n=>'src/'+n+'.mjs'),
+  'credits.html','src/artwork.mjs','style.css','vendor/ui.js','assets/app.css','assets/app.js',
+  ...['api','communities','experience','meetings','promotion','qrcode','story','validation'].map(n=>'src/'+n+'.mjs'),
   ...['inter','inter-tight'].flatMap(face=>['latin','cyrillic'].map(lang=>'assets/'+face+'-'+lang+'-wght-normal.woff2')),
   ...['Box-UI','Inter','Inter-regular','QR','React'].map(name=>'assets/'+name+'-LICENSE.txt')
 ];

@@ -41,13 +41,13 @@ function compile(code) {
     }
     return out+code.slice(cursor,node.end);
   }
-  const result=render(parse(code)).replace("from './camera.jsx'","from './camera.js'");
+  const result=render(parse(code));
   parse(result);
   return result;
 }
 
 export function compileApp(){
-  return new Map(['app','camera'].map(name=>['assets/'+name+'.js',Buffer.from(compile(read('src/'+name+'.jsx')))]));
+  return new Map([['assets/app.js',Buffer.from(compile(read('src/app.jsx')))]]);
 }
 
 if(import.meta.main){

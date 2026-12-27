@@ -31,39 +31,12 @@ export function pilotClient({origin,authorization,send,signal}){
     }
     return result;
   }
-  async function mapSnapshot(previous,abort){
-    const items=new Map();
-    let cursor,stamp;
-    for(let page=0;page<25;page++){
-      const url='/api/map'+(cursor?'?before='+encodeURIComponent(cursor):'');
-      const result=await request(url,'GET',undefined,undefined,false,abort);
-      abort?.throwIfAborted();
-      if(!Array.isArray(result.items)||result.items.length>20||!/^[a-f0-9]{64}$/.test(result.stamp))
-        throw Error('Ошибка формата карты.');
-      if(page===0){
-        stamp=result.stamp;
-        if(stamp===previous)return {stamp,unchanged:true};
-      }else if(stamp!==result.stamp)throw Error('Карта изменилась. Обновляем заново.');
-      for(const item of result.items){
-        path(item);
-        if(item.listed!==true||items.has(item.id)||!Array.isArray(item.point)||item.point.length!==2||
-          !item.point.every(Number.isFinite))throw Error('Некорректная метка.');
-        items.set(item.id,item);
-      }
-      if(result.next===null)return {stamp,items:[...items.values()]};
-      if(!result.next||result.items.at(-1)?.id!==result.next)throw Error('Ошибка продолжения карты.');
-      cursor=result.next;
-    }
-    throw Error('Превышен размер карты пилота.');
-  }
   return {
     queue:()=>request('/api/review'),
     decide:(id,version,decision)=>request('/api/review','POST',{id,version,decision}),
     board:(id,abort)=>request(id?path({id}).replace(root,'/api/board'):'/api/board','GET',undefined,undefined,false,abort),
     session:()=>request('/api/session'),
     logout:()=>request('/api/session','DELETE'),
-    mapSnapshot,
-    mapItems:async abort=>(await mapSnapshot(undefined,abort)).items,
     async list(cursor,abort){
       const result=await request(root+(cursor?'?before='+encodeURIComponent(cursor):''),'GET',undefined,undefined,false,abort);
       if(!Array.isArray(result.items)||result.items.length>20||

@@ -2,17 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validate,Invalid,boardLastDate} from '../src/validation.mjs';
 import {examples} from '../src/meetings.mjs';
-import {cityExamples,localPlaces} from '../src/communities.mjs';
+import {cityExamples} from '../src/communities.mjs';
 import {ended} from '../src/experience.mjs';
 import {bitmap,side} from '../src/thumbnail.mjs';
 
 const now=Date.parse('2030-01-01T14:59Z');
 const event={title:'Шахматы',place:'Парк',community:'all',date:'2030-01-02',time:'00:00',listed:false};
-test('Пустая афиша сохраняет ориентиры и не выдаёт демонстрационные встречи',()=>{
+test('Пустая афиша не выдаёт демонстрационные встречи',()=>{
   assert.deepEqual([...examples,...cityExamples],[]);
-  assert.equal(localPlaces.length,17);
 });
-test('Время Якутска, видимость, точка и проверка полей',()=>{
+test('Время Якутска, видимость и проверка полей',()=>{
   const saved=validate(event,now);
   assert.equal(saved.listed,false);
   assert.equal(saved.theme,'games');

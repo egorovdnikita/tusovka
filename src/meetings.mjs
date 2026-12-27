@@ -36,46 +36,20 @@ function when(item, expanded = false, at = Date.now()) {
   return label + ', ' + item.time;
 }
 
-// Координаты относятся к зданию или площади.
 export const venues = {
-  dorm: ['Общага 6Б', [129.70364,62.022256], 'Общежитие 6Б', 'Общежитие №6Б'],
-  twenty: ['Общага №20', [129.70737,62.02038], 'Общежитие №20', 'Ойунского, 27/2'],
-  main: ['ГУК', [129.70928,62.01978], 'ГУК СВФУ', 'Кулаковского, 42'],
-  hub: ['ЦСИ', [129.70928,62.01978], 'ЦСИ СВФУ', 'Центр студенческих инициатив'],
-  lab: ['УЛК', [129.7108,62.02165], 'УЛК СВФУ'],
-  gym: ['СК «Триумф»', [129.698608,62.018755], 'Спорткомплекс «Триумф»', 'Триумф'],
-  library: ['Нацбиблиотека', [129.72488,62.02564], 'Национальная библиотека'],
-  cafe: ['Кофемат', [129.7332,62.02865], 'Кофемат, проспект Ленина, 28'],
-  hall: ['Дом дружбы народов', [129.74028,62.0405]],
-  square: ['Площадь Ленина', [129.732,62.027]]
+  dorm: 'Общага 6Б',
+  twenty: 'Общага №20',
+  main: 'ГУК',
+  hub: 'ЦСИ',
+  lab: 'УЛК',
+  gym: 'СК «Триумф»',
+  library: 'Нацбиблиотека',
+  cafe: 'Кофемат',
+  hall: 'Дом дружбы народов',
+  square: 'Площадь Ленина'
 };
 
 const examples = [];
-const normalizePlace = s=>s.toLowerCase().replace(/[^а-яёa-z0-9]/gi,'');
-const placeIndex = new Map();
-for (const [label,point,...aliases] of Object.values(venues)) {
-  for (const name of [label,...aliases]) placeIndex.set(normalizePlace(name),point);
-}
-for (const item of examples) placeIndex.set(normalizePlace(item.place),item.point);
-export function knownPlace(name) {
-  return placeIndex.get(normalizePlace(name));
-}
-
-export function validPoint(p) {
-  return Array.isArray(p) && p.length===2 && p.every(Number.isFinite) && Math.abs(p[0])<=180 && Math.abs(p[1])<=85;
-}
-export function mapLink(place,point) {
-  return validPoint(point) ? 'https://2gis.ru/geo/'+point.join(',')+'?m='+point.join('%2C')+'%2F16'
-    : 'https://2gis.ru/yakutsk/search/'+encodeURIComponent(place);
-}
-
-// Пиксели статической карты в проекции Web Mercator.
-export function pickPoint([lon,lat],zoom,dx,dy) {
-  const k = 2*Math.PI/(256*2**zoom);
-  const y = Math.asinh(Math.tan(lat*Math.PI/180)) - dy*k;
-  return [lon+dx*k*180/Math.PI,Math.atan(Math.sinh(y))*180/Math.PI].map(n=>+n.toFixed(6));
-}
-
 function groupLink(input) {
   const raw = input.trim();
   if (!raw) return '';
@@ -105,8 +79,7 @@ export function loadCreated() {
       typeof item.group === 'string' && groupLink(item.group) === item.group &&
       /^[a-z0-9]+$/.test(item.id) &&
       [item.id,item.title,item.date,item.time,item.place].every(x => typeof x === 'string'))
-      .map(({directions,bring,...item}) => ({...item, sample:false,
-        point:validPoint(item.point) ? item.point : item.point===null ? null : knownPlace(item.place),
+      .map(({directions,bring,point,...item}) => ({...item, sample:false,
         description:[item.description,directions,bring].filter(Boolean).join(' ')}));
   } catch { return []; }
 }

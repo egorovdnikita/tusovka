@@ -8,13 +8,14 @@ import {tmpdir} from 'node:os';
 import {backup} from 'node:sqlite';
 import {database,worker} from '../checks/worker.mjs';
 import {adapter} from './memory-d1.mjs';
+import {boardBundle} from '../deploy/board.mjs';
 import {dashboard} from '../deploy/dashboard.mjs';
 import {digest} from '../deploy/worker/storage.mjs';
 import {reasons} from '../src/validation.mjs';
 import {assertNoSharedCache} from './cache-policy.mjs';
 
 const site='https://example.web.app',origin='https://preview.example.workers.dev';
-const entry={title:'Прогулка по парку',place:'У входа',listed:true,community:'all',date:'2099-09-09',time:'15:00',point:[129.732,62.027]};
+const entry={title:'Прогулка по парку',place:'У входа',listed:true,community:'all',date:'2099-09-09',time:'15:00'};
 const pixels=Buffer.alloc(196608,73).toString('base64');
 async function fixture(t,file){
   const sql=database(file);
@@ -38,7 +39,7 @@ async function fixture(t,file){
 }
 test('Афиша · общедоступно только чтение открытых встреч, гостю закрывается старая ссылка',async t=>{
   const {env,call}=await fixture(t);
-  assert.equal((await call('meetings','a','POST',{...entry,point:[20,10]})).status,400);
+  assert.equal((await call('meetings','a','POST',{...entry,point:[129.7,62.02]})).status,400);
   const saved=await (await call('meetings','a','POST',entry)).json();
   const url='board/'+saved.id;
   assert.equal((await call(url)).status,200);
@@ -130,7 +131,7 @@ test('Панель Cloudflare · точная сборка и пустая сх�
   t.after(()=>sql.close());
   for(const table of ['access_grants','moderators','meetings','reports'])
     assert.equal(sql.prepare('SELECT COUNT(*) n FROM '+table).get().n,0);
-  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='trigger'").get().n,3);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE name GLOB 'map_*'").get().n,0);
 });
 test('Обложка · отказ по старому URL и после закрытия, удаление, проверка обоих маршрутов',async t=>{
   const {call,env}=await fixture(t);
@@ -169,4 +170,33 @@ test('Обложка · выключенный режим, недопустим�
   assert.equal((await save({pixels})).status,429);
   assert.equal((await call('meetings','b','POST',{...entry,image:'data:image/jpeg;base64,AAAA'})).status,422);
   assert.deepEqual(await (await call('board')).json(),[]);
+});
+
+test('Старые встречи сохраняют адрес, координаты недоступны даже автору',async t=>{
+  const {sql,call}=await fixture(t);
+  const saved=await (await call('meetings','a','POST',entry)).json();
+  sql.prepare("UPDATE meetings SET info=json_set(info,'$.point',json_array(129.7,62.02)) WHERE id=?").run(saved.id);
+  const list=await call('board');
+  assert.equal(list.headers.has('X-Tusovka-Map'),false);
+  const [item]=await list.json();
+  for(const row of [saved,item,await (await call('meetings/'+saved.id,'a')).json()]){
+    assert.equal(row.place,entry.place);
+    assert.ok(!('point' in row));
+  }
+  for(const path of ['map','tiles/14/14096/4567'])assert.equal((await call(path,'a')).status,404);
+});
+
+test('Сборка афиши содержит текстовое поле места и не загружает карты',()=>{
+  const {files,hosting}=boardBundle(origin);
+  const app=[...files].find(([path])=>path.endsWith('/assets/app.js'))[1].toString();
+  assert.match(app,/Где встречаемся/);
+  assert.match(app,/Скопировать место/);
+  assert.doesNotMatch(app,/Указать на карте|map-arrow-square|geolocation|Карта встреч/);
+  for(const [name,bytes] of files){
+    assert.doesNotMatch(name,/\/(camera|tiles|discovery)\.m?js$/);
+    if(/\.m?js$/.test(name))assert.doesNotMatch(bytes.toString(),/2gis\.|yandex\.|\/api\/(tiles|map)\b/i);
+  }
+  const csp=hosting.headers[0].headers.find(h=>h.key==='Content-Security-Policy').value;
+  assert.ok(csp.includes('connect-src '+origin+';'));
+  assert.doesNotMatch(csp,/yandex|2gis/i);
 });

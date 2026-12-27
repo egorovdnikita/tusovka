@@ -3,7 +3,7 @@ import {join,resolve,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {boardBundle,buildBoard,logoDigest} from './board.mjs';
+import {boardBundle,buildBoard} from './board.mjs';
 import {sha} from './configure.mjs';
 
 const read=file=>readFileSync(new URL(file,import.meta.url));
@@ -27,12 +27,9 @@ export function archiveFiles(){
   for(const [name,bytes] of archive){
     if(!/\.(?:html|css|m?js|json)$/.test(name))continue;
     const text=bytes.toString();
-    if(/data:image\/(?:jpeg|jpg|webp|gif|bmp);base64,[a-z0-9+/]{20,}/i.test(text)||
+    if(/data:image\/(?:jpeg|jpg|png|webp|gif|bmp);base64,[a-z0-9+/]{20,}/i.test(text)||
        /fixture-only|YANDEX_TILES_KEY|\.env\.local|\.dev\.vars|\.figma\.com/i.test(text))
       throw Error('Проверьте вложения и локальные настройки.');
-    for(const [,data] of text.matchAll(/data:image\/png;base64,([A-Za-z0-9+/=]{20,})/g))
-      if(name!=='template/src/api.mjs'||sha(Buffer.from(data,'base64'))!==logoDigest)
-        throw Error('Неизвестный PNG в пакете.');
   }
   if(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}|(?:t\.me|telegram\.me|chat\.whatsapp\.com)\/[\w+-]{2,}|(?:\+7|\b8)[\s()-]*\d{3}[\s()-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b/i.test(all.toString()))
     throw Error('Проверьте контакты в архиве.');

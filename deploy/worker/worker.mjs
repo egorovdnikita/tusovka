@@ -1,5 +1,4 @@
 // Закрытый пилот. Публичная статика этот модуль не импортирует.
-import {mapMode,mapTile} from './tiles.mjs';
 import {moderate} from './moderation.mjs';
 import {startsAt} from '../../src/promotion.mjs';
 import {charge} from './quota.mjs';
@@ -64,12 +63,11 @@ function preflight(req,methods,required='authorization'){
   res.headers.set('Access-Control-Max-Age','300');
   return res;
 }
-async function dispatch(req,env,clock,processor,tileFetch){
+async function dispatch(req,env,clock,processor){
   const now=clock();
   const url=new URL(req.url);
   // Отдельное явное включение общей афиши. Старый закрытый режим не меняется.
-  // Одна выборка для поиска, ленты и карты, не более 500 встреч в базе пилота.
-  if(url.pathname.startsWith('/api/tiles/'))return mapTile(req,url,env,now,tileFetch);
+  // Одна выборка для поиска и ленты, не более 500 встреч в базе пилота.
   if(url.pathname==='/api/visitor')return startVisitor(req,env,now);
   const covers=env.PUBLIC_BOARD==='enabled'&&env.UPLOADS==='pixels';
   const board=/^\/api\/board(?:\/([a-f0-9-]{36})(\/photo)?)?$/.exec(url.pathname);
@@ -91,8 +89,7 @@ async function dispatch(req,env,clock,processor,tileFetch){
       if(!item.mine && (!item.listed||startsAt(item)+7200000<=now))missing();
       return reply(present(item));
     }
-    const mode=mapMode(env);
-    return reply((await db.list(actor)).map(present),200,mode?{'X-Tusovka-Map':mode}:{});
+    return reply((await db.list(actor)).map(present));
   }
   if(url.pathname==='/api/review' && env.PUBLIC_BOARD==='enabled'){
     if(url.search)fail(400,'Параметры не поддерживаются.');
@@ -120,11 +117,10 @@ async function dispatch(req,env,clock,processor,tileFetch){
     if(result.meta.changes!==1)noAccess();
     return empty();
   }
-  const map=url.pathname==='/api/map';
-  const path=map?[]:route.exec(url.pathname);
+  const path=route.exec(url.pathname);
   if(!path)missing();
   const [,id,action]=path;
-  const methods=map?['GET']:!id?['GET','POST']:!action?['GET','PUT','DELETE']:action==='photo'?['GET']:['POST'];
+  const methods=!id?['GET','POST']:!action?['GET','PUT','DELETE']:action==='photo'?['GET']:['POST'];
   const {method}=req;
   if(method==='OPTIONS')return preflight(req,methods);
   if(!methods.includes(method))fail(405,'Метод недоступен.');
@@ -139,7 +135,6 @@ async function dispatch(req,env,clock,processor,tileFetch){
   const present=item=>covers?{...item,photo:item.photo?'/api/board/'+item.id+'/photo?v='+item.version:''}:uploads?item:{...item,photo:''};
   if(method==='GET'){
     await charge(env.DB,actor,now,'read');
-    if(map)return reply(await db.mapPage(cursor));
     if(!id){
       const {items,next}=await db.page(actor,cursor);
       return reply({items:items.map(present),next});
@@ -167,17 +162,13 @@ async function dispatch(req,env,clock,processor,tileFetch){
     await db.remove(actor,id,version);
     return empty();
   }
-  if(env.PUBLIC_BOARD==='enabled' && Array.isArray(input.point)){
-    const [lon,lat]=input.point;
-    if(lon<129.1||lon>130.4||lat<61.7||lat>62.4)fail(400,'Выберите место в Якутске.');
-  }
   if(input.coverId!==undefined)fail(400,'Обложки прототипа недоступны.');
   if(input.image&&!uploads)fail(422,'Загрузка фотографий отключена.');
   return reply(present(await db.save(actor,id,version,input,uploads)),id?200:201);
 }
 
 // Для общей афиши принимаем только пиксели. Старый режим JPEG требует отдельного обработчика.
-export function createWorker({processor,clock=Date.now,tileFetch}={}){
+export function createWorker({processor,clock=Date.now}={}){
   return {async fetch(req,env){
     const site=env?.SITE_ORIGIN;
     if(env?.MODE!=='closed-pilot'||!env.DB||!/^https:\/\/[a-z0-9][a-z0-9-]*\.web\.app$/.test(site))
@@ -186,14 +177,14 @@ export function createWorker({processor,clock=Date.now,tileFetch}={}){
       return reply({error:'Запрос не разрешён.'},403);
     let result;
     try{
-      result=await dispatch(req,env,clock,processor,tileFetch);
+      result=await dispatch(req,env,clock,processor);
     }catch(error){
       result=error instanceof Invalid||error instanceof Failure
         ?reply({error:error.message},error.status||400,error.retry?{'Retry-After':String(error.retry)}:{})
         :unavailable();
     }
     result.headers.set('Access-Control-Allow-Origin',site);
-    result.headers.set('Access-Control-Expose-Headers','Retry-After, X-Tusovka-Map');
+    result.headers.set('Access-Control-Expose-Headers','Retry-After');
     result.headers.set('Vary','Origin, Authorization, Access-Control-Request-Method, Access-Control-Request-Headers');
     return result;
   }};

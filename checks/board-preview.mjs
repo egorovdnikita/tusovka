@@ -6,17 +6,12 @@ import {adapter} from '../tests/memory-d1.mjs';
 import {preview} from './preview.mjs';
 import {boardBundle} from '../deploy/board.mjs';
 import {worker,database} from './worker.mjs';
-import {createWorker} from '../deploy/worker/worker.mjs';
-import {response} from './tile-fixture.mjs';
 import {digest} from '../deploy/worker/storage.mjs';
 
-export async function boardPreview({tiles=false}={}){
+export async function boardPreview(){
   const sql=database();
   const site='https://example.web.app';
   const env={SITE_ORIGIN:site,MODE:'closed-pilot',PUBLIC_BOARD:'enabled',UPLOADS:'pixels',VISITORS:'enabled',DB:adapter(sql)};
-  // Тестовый транспорт не обращается к провайдеру даже при ошибке конфигурации.
-  const handler=tiles?createWorker({tileFetch:response}):worker;
-  if(tiles)Object.assign(env,{YANDEX_TILES:'enabled',YANDEX_TILES_ORIGIN:site,YANDEX_TILES_KEY:'fixture-only',YANDEX_PICKER:'enabled'});
   // Ввод названия тестовой роли начинает новый сеанс даже через 15 минут после старта.
   // Выдача существует только в локальном мосте, не в модуле Worker.
   const roles=new Map(['c'].map(label=>['Bearer '+label.repeat(64),label]));
@@ -41,7 +36,7 @@ export async function boardPreview({tiles=false}={}){
         if((size+=chunk.length)>400000)return res.writeHead(413).end();
         chunks.push(chunk);
       }
-      const out=await handler.fetch(new Request('https://api.example.com'+req.url,{
+      const out=await worker.fetch(new Request('https://api.example.com'+req.url,{
         method:req.method,headers,body:chunks.length?Buffer.concat(chunks):undefined
       }),env);
       const fields=Object.fromEntries(out.headers);
@@ -60,7 +55,7 @@ export async function boardPreview({tiles=false}={}){
   }};
 }
 if(import.meta.main){
-  const demo=await boardPreview({tiles:process.argv.includes('--tiles')});
+  const demo=await boardPreview();
   console.log('Локальная проверка · '+demo.page+' · пустая временная БД на один запуск.');
   process.once('SIGINT',()=>demo.close());
 }

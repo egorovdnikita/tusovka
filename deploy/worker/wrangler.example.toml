@@ -13,10 +13,6 @@ SITE_ORIGIN = ""
 UPLOADS = "disabled"
 PUBLIC_BOARD = "disabled"
 VISITORS = "disabled"
-# YANDEX_TILES_KEY хранить только в Secrets Worker.
-YANDEX_TILES = "disabled"
-YANDEX_TILES_ORIGIN = ""
-YANDEX_PICKER = "disabled"
 
 [[d1_databases]]
 binding = "DB"

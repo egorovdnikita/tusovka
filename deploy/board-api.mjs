@@ -4,15 +4,9 @@ import {watchRefresh} from './refresh.mjs';
 import {thumbnail,photoData} from './thumbnail.mjs';
 import {validate} from './validation.mjs';
 import {origin,send as transport,invitation} from './connection.mjs';
-let mapMode='';
 async function send(request){
   try{
-    const res=await transport(request);
-    if(res.ok&&request.url===origin+'/api/board'){
-      const mode=res.headers.get('X-Tusovka-Map');
-      mapMode=api.mapLogo&&(mode==='pick'||mode==='view')?mode:'';
-    }
-    return res;
+    return await transport(request);
   }
   catch(error){
     if(error.name==='AbortError')throw error;
@@ -139,15 +133,6 @@ function watch(id,options){
 }
 export const api={
   board:true,thumbnail,cover,moderation,
-  mapLogo:'__YANDEX_LOGO__',
-  get mapMode(){return mapMode;},
-  tile(id,signal){
-    if(!mapMode||!/^\d{1,2}\/\d{1,6}\/\d{1,6}$/.test(id))throw Error('Карта недоступна.');
-    return send(new Request(origin+'/api/tiles/'+id,{
-      credentials:'omit',mode:'cors',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
-      signal:AbortSignal.any([signal,AbortSignal.timeout(11000)])
-    }));
-  },
   onClear(fn){clearView=fn;},
   get moderator(){return member?.moderator===true;},
   queue:()=>session().queue(),

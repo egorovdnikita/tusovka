@@ -1,6 +1,4 @@
-import {venues} from './meetings.mjs';
-
-// В демо округ выбирается как лента. Границы по координатам не определяются.
+// В демо округ выбирается как лента.
 export const communities=[
   {id:'all',name:'Весь Якутск',icon:'city'},
   {id:'svfu',section:'Вузы',name:'СВФУ',about:'Северо-Восточный федеральный университет'},
@@ -22,16 +20,4 @@ export function loadCommunity(){
   try{return findCommunity(localStorage.getItem('tusovki-community'));}catch{return findCommunity('svfu');}
 }
 
-const spots={
-  ...venues,
-  agro:['Остановка «ЯГСХА»',[129.6857,62.0079]],
-  plaza:['Площадь Орджоникидзе',[129.7351,62.0343]],
-  lake:['Озеро Талое',[129.7355,62.0429]],
-  park:['Городской парк',[129.7061,62.0467]],
-  air:['Сквер у аэропорта',[129.7671,62.0854]],
-  port:['Речной порт',[129.7679,62.0417]],
-  sport:['Стадион «Туймаада»',[129.7176,62.0359]]
-};
-// Координаты прототипа, без запросов к геокодеру.
-export const localPlaces=Object.values(spots).map(([name,point])=>({name,point}));
 export const cityExamples=[];

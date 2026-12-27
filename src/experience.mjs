@@ -1,5 +1,5 @@
-import {themes,detectTheme,groupLink,examples,validPoint,venues,when} from './meetings.mjs';
-import {startsAt,activeUntil,designs} from './promotion.mjs';
+import {themes,detectTheme,groupLink,examples,venues,when} from './meetings.mjs';
+import {startsAt,designs} from './promotion.mjs';
 
 export const minute=60000, hour=60*minute;
 export const localISO=ms=>new Date(ms+9*hour).toISOString();
@@ -49,7 +49,7 @@ export function parseMessage(raw,now=Date.now()){
   for(const [key,pattern] of placePatterns){
     const match=pattern.exec(text);
     if(!match || /[а-яёa-z]/iu.test(text[match.index-1]||'') || /[а-яёa-z0-9]/iu.test(text[match.index+match[0].length]||''))continue;
-    result.place=venues[key][0];break;
+    result.place=venues[key];break;
   }
   const url=text.match(/(?:https:\/\/)?(?:t\.me|chat\.whatsapp\.com)\/[^\s,!?]+/i)?.[0];
   if(url)result.group=groupLink(url);
@@ -61,8 +61,8 @@ export function fromMessage(raw,now){
   return {...details,group:group||'',title:clean.slice(0,90),description:clean.length>90?clean:''};
 }
 export function repeatDraft(item,now) {
-  const {title,description,place,point,group,listed,time,image,host}=item;
-  return {title,description,place,point,group,listed,time,image,host:item.sample?'':host,
+  const {title,description,place,group,listed,time,image,host}=item;
+  return {title,description,place,group,listed,time,image,host:item.sample?'':host,
     coverId:item.sample && !item.community?item.id:item.coverId,date:localISO(Math.max(startsAt(item),now)+24*hour).slice(0,10)};
 }
 export function interestStats(item,likes={}) {
@@ -72,24 +72,14 @@ export function interestStats(item,likes={}) {
   const base=item.sample?(item.baseCount??(1+examples.findIndex(x=>x.id===item.id)*7%11)):0;
   return {id,liked,count:base+Number(liked)};
 }
-export function relevance(items,now,{views={},likes={},position}={}) {
+export function relevance(items,now,{views={},likes={}}={}) {
   function score(item){
     const delta=(startsAt(item)-now)/minute;
     const interest=views[item.theme]||0;
-    let near=0;
-    if(position&&item.point){
-      const km=Math.hypot((position[0]-item.point[0])*52,(position[1]-item.point[1])*111);
-      near=Math.max(0,20-km*6);
-    }
     const popularity=interestStats(item,likes).count;
-    return (delta<0 ? -12-delta/2 : delta) - Math.min(18,interest*3) - popularity - near;
+    return (delta<0 ? -12-delta/2 : delta) - Math.min(18,interest*3) - popularity;
   }
   return [...items].sort((a,b)=>score(a)-score(b));
-}
-export function mapOrder(items,now,promotions=true) {
-  const priority=x=>promotions&&activeUntil(x,now)?(x.sample?1:2):0;
-  return [...items].sort((a,b)=>priority(b)-priority(a)||
-    (priority(a)?b.promotedAt-a.promotedAt:0)||startsAt(a)-startsAt(b));
 }
 
 // Без сервера в QR находится слепок основных полей. Личные данные организатора,
@@ -99,19 +89,18 @@ function encode(data) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
 export function invitation(item){
-  return '#invite='+encode([item.title,item.date,item.time,item.place,item.theme,item.design||'plain',
-    null,item.point||null]);
+  return '#invite='+encode([item.title,item.date,item.time,item.place,item.theme,item.design||'plain']);
 }
 export function readInvitation(hash){
   if(!hash.startsWith('#invite=')||hash.length>2400)return;
   try {
     const bytes=Uint8Array.from(atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/')),s=>s.charCodeAt(0));
-    const [title,date,time,place,theme,design,,point]=JSON.parse(new TextDecoder().decode(bytes));
+    const [title,date,time,place,theme,design]=JSON.parse(new TextDecoder().decode(bytes));
     if(![title,date,time,place,theme,design].every(x=>typeof x==='string')||
       !title.trim()||!place.trim()||title.length>90||place.length>120||
       !/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
       !Number.isFinite(startsAt({date,time}))||!Object.hasOwn(themes,theme)||!Object.hasOwn(designs,design))return;
     return {id:'invite-'+hash.slice(8),snapshot:true,title,date,time,place,theme,design,listed:false,
-      point:validPoint(point)?point:null,group:'',description:''};
+      group:'',description:''};
   } catch{return;}
 }

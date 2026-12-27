@@ -2,22 +2,16 @@ import {photoSource,storyPhoto,brandSource} from '../src/artwork.mjs';
 import {api,editableImage,staticDemo} from '../src/api.mjs';
 import {reasons,boardLastDate} from '../src/validation.mjs';
 import {createElement,Fragment,Fragment as ReactFragment,createContext,useContext,useEffect,useLayoutEffect,useRef,useState,createPortal,createRoot,BoxUIProvider,Button,IconButton,Icon} from '../vendor/ui.js';
-import {communities,cityExamples,loadCommunity,inCommunity,localPlaces} from '../src/communities.mjs';
-import { ended,timing,symbol,localISO,minute,parseMessage,fromMessage,repeatDraft,readInvitation,mapOrder,relevance,interestStats } from '../src/experience.mjs';
+import {communities,cityExamples,loadCommunity,inCommunity} from '../src/communities.mjs';
+import { ended,timing,symbol,localISO,minute,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,interestStats } from '../src/experience.mjs';
 import { storyURL,drawStory } from '../src/story.mjs';
-import {tileMode,tilePoint,tilesConfig} from '../src/tiles.mjs';
-import { Raster, TileLayer, useCamera } from './camera.jsx';
 import { designs,activeUntil,offers,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
-import { campus, limit, pan, markers, placesOf, overview, offset, pickerCity, pickerPoint, localLandmarks } from '../src/discovery.mjs';
 import { rankThemes, matches, resizePhoto, themes, examples,
-  detectTheme, yakutskNow, when, groupTarget, groupLink, knownPlace, mapLink, pickPoint } from '../src/meetings.mjs';
+  detectTheme, yakutskNow, when, groupTarget, groupLink } from '../src/meetings.mjs';
 
 const board=!!api.board;
 const previewBoard=document.documentElement.dataset.deployment==='review';
-const localConfigured=document.documentElement.dataset.tiles==='ready';
-const tiles=board?'yandex':tileMode(location.href,staticDemo);
-const yandex=tiles==='yandex';
-const tileView=tiles!=='off';
+const limit=(n,min,max)=>Math.max(min,Math.min(n,max));
 const themeIcons = {
   sport:'running',games:'gamepad',anime:'cat',coffee:'cup-hot',music:'music-note',photo:'camera',study:'book',other:'widget'
 };
@@ -26,7 +20,7 @@ const demoItems=examples;
 function designOf(item) {
   return Object.hasOwn(designs,item.design)?item.design:'plain';
 }
-const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={['magnifier','minimize','maximize','alt-arrow-right'].includes(name)?'linear':'bold'}/>;
+const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={['magnifier','alt-arrow-right'].includes(name)?'linear':'bold'}/>;
 function CategoryIcon({theme}) {
   return <span className={'category '+theme}><Icon name={themeIcons[theme]} size={16}/></span>;
 }
@@ -109,185 +103,6 @@ function Meeting({item,selected,go,top}) {
     </a>
   </article>;
 }
-function YandexCredits({onLoad,onFailure,onDisable}){
-  return <div className="ya-credits">
-    <a href="https://yandex.ru/maps/" target="_blank" rel="noopener noreferrer"><img width="88" height="48" src={api.mapLogo||'/api/tiles/logo.png'} alt="Яндекс" draggable="false" onLoad={onLoad} onError={onFailure}/></a>
-    <div><a href="https://yandex.ru/maps/74/yakutsk/" target="_blank" rel="noopener noreferrer">Открыть в Картах</a>
-      <a href="https://yandex.ru/legal/maps_termsofuse" target="_blank" rel="noopener noreferrer">Условия · © Яндекс</a></div>
-    <button type="button" aria-label="Отключить Яндекс Карты" onClick={onDisable}>Схема</button>
-  </div>;
-}
-
-function TileDiagnostic({failure}){
-  if(!Number.isInteger(failure?.localStatus))return null;
-  const info=failure.diagnostic;
-  if(!info)return <small>Локальный сервер · HTTP {failure.localStatus}</small>;
-  const code=Number.isInteger(info.upstreamStatus)?info.upstreamStatus:null;
-  return <details className="tile-diagnostic">
-    <summary>{info.reused?'Предыдущий ответ · ':''}{code?'Яндекс · HTTP '+code:'Нет HTTP-ответа Яндекса'}</summary>
-    {code===200 && <div>Не удалось загрузить изображение.</div>}
-    <div>Локальный сервер · HTTP {failure.localStatus}</div>
-    <div>{info.at}</div>
-    <div>X-Req-Id <code>{info.requestId||'недоступен'}</code></div>
-  </details>;
-}
-
-function Explorer({results,active,go,showFeed,reset,now}) {
-  const box=useRef();
-  const [size,resize]=useState([0,0,0,0]);
-  const [w,h,top,bottom]=size;
-  const [chosen,choose]=useState('');
-  const {enabled,enable,paused}=useContext(MapsContext);
-  const [unavailable,fail]=useState(false);
-  const [ready,load]=useState(false);
-  const [notice,showNotice]=useState(false);
-  const configured=board?!!api.mapMode:localConfigured;
-  const yandex=tiles==='yandex' && (!board||configured);
-  const external=yandex && configured && enabled && !paused && !unavailable;
-  useEffect(()=>{if(yandex && !external)load(false);},[external]);
-  function stopTiles(failure){
-    // Потеря сети ставит слой на паузу, не отменяя выбор пользователя.
-    if(yandex && (!navigator.onLine || document.hidden))return;
-    if(yandex){enable(false);load(false);}
-    fail(failure?.localStatus?failure:true);
-  }
-  useLayoutEffect(()=>{
-    const el=box.current,header=el.closest('main').querySelector('header'),controls=el.querySelector('.map-controls');
-    const panel=el.querySelector('.tile-diagnostic')?.closest('.ya-switch');
-    const update=()=>{
-      if(panel)el.style.setProperty('--diagnostic-height',panel.offsetHeight+'px');
-      resize([el.clientWidth,el.clientHeight,Math.ceil(header.getBoundingClientRect().bottom)+10,
-        Math.ceil(el.getBoundingClientRect().bottom-controls.getBoundingClientRect().top)+10]);
-    };
-    const observer=new ResizeObserver(update);
-    [el,header,controls,panel].filter(Boolean).forEach(x=>observer.observe(x));update();
-    return ()=>{observer.disconnect();el.style.removeProperty('--diagnostic-height');};
-  },[unavailable,notice,paused]);
-  const places=placesOf(results);
-  const scale=Math.max(1,w/960,h/960);
-  const space=Math.max(100,h-top-bottom);
-  const city=overview(places,w/scale,space/scale);
-  const home=w>=700 && scale<1.6 && space>475 ? {...campus,zoom:16} : campus;
-  const frame={scale,top,bottom};
-  const {view,fly:update,zoom:changeZoom}=useCamera(box,places.length ? city : home,scale,top,bottom,choose);
-  const pins=markers(places,view,w,h,frame);
-  const selected=places.find(p=>p.id===chosen) || pins.find(p=>p.groups.map(g=>g.id).join('|')===chosen);
-  const visible=pins.flatMap(p=>p.items);
-  const shown=mapOrder(selected ? selected.items : visible,now,!yandex);
-  const missing=results.filter(item=>!item.point).length;
-  const onCampus=view.zoom===home.zoom && view.center.join()===home.center.join();
-  function select(pin) {
-    if(pin.groups.length>1 && view.zoom<17){
-      const fit=overview(pin.groups,w/scale,space/scale);
-      update({...fit,zoom:Math.min(17,Math.max(fit.zoom,view.zoom+1))});
-      return;
-    }
-    const id=pin.groups.map(g=>g.id).join('|');
-    choose(chosen===id?'':id);
-  }
-  useEffect(()=>{
-    if(!chosen || active)return;
-    const key=e=>{if(e.key==='Escape')choose('');};
-    window.addEventListener('keydown',key);
-    return ()=>window.removeEventListener('keydown',key);
-  },[chosen,active]);
-  return <section className={yandex?"explorer yandex":"explorer"} aria-label="Карта встреч">
-    <div ref={box} className="campus-map" tabIndex={0}
-      role="group" aria-label="Карта встреч. Перемещайте её пальцем или клавишами со стрелками"
-      onKeyDown={e=>{
-        const delta={ArrowLeft:[-80,0],ArrowRight:[80,0],ArrowUp:[0,-80],ArrowDown:[0,80]}[e.key];
-        if(delta){e.preventDefault();update(pan(view,delta[0]/scale,delta[1]/scale));}
-        if(e.key==='+' || e.key==='-'){e.preventDefault();changeZoom(e.key==='+'?1:-1);}
-      }}>
-      {w>0 && <>
-        {!tileView && enabled && !unavailable && !ready && <div className="map-status" role="status">Загружаем карту…</div>}
-        <div className={'map-layer'+(yandex||!enabled||unavailable?' schematic':'')}>
-          {tileView && (!board||yandex) && !unavailable && (!yandex || (external && ready)) && <TileLayer fetchTile={api.tile} frame={{view,w,h,scale,top,bottom}}
-            mode={tiles} onFailure={stopTiles}/>}
-          {!tileView && enabled && !unavailable && <>
-            <Raster {...{view,w,h,scale,top,bottom}} coarse/>
-            <Raster {...{view,w,h,scale,top,bottom}} onFailure={()=>fail(true)} onReady={()=>load(true)}/>
-          </>}
-          {board && !external && localLandmarks(localPlaces,{...view,zoom:view.zoom+Math.log2(scale)},w,h).map(({name,x,y,label})=>{
-            const shift=(top-bottom)/2;
-            if(!label || label.top+shift<top || label.top+shift+18>h-bottom)return null;
-            const overlaps=(cx,cy,dx,dy)=>Math.min(x,label.left)<cx+dx && Math.max(x,label.left+label.width)>cx-dx
-              && Math.min(y,label.top)+shift<cy+dy && Math.max(y,label.top+18)+shift>cy-dy;
-            if(!visible.length && overlaps(w/2,h*0.52,125,65))return null;
-            if(pins.some(p=>overlaps(p.cx,p.cy,80,50)))return null;
-            return <ReactFragment key={name}>
-              <span aria-hidden="true" className="picker-dot board-spot" style={{left:x,top:y+shift}}/>
-              <span className="picker-label board-spot" style={{...label,top:label.top+shift}}>{name}</span>
-            </ReactFragment>;
-          })}
-          {pins.map(pin=>{
-            const {groups,x,y,cx,cy,d}=pin;
-            const items=mapOrder(pin.items,now,!yandex);
-            const promoted=!yandex && !!activeUntil(items[0],now);
-            const multi=groups.length>1;
-            const name=multi ? (groups.length>=4 && groups.some(g=>g.name==='ГУК и ЦСИ')?'Кампус':groups.length+(groups.length<5?' места':' мест')) : groups[0].name;
-            const current=chosen===groups.map(g=>g.id).join('|');
-            return <ReactFragment key={groups[0].id}>
-              {d>12 && <span className="leader" style={{left:x,top:y,width:d,transform:'rotate('+Math.atan2(cy-y,cx-x)+'rad)'}}/>}
-              <button data-promoted={promoted||undefined} aria-description={promoted?'Есть встреча в топе':undefined} className={'marker'+(current?' current':'')} style={{left:cx,top:cy}} type="button"
-                aria-label={(items.every(i=>i.sample)?'Примеры. ':'')+(multi?(view.zoom===17?'Места: ':'Приблизить места: ')+groups.map(g=>g.name).join(', '):name+', встреч: '+items.length)}
-                aria-pressed={multi?undefined:current} onClick={()=>select(pin)}>
-                <span className="stack">
-                  {items.slice(0,3).reverse().map(item=><Cover key={item.id} item={item}/>)}
-                  {promoted && <span className="map-fire" aria-hidden="true">🔥</span>}
-                  {items.length>1 && <b>{items.length}</b>}
-                </span>
-                <strong>{name}</strong>
-              </button>
-            </ReactFragment>;
-          })}
-        </div>
-        {yandex ? (external ?
-          <YandexCredits onLoad={()=>load(true)} onFailure={stopTiles} onDisable={()=>{enable(false);load(false);}}/> :
-          <div className="ya-switch" role="status">
-            {!configured ? 'Схема · нужен ключ Яндекс Tiles API' : paused ? 'Локальная схема' : notice ?
-              <><span>{previewBoard?'Тестовая сетка без улиц. Данные остаются на компьютере.':board?'Яндекс получит область просмотра и может получить ваш IP до отключения карты или перезагрузки.':'Яндекс получит IP сервера и область просмотра до отключения карты или перезагрузки.'}</span>
-                <button type="button" onClick={()=>{showNotice(false);fail(false);enable(true);}}>Загрузить</button>
-                <button type="button" onClick={()=>showNotice(false)}>Отмена</button></> :
-              <><button type="button" onClick={()=>showNotice(true)}>{unavailable?'Карта недоступна · повторить':'Показать Яндекс Карты'}</button>
-                <TileDiagnostic failure={unavailable}/></>}
-          </div>) : tileView ? <span className="map-credit tile-status" role="status">
-          {board?'Якутск · схема без улиц':unavailable?'Ошибка тестовой подложки · схема':'Тестовая сетка · без сети'}
-        </span> : enabled && !unavailable ? <a className="map-credit" href={mapLink('Якутск',view.center)} target="_blank" rel="noopener noreferrer">© 2ГИС</a> :
-          <button className="map-credit map-opt" type="button" onClick={()=>{if(enabled||window.confirm('Загрузить подложку и передавать 2ГИС координаты просматриваемых мест до перезагрузки страницы?')){fail(false);load(false);enable(true);}}}>
-            {unavailable?'Карта недоступна · повторить':'Схема · загрузить карту 2ГИС'}
-          </button>}
-      </>}
-      <div className="map-controls">
-        <RoundButton name={onCampus?'maximize':'minimize'} label={onCampus?'Все места':'Студгородок'}
-          onClick={()=>update(onCampus?city:home)}/>
-        {shown.length>0 && <Button size="s" family="static" className="area-list" startIcon={icon('list',18)}
-          onClick={()=>choose('area')}>Список · {visible.length}</Button>}
-        <div className="zoom-controls">
-          <RoundButton name="add" label="Приблизить карту" disabled={view.zoom>=17} onClick={()=>changeZoom(1)}/>
-          <RoundButton name="minus" label="Отдалить карту" disabled={view.zoom<=1} onClick={()=>changeZoom(-1)}/>
-        </div>
-      </div>
-      {!visible.length && <div className="map-hint">
-        <strong>{!results.length?'Встреч не нашлось':missing===results.length?'Нет точек на карте':'Здесь пока нет встреч'}</strong>
-        {!results.length ? <Button size="s" family="neutral" onClick={reset}>Сбросить фильтры</Button> :
-          missing===results.length ? <Button size="s" family="neutral" onClick={showFeed}>Перейти в ленту</Button> :
-          <Button size="s" family="neutral" onClick={()=>update(city)}>Все места</Button>}
-      </div>}
-    </div>
-    {chosen && shown.length>0 &&
-      <section className="map-results" aria-label="Встречи на карте">
-        <div className="area-title">
-          <h2 aria-live="polite">{selected ? selected.name || 'Выбранные места' : 'В этой области'} <span>· {shown.length}</span></h2>
-          <RoundButton name="close" label="Закрыть список" onClick={()=>choose('')}/>
-        </div>
-        <div id="list" key={chosen}>
-          {shown.map(item=><Meeting key={item.id} top={!yandex && !!activeUntil(item,now)} item={item} selected={active===item} go={go}/>)}
-          {missing>0 && !selected && <button className="text-btn" onClick={showFeed}>Без точки на карте · {missing}. Открыть ленту</button>}
-        </div>
-      </section>}
-  </section>;
-}
 function CommunityMark({place}) {
   return place.logo && !staticDemo
     ? <img className="place-mark" data-school={place.id} width="28" height="28" src={'assets/'+place.logo} alt=""/>
@@ -369,14 +184,14 @@ function FloatingField({label,action,multiline=false,className='',...props}) {
   </div>;
 }
 
-function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,mapView,switchMode,hiddenCount,restore,now,preferences,position}) {
+function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
   const results = items.filter(item=>matches(item,topic,query));
-  return <main id="feed" className={mapView?"map-view":undefined} inert={inert}>
+  return <main id="feed" inert={inert}>
     <header>
-      {!mapView && <CommunityTitle current={community} open={choosing} toggle={toggleCommunity}/>}
+      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity}/>
       <div className="search">
         {icon('magnifier',22)}
-        <input id="query" type="search" placeholder={mapView?"Поиск по Якутску":"Поиск встреч"} aria-label={mapView?"Поиск встреч по Якутску":"Поиск встреч"}
+        <input id="query" type="search" placeholder="Поиск встреч" aria-label="Поиск встреч"
           maxLength={100} value={query} onChange={e=>setQuery(e.target.value)}
           onKeyDown={e=>{if(e.key==='Escape')setQuery('')}}/>
       </div>
@@ -390,19 +205,17 @@ function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,it
       </div>
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
-    {mapView ?
-      <Explorer key={JSON.stringify([query,topic,results.map(x=>[x.id,x.point])])} {...{results,active,go,reset,now}} showFeed={switchMode}/> :
     <section id="list" aria-label="Публичные встречи">
-      {rankFeed(relevance(results,now,{...preferences,position}),now).map(item=><Meeting key={item.id} item={item} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
-    </section>}
-    {!mapView && board && !status && !items.length && !topic && !query ? <section id="empty">
+      {rankFeed(relevance(results,now,preferences),now).map(item=><Meeting key={item.id} item={item} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
+    </section>
+    {board && !status && !items.length && !topic && !query ? <section id="empty">
       <h2>Пока нет встреч</h2><p>Создайте первую встречу или выберите другую ленту.</p>
       <Action onClick={createMeeting}>Создать встречу</Action>
-    </section> : !mapView && !results.length && !status && <section id="empty">
+    </section> : !results.length && !status && <section id="empty">
       <h2>Встреч не нашлось</h2><p>Выберите другую категорию или измените запрос.</p>
       <Action onClick={reset}>Сбросить фильтры</Action>
     </section>}
-    {!mapView && hiddenCount>0 && <button type="button" className="text-btn" onClick={restore}>Вернуть скрытые встречи · {hiddenCount}</button>}
+    {hiddenCount>0 && <button type="button" className="text-btn" onClick={restore}>Вернуть скрытые встречи · {hiddenCount}</button>}
   </main>;
 }
 
@@ -424,249 +237,6 @@ function Info({name,title,caption,children}) {
     <span className="symbol"><Icon name={name} size={26}/></span>
     <div className="info-text"><strong>{title}</strong><small>{caption}</small></div>
     {children}
-  </div>;
-}
-function mapPicture(center,zoom,marked) {
-  const coords=center.join(',');
-  return 'https://static.maps.2gis.com/1.0?center='+coords+'&zoom='+zoom+'&size=480,220'+
-    (marked ? '&markers='+coords : '');
-}
-const MapsContext=createContext(false);
-function VenueMap({item}) {
-  const maps=useContext(MapsContext);
-  const [failed,setFailed]=useState(false);
-  const show=item.point && !failed && maps.enabled && item.listed;
-  return <a className={'map-link'+(show?' pictured':'')} href={mapLink(item.place,item.point)}
-    target="_blank" rel="noopener noreferrer" aria-label={'Открыть в 2ГИС — '+item.place}>
-    {show && <img alt="Карта места встречи" src={mapPicture(item.point,16,true)} onError={()=>setFailed(true)}/>}
-    <span>{item.point ? 'Открыть в 2ГИС' : 'Найти в 2ГИС'}</span>
-  </a>;
-}
-const cityCenter=[129.732,62.027];
-function usePickerSurface(){
-  const surface=useRef();
-  const [[width,height],resize]=useState([0,0]);
-  useLayoutEffect(()=>{
-    const el=surface.current;
-    const measure=()=>resize([el.clientWidth,el.clientHeight]);
-    const observer=new ResizeObserver(measure);
-    observer.observe(el);
-    measure();
-    const frame=requestAnimationFrame(()=>{
-      const picker=el.closest('.pin-picker');
-      const panel=el.closest('#side');
-      if(!picker||!panel)return;
-      const top=panel.querySelector('.panel-controls').getBoundingClientRect().bottom;
-      const bottom=Math.min(panel.getBoundingClientRect().bottom,
-        panel.querySelector('.create-actions').getBoundingClientRect().top);
-      const bounds=picker.getBoundingClientRect();
-      if(bounds.bottom>bottom-8||bounds.top<top)
-        picker.scrollIntoView({block:bounds.height>bottom-top?'start':'center',behavior:'instant'});
-    });
-    return ()=>{cancelAnimationFrame(frame);observer.disconnect();};
-  },[]);
-  return {surface,width,height};
-}
-function LocalPicker({point,onChange}){
-  const {surface,width,height}=usePickerSurface();
-  const [view,setView]=useState(pickerCity);
-  const [dx,dy]=point?offset(point,view):[0,0];
-  const visible=Math.abs(dx)<=width/2-16 && dy>=28-height/2 && dy<=height/2-6;
-  useLayoutEffect(()=>{
-    if(point&&width&&height&&!visible)setView({...view,center:point});
-  },[point,width,height,visible]);
-  const landmarks=localLandmarks(localPlaces,view,width,height,point);
-  function zoom(step){
-    const level=limit(view.zoom+step,pickerCity.zoom,17);
-    setView(level===pickerCity.zoom?pickerCity:{center:point||view.center,zoom:level});
-  }
-  function select(e){
-    const next=e.detail ? pickerPoint(view,surface.current.getBoundingClientRect(),e.clientX,e.clientY) : point||view.center;
-    if(next)onChange(next,true);
-  }
-  function keyboard(e){
-    const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-    if(dir){
-      e.preventDefault();
-      const step=e.shiftKey?1:8;
-      onChange(pan({center:point||view.center,zoom:view.zoom},dir[0]*step,dir[1]*step).center,true);
-    }else if(e.key==='+'||e.key==='-'){
-      e.preventDefault();
-      zoom(e.key==='+'?1:-1);
-    }
-  }
-  return <div className="local-picker">
-    <div className="picker-caption"><strong>Якутск</strong><span>Схема без улиц</span></div>
-    <button type="button" ref={surface} className="picker-surface" onClick={select} onKeyDown={keyboard}
-      aria-label="Указать место на схеме Якутска" aria-describedby="picker-help">
-      {landmarks.map(({name,x,y,label})=><ReactFragment key={name}>
-        <span className="picker-dot" aria-hidden="true" style={{left:x,top:y}}/>
-        {label && <span className="picker-label" aria-hidden="true" style={label}>{name}</span>}
-      </ReactFragment>)}
-      {point && visible && <span aria-hidden="true" className="picker-pin" style={{left:width/2+dx,top:height/2+dy}}>{icon('map-point',28)}</span>}
-    </button>
-    <div className="pin-controls">
-      {point && <RoundButton type="button" name="close" label="Убрать точку" onClick={()=>{onChange(null);setView(pickerCity);}}/>}
-      <small id="picker-help" aria-live="polite">{point?'Точка выбрана. Нажмите ещё раз, чтобы переместить.':'Нажмите на схему или выберите место из списка.'}
-        <span className="sr-only"> Стрелки перемещают точку. Shift со стрелкой — точный шаг.
-          {point && ' Широта '+point[1]+', долгота '+point[0]}</span>
-      </small>
-      <RoundButton type="button" name="minus" label="Отдалить схему" disabled={view.zoom<=pickerCity.zoom} onClick={()=>zoom(-1)}/>
-      <RoundButton type="button" name="add" label="Приблизить схему" disabled={view.zoom>=17} onClick={()=>zoom(1)}/>
-    </div>
-  </div>;
-}
-
-// Новая камера при каждом явном включении. Никогда не открываем тайлы
-// автоматически на ранее выбранном месте или на координатах личного черновика.
-function YandexPicker({point,onChange,disable,failed}){
-  const {surface,width,height}=usePickerSurface();
-  const [view,setView]=useState(pickerCity);
-  const [logo,setLogo]=useState(false);
-  const [ready,setReady]=useState(false);
-  const drag=useRef(null);
-  const [dx,dy]=point?offset(point,view):[0,0];
-  const inView=point && Math.abs(dx)<width/2 && Math.abs(dy)<height/2;
-  function move(center,zoom){
-    setView({center:[limit(center[0],129.1,130.4),limit(center[1],61.7,62.4)],zoom});
-  }
-  function zoom(step){
-    const level=limit(view.zoom+step,pickerCity.zoom,17);
-    if(level===pickerCity.zoom)setView(pickerCity);
-    else move(inView?point:view.center,level);
-  }
-  function choose(x,y){
-    if(!ready)return;
-    const next=tilePoint(view,surface.current.getBoundingClientRect(),x,y);
-    if(next)onChange(next,true);
-  }
-  function select(e){
-    if(e.detail && drag.current?.moved)return;
-    const r=surface.current.getBoundingClientRect();
-    choose(e.detail?e.clientX:r.left+r.width/2,e.detail?e.clientY:r.top+r.height/2);
-  }
-  function keyboard(e){
-    const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-    if(dir){
-      e.preventDefault();
-      const r=surface.current.getBoundingClientRect(), step=e.shiftKey?1:8;
-      const x=(inView?dx:0)+dir[0]*step,y=(inView?dy:0)+dir[1]*step;
-      if(Math.abs(x)>=r.width/2||Math.abs(y)>=r.height/2)move(pan(view,x,y).center,view.zoom);
-      else choose(r.left+r.width/2+x,r.top+r.height/2+y);
-    }else if(e.key==='+'||e.key==='-'){
-      e.preventDefault();zoom(e.key==='+'?1:-1);
-    }
-  }
-  function startDrag(e){
-    if(!e.isPrimary||e.button!==0)return;
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,view,moved:false};
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function panMap(e){
-    const d=drag.current;
-    if(!d||d.id!==e.pointerId||!e.currentTarget.hasPointerCapture(e.pointerId))return;
-    const x=d.x-e.clientX,y=d.y-e.clientY;
-    if(!d.moved&&Math.hypot(x,y)<5)return;
-    d.moved=true;
-    move(pan(d.view,x,y).center,d.view.zoom);
-  }
-  return <div className="local-picker tile-picker">
-    <div className="picker-caption"><strong>Якутск</strong><span>{previewBoard?'Тестовая сетка':board?'Яндекс Карты':'Яндекс Карты · тест'}</span></div>
-    <div className="picker-map">
-      {logo && width>0 && <TileLayer fetchTile={api.tile} mode="yandex" frame={{view,w:width,h:height,scale:1,top:0,bottom:0}}
-        onFailure={failed} onReady={setReady}/>}
-      <button ref={surface} type="button" className="picker-surface" aria-label="Выбрать точку на карте Якутска"
-        aria-describedby="picker-help" aria-busy={!ready} onClick={select} onKeyDown={keyboard}
-        onPointerDown={startDrag} onPointerMove={panMap} onPointerCancel={()=>{drag.current=null;}}>
-        {inView && <span aria-hidden="true" className="picker-pin" style={{left:width/2+dx,top:height/2+dy}}>{icon('map-point',28)}</span>}
-      </button>
-      <YandexCredits onLoad={()=>setLogo(true)} onFailure={failed} onDisable={disable}/>
-    </div>
-    <div className="pin-controls">
-      {point && <RoundButton type="button" name="close" label="Убрать точку" onClick={()=>onChange(null)}/>}
-      <small id="picker-help" aria-live="polite">{!ready?'Загружаем карту…':inView?'Точка выбрана. Нажмите для переноса.':point?'Точка за краем карты. Нажмите для переноса.':'Перетащите карту и нажмите на место.'}
-        <span className="sr-only"> Стрелки перемещают точку. Shift со стрелкой — точный шаг.
-          {point && ' Широта '+point[1]+', долгота '+point[0]}</span>
-      </small>
-      <RoundButton name="minus" label="Отдалить карту места" disabled={view.zoom<=pickerCity.zoom} onClick={()=>zoom(-1)}/>
-      <RoundButton name="add" label="Приблизить карту места" disabled={view.zoom>=17} onClick={()=>zoom(1)}/>
-    </div>
-  </div>;
-}
-
-function PinPicker({point,onChange,placeName,changePlace,listed}) {
-  // Согласие на общую карту не распространяется на ещё не опубликованную точку.
-  const [external,enable]=useState(false);
-  const [tileError,setTileError]=useState(false);
-  const configured=board?api.mapMode==='pick':localConfigured;
-  const canPick=yandex && configured && tilesConfig.localPicker && listed;
-  const enabled=!tileView && external && listed;
-  useEffect(()=>{
-    if(!canPick||!external)return;
-    const hide=()=>{if(document.hidden)enable(false);};
-    document.addEventListener('visibilitychange',hide);
-    return ()=>document.removeEventListener('visibilitychange',hide);
-  },[canPick,external]);
-  useEffect(()=>{if(!listed){enable(false);setTileError(false);}},[listed]);
-  const [open,setOpen]=useState(false);
-  const [zoom,setZoom]=useState(13);
-  const [loaded,setLoaded]=useState('');
-  const [error,setError]=useState('');
-  const center=point || cityCenter;
-  const url=mapPicture(center,zoom,!!point);
-  function pick(e) {
-    const box=e.currentTarget.getBoundingClientRect();
-    const x=e.detail ? (e.clientX-box.left)/box.width-.5 : 0;
-    const y=e.detail ? (e.clientY-box.top)/box.height-.5 : 0;
-    onChange(pickPoint(center,zoom,x*480,y*220),true);
-    setZoom(Math.min(17,zoom+1));
-  }
-  return <div className="pin-picker">
-    <FloatingField name="place" className="place-field" label="Где встречаемся?" required maxLength={120}
-      value={placeName} onChange={e=>changePlace(e.target.value)}
-      action={<button type="button" className="field-action" aria-expanded={open}
-        onClick={()=>{enable(false);setZoom(point?16:13);setOpen(!open);setError('')}}>
-        {open?'Свернуть':point?'Изменить точку':'Указать на карте'}</button>}/>
-    {open && canPick && !external && <div className="tile-consent">
-      {tileError && <small role="alert">Карта недоступна. Можно выбрать точку на схеме.</small>}
-      <TileDiagnostic failure={tileError}/>
-      <small>{previewBoard?'Тестовая сетка без внешних запросов.':board?'Яндекс получит область просмотра и может получить ваш IP.':'Яндекс получит IP сервера и область просмотра.'} Браузер вычислит точку. Она станет видна другим при публикации встречи.</small>
-      <Button type="button" size="s" family="neutral" onClick={()=>{setTileError(false);enable(true);}}>Выбрать на Яндекс Картах</Button>
-    </div>}
-    {open && !enabled && (canPick && external ?
-      <YandexPicker point={point} onChange={onChange} disable={()=>enable(false)}
-        failed={failure=>{enable(false);setTileError(failure?.localStatus?failure:true);}}/> :
-      <LocalPicker point={point} onChange={onChange}/>)}
-    {open && <>
-      <select className="local-places" aria-label="Место в Якутске" value={localPlaces.find(p=>p.name===placeName&&p.point.join()===point?.join())?.name||''}
-        onChange={e=>{
-          const spot=localPlaces.find(p=>p.name===e.target.value);
-          if(canPick)enable(false);
-          if(spot){changePlace(spot.name);onChange(spot.point);}
-          else onChange(null);
-        }}>
-        <option value="">{point?'Или выберите ориентир':'Выберите место в Якутске'}</option>
-        {localPlaces.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}
-      </select>
-      <small>{staticDemo?'Выбор точки для предпросмотра. Публикация отключена.':listed ? point?'Метка появится на карте Якутска. Проверьте место.':'Без точки встреча появится только в ленте.'
-        :yandex && configured?'Яндекс Карты доступны только для встреч в общей ленте.':'Точку видите только вы. Для закрытых встреч внешняя карта отключена.'}
-        {!board && yandex && listed && !configured && ' Для Яндекс Карт нужен запуск с ключом Tiles API.'}
-      </small>
-    </>}
-    {open && !tileView && listed && !enabled && <button type="button" className="text-btn" onClick={()=>enable(true)}>Загрузить карту · координаты получит 2ГИС</button>}
-    {open && enabled && <>
-      <button type="button" className="text-btn" onClick={()=>enable(false)}>Вернуться к локальной схеме</button>
-      {error===url ? <small>Карта недоступна. Можно создать встречу с адресом.</small> :
-        <button key={url} type="button" className="map-picker" disabled={loaded!==url} onClick={pick} aria-label="Выбрать место на карте">
-          <img alt="Карта 2ГИС" src={url} onLoad={()=>setLoaded(url)} onError={()=>setError(url)}/>
-        </button>}
-      <div className="pin-controls">
-        {point && <RoundButton name="close" label="Убрать точку" onClick={()=>{onChange(null);setZoom(13)}}/>}
-        <small>{point?'Точка выбрана. Нажмите на карту, чтобы переместить её.':'Нажмите на место встречи на карте 2ГИС.'}</small>
-        <RoundButton name="minus" label="Отдалить" disabled={zoom<=10} onClick={()=>setZoom(zoom-1)}/>
-        <RoundButton name="add" label="Приблизить" disabled={zoom>=17} onClick={()=>setZoom(zoom+1)}/>
-      </div>
-    </>}
   </div>;
 }
 function BottomSheet({label,close,children,centered=false}) {
@@ -993,10 +563,9 @@ function Studio({item,initial,close,now}) {
         </div>
       </>}
       <p className="notice" aria-live="polite">{until
-        ? 'Пример показа в ленте до '+timeLabel(until)+'. Выделение на карте недоступно.'
+        ? 'Пример показа в ленте до '+timeLabel(until)+'.'
         : !item.listed ? 'Закрытые встречи видны только автору.'
         : !periods.length ? 'Встреча уже началась. Продвижение недоступно.'
-        : item.point?'Обычная метка бесплатна. Выделение на карте недоступно.'
         : 'Здесь можно примерить оформление и посмотреть карточку в ленте.'}</p>
       <div className="studio-actions">
         <Action type="button" onClick={hide}>Закрыть предпросмотр</Action>
@@ -1101,13 +670,10 @@ function Detail({item,notify,like,now,change}) {
         onClick={()=>setStory(true)}>Добавить в сторис</Button>}
     {story && item.listed && <Story item={item} close={()=>setStory(false)}/>}
     {item.host && <Info name="user-rounded" title={item.host} caption="Организатор"/>}
-    <div className="venue">
     <Info name="map-point" title={item.place} caption="Место встречи">
       <RoundButton name="copy" className="copy-place" label="Скопировать место" size={16}
         onClick={()=>copyText(item.place,'Место скопировано',notify)}/>
     </Info>
-    {item.listed && !tileView && <VenueMap item={item}/>}
-    </div>
     <div className="details">
       {item.description && <section><h3>Описание</h3><p>{item.description}</p></section>}
 
@@ -1136,10 +702,7 @@ function Editor({publish,now,hidden,seed={}}) {
   const [showStudio,setShowStudio]=useState(false);
   const choice={design:'aurora',hours:0};
   const formRef=useRef();
-  const [manualPoint,setManualPoint] = useState(seed.point);
-  const pickedByHand=useRef(!!seed.point);
   const [placeName,setPlaceName] = useState(seed.place||'');
-  const point=manualPoint===undefined ? knownPlace(placeName) || localPlaces.find(p=>p.name===placeName.trim())?.point : manualPoint;
   const [listed,setListed] = useState(!!seed.listed);
   // null оставляет обложку на сервере, пустая строка удаляет её.
   const [photo,setPhoto] = useState(board&&seed.original?.photo?null:seed.image||'');
@@ -1152,7 +715,7 @@ function Editor({publish,now,hidden,seed={}}) {
   const [next] = useState(()=>new Date(Date.parse(yakutskNow()+'Z')+7200000).toISOString());
   const [date,setDate]=useState(seed.date||next.slice(0,10));
   const [time,setTime]=useState(seed.time||next.slice(11,13)+':00');
-  const draft={...(keepPhoto?seed.original:{}),description,coverId,point,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
+  const draft={...(keepPhoto?seed.original:{}),description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
 
   function suggest(text){
@@ -1170,7 +733,7 @@ function Editor({publish,now,hidden,seed={}}) {
     if(message.group)setGroup(message.group);
     if(message.date)setDate(message.date);
     if(message.time)setTime(message.time);
-    if(message.place){pickedByHand.current=false;setPlaceName(message.place);setManualPoint(undefined);}
+    if(message.place)setPlaceName(message.place);
     manual.current=new Set(['date','time','place']);
     for(const f of formRef.current.elements)f.setCustomValidity('');
   }
@@ -1200,7 +763,7 @@ function Editor({publish,now,hidden,seed={}}) {
     setBusy(true);
     setError('');
     try {
-      await publish({title,date,time,place,group,listed,description,image:photo,coverId,point,host:value('host')},seed.original);
+      await publish({title,date,time,place,group,listed,description,image:photo,coverId,host:value('host')},seed.original);
     } catch(error) {
       setError(error.message);
     } finally {setBusy(false);}
@@ -1231,9 +794,8 @@ function Editor({publish,now,hidden,seed={}}) {
         <ScheduleField label="Время" type="time" value={time}
           onChange={value=>{manual.current.add('time');setTime(value);}}/>
       </div>
-      <PinPicker point={point} placeName={placeName} listed={listed}
-        changePlace={value=>{manual.current.add('place');setPlaceName(value);if(!pickedByHand.current)setManualPoint(undefined)}}
-        onChange={(value,picked=false)=>{manual.current.add('place');pickedByHand.current=picked;setManualPoint(value);}}/>
+      <FloatingField name="place" label="Где встречаемся?" required maxLength={120}
+        value={placeName} onChange={e=>{manual.current.add('place');setPlaceName(e.target.value);}}/>
       <FloatingField name="group" label="Ссылка на группу · необязательно" title="Telegram или WhatsApp" value={group} onChange={e=>setGroup(e.target.value)}
         inputMode="url" autoComplete="off" maxLength={350}/>
     </fieldset>
@@ -1246,7 +808,7 @@ function Editor({publish,now,hidden,seed={}}) {
       <span>{staticDemo?'Предпросмотр в общей ленте':'Показать в общей ленте'}</span>
       <input name="listed" type="checkbox" role="switch" checked={listed} onChange={e=>{setListed(e.target.checked);}}/>
     </label>
-    <small>{staticDemo?'Переключатель меняет только предпросмотр.':board?(listed?'Сведения о встрече увидят все посетители. Не публикуйте личные данные.':'Закрытая встреча видна только в этом браузере.'):listed?point?'Встреча появится в ленте и на карте Якутска на этом компьютере.':'Без точки встреча появится только в ленте на этом компьютере.':'Только для этой сессии. Доступ исчезнет после очистки cookie или через 30 дней с начала сессии.'} Время по Якутску.</small>
+    <small>{staticDemo?'Переключатель меняет только предпросмотр.':board?(listed?'Сведения о встрече увидят все посетители. Не публикуйте личные данные.':'Закрытая встреча видна только в этом браузере.'):listed?'Встреча появится в ленте на этом компьютере.':'Только для этой сессии. Доступ исчезнет после очистки cookie или через 30 дней с начала сессии.'} Время по Якутску.</small>
     <div className="bar create-actions">
       {error && <p className="form-error" role="alert">{error}</p>}
       {staticDemo && <small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
@@ -1355,21 +917,6 @@ function App({restart,logout}) {
     const telegram=window.Telegram?.WebApp;
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
-  const [enabled,enable]=useState(false);
-  const [tilesPaused,pauseTiles]=useState(document.hidden || !navigator.onLine);
-  useEffect(()=>{
-    if(!yandex)return;
-    const update=()=>pauseTiles(document.hidden || !navigator.onLine);
-    document.addEventListener('visibilitychange',update);
-    window.addEventListener('offline',update);
-    window.addEventListener('online',update);
-    update();
-    return ()=>{
-      document.removeEventListener('visibilitychange',update);
-      window.removeEventListener('offline',update);
-      window.removeEventListener('online',update);
-    };
-  },[]);
   const [created,setCreated]=useState([]);
   const [status,setStatus]=useState(staticDemo?'':'Загрузка…');
   const watcher=useRef(null), generation=useRef(0);
@@ -1403,7 +950,6 @@ function App({restart,logout}) {
     setStatus('');
   }
   const [prefs,setPrefs]=useState(()=>board?{likes:{},views:{}}:loadPrefs());
-  const [position,locateAt]=useState();
   const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
   function selectCommunity(place){
     close();
@@ -1424,16 +970,6 @@ function App({restart,logout}) {
     if(board)return;
     try{localStorage.setItem('svfu-signals',JSON.stringify(prefs));}catch{}
   },[prefs]);
-  useEffect(()=>{
-    if(staticDemo||board)return;
-    // Без переключателя в поиске используем только ранее включённую сортировку.
-    try{if(localStorage.getItem('svfu-distance')!=='on')return;}catch{return;}
-    navigator.permissions?.query({name:'geolocation'}).then(p=>{
-      if(p.state==='granted')navigator.geolocation?.getCurrentPosition(({coords})=>{
-        locateAt([coords.longitude,coords.latitude]);
-      },()=>{},{timeout:8000,maximumAge:300000});
-    }).catch(()=>{});
-  },[]);
   function createMeeting(){
     if(choosing&&editing)return close();
     if(editing)return;
@@ -1461,7 +997,6 @@ function App({restart,logout}) {
     if(board)return {};
     try {const saved=JSON.parse(localStorage.getItem('svfu-reports'));return saved && typeof saved==='object'?saved:{};} catch {return {};}
   });
-  const [mapView,setMapView]=useState(location.hash==='#map'||!!history.state?.map);
   const [now,tick]=useState(Date.now);
   useEffect(()=>{
     const update=()=>tick(Date.now());
@@ -1470,13 +1005,10 @@ function App({restart,logout}) {
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[]);
   const items = (board?created:[...created,...demoItems,...cityExamples]).filter(item=>!Object.hasOwn(reports,item.id));
-  function switchMode(){leavePanel(!mapView);}
-  function leavePanel(next) {
+  function leavePanel() {
     setToast('');
-    setMapView(next);
-    const root=next?'#map':'';
-    history.replaceState({map:next},'',location.href.split('#')[0]+root);
-    setHash(root);
+    history.replaceState({},'',location.href.split('#')[0]);
+    setHash('');
     window.scrollTo(0,0);
   }
   function remember(data) {
@@ -1491,7 +1023,7 @@ function App({restart,logout}) {
       const persisted=remember({...reports,[id]:true});
       // history.back() асинхронен. Убираем адрес скрытой карточки из состояния
       // сразу, иначе предупреждение о пропавшей встрече заменяет номер жалобы.
-      setHash(mapView?'#map':'');
+      setHash('');
       close();
       notify((receipt?'Жалоба №'+receipt.id+' в очереди. ':'')+
         (persisted?'Встреча скрыта':'Встреча скрыта до перезагрузки'),5000);
@@ -1532,7 +1064,7 @@ function App({restart,logout}) {
         generation.current++;
         watcher.current.invalidate();
         setCreated(list=>list.filter(item=>item.id!==detailId));
-        leavePanel(mapView);
+        leavePanel();
         notify('Встреча недоступна или удалена');
       }
     });
@@ -1547,10 +1079,8 @@ function App({restart,logout}) {
   },[detailId]);
   const checking=detailId&&verified!==detailId;
   const active=checking?null:selected;
-  // На карте нет переключателя сообщества. Вся публичная афиша города
-  // доступна независимо от выбранного в ленте вуза или района.
   const upcoming=items.filter(item=>item.listed && !(checking&&item.id===detailId) &&
-    (mapView||inCommunity(item,community.id)) && !ended(item,now));
+    inCommunity(item,community.id) && !ended(item,now));
   useEffect(()=>{
     if(!active?.listed)return;
     const key=active.theme;
@@ -1570,15 +1100,15 @@ function App({restart,logout}) {
     const editor=next==='#communities' && editing ? editorHash : undefined;
     // По прямой ссылке за панелью может не быть ленты в истории браузера.
     const hasFeedEntry=!open || !!history.state?.panel;
-    history[open?'replaceState':'pushState']({panel:hasFeedEntry,map:mapView,origin:mapView,editor},'',next);
+    history[open?'replaceState':'pushState']({panel:hasFeedEntry,editor},'',next);
     setHash(next);
   }
   function close() {
     if(choosing && editing){go(editorHash);return;}
-    if (history.state?.panel && history.state.origin===mapView) history.back();
+    if (history.state?.panel) history.back();
     else {
-      history.replaceState({map:mapView},'',location.href.split('#')[0]+(mapView?'#map':''));
-      setHash(mapView?'#map':'');
+      history.replaceState({},'',location.href.split('#')[0]);
+      setHash('');
     }
   }
   function reset() {
@@ -1596,7 +1126,7 @@ function App({restart,logout}) {
       await api.remove(item);
       watcher.current?.invalidate();
       setCreated(items=>items.filter(i=>i.id!==item.id));
-      leavePanel(mapView);
+      leavePanel();
       notify('Встреча удалена');
     } catch(error){notify(error.message);reload();}
   }
@@ -1615,7 +1145,6 @@ function App({restart,logout}) {
       if(location.hash.startsWith('#draft='))setSeed(incomingDraft());
       else if(location.hash==='#create')setSeed(undefined);
       setHash(location.hash);
-      setMapView(location.hash==='#map'||!!history.state?.map);
     };
     compact.addEventListener('change',resize);
     window.addEventListener('popstate',navigate);
@@ -1631,7 +1160,7 @@ function App({restart,logout}) {
     const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer')) close();};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
-  },[open,mapView,mobile,hash]);
+  },[open,mobile,hash]);
   useLayoutEffect(()=>{
     if (open) {
       if(mobile)return;
@@ -1673,20 +1202,18 @@ function App({restart,logout}) {
     </aside>;
   }
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
-    <MapsContext.Provider value={{enabled,enable,paused:tilesPaused || editing || mine || choosing || checking || (active && (!active.listed || mobile))}}>
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
-      <Feed status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} position={position} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,mapView,switchMode,restore}}/>
+      <Feed status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
       <nav id="dock" inert={open&&mobile} aria-label="Основная навигация">
-        {[['timeline','posts-carousel-vertical','Лента'],['places','map-arrow-square','Карта'],['create','add-circle','Создать']].map(([id,name,label])=>{
-          const current=editing ? id==='create' : id===(mapView?'places':'timeline');
+        {[['timeline','posts-carousel-vertical','Лента'],['create','add-circle','Создать']].map(([id,name,label])=>{
+          const current=editing ? id==='create' : id==='timeline';
           return <Button key={id} id={id} family="static" size="s" className="nav-item"
             aria-label={id==='create'?'Создать встречу':label} aria-current={current?'page':undefined}
             onClick={()=>{
               if(id==='create')return createMeeting();
-              if(open) {if((id==='places')!==mapView) return leavePanel(id==='places');close();return;}
-              if((id==='places')!==mapView) switchMode();
-              else window.scrollTo({top:0,behavior:'smooth'});
+              if(open)return close();
+              window.scrollTo({top:0,behavior:'smooth'});
             }}><span>{icon(name,24)}{label}</span></Button>;
         })}
       </nav>
@@ -1697,7 +1224,6 @@ function App({restart,logout}) {
     </div>
     {toast && !(mobile && open) && <div id="toast" role="status">{toast}</div>}
     </LikesContext.Provider>
-    </MapsContext.Provider>
   </BoxUIProvider>;
 }
 createRoot(document.getElementById('root')).render(board?<Board/>:<App/>);

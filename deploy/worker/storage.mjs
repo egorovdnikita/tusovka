@@ -81,7 +81,9 @@ export function repository(db,now,grant){
   function present(row){
     if(!row)missing();
     const {id,info,version,interest,mine,liked,hasPhoto}=row;
-    return {...JSON.parse(info),id,version,interest,mine:!!mine,liked:!!liked,
+    // У старых встреч в JSON могли сохраниться координаты.
+    const {point,...fields}=JSON.parse(info);
+    return {...fields,id,version,interest,mine:!!mine,liked:!!liked,
       photo:hasPhoto?'/api/meetings/'+id+'/photo?v='+version:''};
   }
   const read=async (sid,id)=>present(await first(select+' AND id=?',sid,sid,sid,id));
@@ -106,33 +108,6 @@ export function repository(db,now,grant){
     if(!result.success)throw Error('D1');
     const items=result.results.slice(0,20).map(present);
     return {items,next:result.results.length>20?items.at(-1).id:null};
-  }
-  // Отдельный слой карты. Даже автору не возвращаем личные записи,
-  // контакты, ссылки на чаты, описания и данные жалоб.
-  async function mapPage(before){
-    const visible="blocked=0 AND listed=1 AND ends>? AND json_type(info,'$.point')='array'";
-    const args=[now];
-    let query='SELECT id,created,version,info FROM meetings WHERE '+visible;
-    if(before){
-      const row=await first('SELECT created FROM meetings WHERE '+visible+' AND id=?',now,before);
-      if(!row)missing();
-      query+=' AND (created,id)<(?,?)';
-      args.push(row.created,before);
-    }
-    // Одна транзакция на страницу. Истечение времени меняет ближайший срок
-    // даже без записи в meetings. Личные встречи не участвуют в вычислении.
-    const [state,result]=await db.batch([
-      bind('SELECT revision,(SELECT MIN(ends) FROM meetings WHERE '+visible+') AS expiry FROM map_state WHERE id=1',now),
-      bind(query+' ORDER BY created DESC,id DESC LIMIT 21',...args)
-    ]);
-    if(!state.success||!result.success)throw Error('D1');
-    const {revision,expiry}=state.results[0];
-    const stamp=await digest(revision+':'+(expiry??0));
-    const items=result.results.slice(0,20).map(({id,version,info})=>{
-      const {title,place,point,date,time,theme,community}=JSON.parse(info);
-      return {id,version,title,place,point,date,time,theme,community,listed:true};
-    });
-    return {stamp,items,next:result.results.length>20?items.at(-1).id:null};
   }
   async function photo(sid,id,version,cover=false){
     const row=await first('SELECT photo,version FROM meetings WHERE id=? AND blocked=0 AND ((listed=1 AND ends>?) OR owner=?)',id,now,sid);
@@ -218,5 +193,5 @@ export function repository(db,now,grant){
     if(!receipt.results.length)await ensureActive();
     return receipt.results[0]||conflict();
   }
-  return {list,page,mapPage,photo,read,save,remove,like,report};
+  return {list,page,photo,read,save,remove,like,report};
 }

@@ -1,10 +1,9 @@
 // Собираем только интерфейс и правила Hosting. Никаких вызовов CLI или облака.
-import {existsSync,readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from 'node:fs';
 import {join,dirname} from 'node:path';
-import {sha,versionPath,workerAddress} from './configure.mjs';
+import {versionPath,workerAddress} from './configure.mjs';
 import {bundle,hosting} from './prepare.mjs';
 
-export const logoDigest='21a9f078a714107eb7a689ecfd985b68163a0c1a6b5585ae887541c23580dd87';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 export function boardBundle(origin,{review=false}={}){
   if(!workerAddress(origin) &&
@@ -18,19 +17,7 @@ export function boardBundle(origin,{review=false}={}){
     export const invitation=value=>value;
     export const send=request=>fetch(request);`;
   assets.set('src/connection.mjs',Buffer.from(connection));
-  // В репозитории нет изображений поставщика. Без официального знака доступна схема.
-  const file=new URL('../server/yandex-logo.png',import.meta.url);
-  let logo='';
-  if(review){
-    logo='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="88" height="48"><text x="16" y="29">Тест</text></svg>').toString('base64');
-  }else if(existsSync(file)){
-    if(!lstatSync(file).isFile())throw Error('Нужен обычный PNG логотипа.');
-    const png=readFileSync(file);
-    if(sha(png)!==logoDigest)
-      throw Error('Проверьте официальный логотип карты.');
-    logo='data:image/png;base64,'+png.toString('base64');
-  }
-  assets.set('src/api.mjs',Buffer.from(read('board-api.mjs').replace('__YANDEX_LOGO__',logo)));
+  assets.set('src/api.mjs',Buffer.from(read('board-api.mjs')));
   assets.set('src/client.mjs',Buffer.from(read('worker/client.mjs')));
   assets.set('src/thumbnail.mjs',Buffer.from(read('../src/thumbnail.mjs')));
   assets.set('src/refresh.mjs',Buffer.from(read('../src/refresh.mjs')));
@@ -40,7 +27,7 @@ export function boardBundle(origin,{review=false}={}){
   const config=structuredClone(hosting);
   config.public='public';
   const csp=config.headers[0].headers.find(h=>h.key==='Content-Security-Policy');
-  csp.value=csp.value.replace("connect-src 'none'",'connect-src '+origin).replace(' https://static.maps.2gis.com','');
+  csp.value=csp.value.replace("connect-src 'none'",'connect-src '+origin);
   if(!csp.value.includes('connect-src '+origin+';'))throw Error('Не удалось ограничить адрес API.');
   return {files:new Map([['index.html',Buffer.from(html)],...[...assets].map(([name,bytes])=>[version+name,bytes])]),hosting:config};
 }

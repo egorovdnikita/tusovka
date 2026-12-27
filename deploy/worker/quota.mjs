@@ -7,10 +7,7 @@ const minute=60000,day=86400000;
 export async function charge(db,actor,now,kind,upload=false){
   const read=kind==='read';
   // Общие гости не расходуют персональный лимит авторов.
-  // В любую скользящую секунду попадают максимум пять окон по 250 мс.
-  const limits=kind==='tile'
-    ?[['tiles:burst',250,5],['tiles:day',day,6000],['tiles:ip:'+actor,minute,360]]
-    :kind==='visitor'
+  const limits=kind==='visitor'
     ?[['new:'+actor,minute,4],['new-day:'+actor,day,20],['new:global',minute,20],['new-day:global',day,300]]
     :actor===null ? [['guest:minute',minute,120],['guest:day',day,6000]] : read
     ?[['read:'+actor,minute,60],['daily-read:'+actor,day,600],['day:read',day,12000]]

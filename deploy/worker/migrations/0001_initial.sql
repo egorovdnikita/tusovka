@@ -63,21 +63,3 @@ CREATE TABLE budgets (
   used INTEGER NOT NULL
 );
 -- Одна перезаписываемая строка на тип лимита и участника.
-
--- Метка всего слоя, включая дальние страницы. Приватные изменения её не затрагивают.
-CREATE TABLE map_state (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL);
-INSERT INTO map_state VALUES(1,0);
-CREATE INDEX map_expiry ON meetings(ends)
-  WHERE blocked=0 AND listed=1 AND json_type(info,'$.point')='array';
-CREATE INDEX map_order ON meetings(created DESC,id DESC,ends)
-  WHERE blocked=0 AND listed=1 AND json_type(info,'$.point')='array';
-CREATE TRIGGER map_insert AFTER INSERT ON meetings
-WHEN NEW.blocked=0 AND NEW.listed=1 AND json_type(NEW.info,'$.point')='array'
-BEGIN UPDATE map_state SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER map_delete AFTER DELETE ON meetings
-WHEN OLD.blocked=0 AND OLD.listed=1 AND json_type(OLD.info,'$.point')='array'
-BEGIN UPDATE map_state SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER map_update AFTER UPDATE ON meetings
-WHEN (OLD.blocked=0 AND OLD.listed=1 AND json_type(OLD.info,'$.point')='array')
-  OR (NEW.blocked=0 AND NEW.listed=1 AND json_type(NEW.info,'$.point')='array')
-BEGIN UPDATE map_state SET revision=revision+1 WHERE id=1; END;
