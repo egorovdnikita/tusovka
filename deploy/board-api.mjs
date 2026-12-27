@@ -4,9 +4,15 @@ import {watchRefresh} from './refresh.mjs';
 import {thumbnail,photoData,coverSource} from './thumbnail.mjs';
 import {validate} from './validation.mjs';
 import {origin,send as transport,invitation} from './connection.mjs';
+let promotionMode='off';
 async function send(request){
   try{
-    return await transport(request);
+    const response=await transport(request);
+    if(response.ok&&new URL(request.url).pathname==='/api/board'){
+      const value=response.headers.get('X-Tusovka-Promotion');
+      promotionMode=value==='free'||value==='test'?value:'off';
+    }
+    return response;
   }
   catch(error){
     if(error.name==='AbortError')throw error;
@@ -134,6 +140,7 @@ function watch(id,options){
 }
 export const api={
   board:true,thumbnail,cover,moderation,
+  get promotionMode(){return promotionMode;},
   onClear(fn){clearView=fn;},
   get moderator(){return member?.moderator===true;},
   queue:()=>session().queue(),

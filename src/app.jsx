@@ -11,7 +11,6 @@ import { rankThemes, matches, resizePhoto, themes, examples,
 
 const board=!!api.board;
 const previewBoard=document.documentElement.dataset.deployment==='review';
-const testPayments=previewBoard&&document.documentElement.dataset.testPayments==='true';
 const limit=(n,min,max)=>Math.max(min,Math.min(n,max));
 const themeIcons = {
   sport:'running',games:'gamepad',anime:'cat',coffee:'cup-hot',music:'music-note',photo:'camera',study:'book',other:'widget'
@@ -725,6 +724,7 @@ function Promotion({item,now,reload}){
 }
 
 function Detail({item,notify,like,now,change,reload}) {
+  const testPayments=api.promotionMode==='test';
   const [story,setStory]=useState(false);
   const notice=item.sample?'Пример · встреча и интерес вымышлены':item.snapshot?'Снимок приглашения · без связи с сервером':
     board?(!item.listed?'Закрытая встреча · только для вас':item.mine?'Ваша встреча':'Открытая встреча'):
@@ -769,7 +769,7 @@ function Editor({publish,now,hidden,seed={}}) {
   const [bot,showBot]=useState(false);
   const manual=useRef(new Set(seed.repeat||seed.original?['date','time','place']:[]));
   const [showStudio,setShowStudio]=useState(false);
-  const free=!staticDemo&&!testPayments&&!api.moderator;
+  const free=!staticDemo&&(!board||api.promotionMode==='free')&&!api.moderator;
   const [choice,setChoice]=useState(()=>({
     design:designOf(seed.original||{}),
     hours:seed.original&&activeUntil(seed.original,now)?seed.original.promotedHours||0:0
