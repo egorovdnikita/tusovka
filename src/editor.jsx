@@ -1,8 +1,9 @@
+import {Glyph} from './person.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {api, staticDemo} from '../src/api.mjs';
 import {boardLastDate} from '../src/validation.mjs';
 import {createElement, useRef, useState, Button} from '../vendor/ui.js';
-import {symbol, parseMessage} from '../src/experience.mjs';
+import {parseMessage} from '../src/experience.mjs';
 import {freePlan, designs, activeUntil} from '../src/promotion.mjs';
 import {resizePhoto, themes, detectTheme, yakutskNow, groupLink} from '../src/meetings.mjs';
 import {board, designOf, Action, RoundButton, FloatingField} from './ui.jsx';
@@ -25,6 +26,7 @@ export function Editor({publish,now,hidden,seed={}}) {
   const [title,setTitle]=useState(seed.title||'');
   const [description,setDescription]=useState(seed.description||'');
   const [group,setGroup]=useState(seed.group||'');
+  const [expanded,expand]=useState(!!(seed.description||seed.group||seed.host));
   const [bot,showBot]=useState(false);
   const manual=useRef(new Set(seed.repeat||seed.original?['date','time','place']:[]));
   const [showStudio,setShowStudio]=useState(false);
@@ -96,6 +98,7 @@ export function Editor({publish,now,hidden,seed={}}) {
     if (date+'T'+time <= yakutskNow()) fields.time.setCustomValidity('Выберите будущее время.');
     if (value('group').length>350) fields.group.setCustomValidity('Ссылка не должна превышать 350 знаков.');
     if (group===null) fields.group.setCustomValidity('Укажите ссылку на группу t.me или chat.whatsapp.com.');
+    if(group===null&&!expanded){expand(true);setError('Проверьте ссылку на группу.');return;}
     if (!form.reportValidity()) return;
     setBusy(true);
     setError('');
@@ -110,37 +113,40 @@ export function Editor({publish,now,hidden,seed={}}) {
     for (const field of e.currentTarget.elements) field.setCustomValidity('');
   }}>
     {!staticDemo && <input type="file" name="photo" ref={fileInput} hidden accept="image/jpeg,image/png,image/webp,image/avif" onChange={selectPhoto}/>}
-    <div className="upload">
+    <div className="upload" data-picture={!!(keepPhoto||source)}>
       {keepPhoto?<Cover item={seed.original}/>:source && <img src={source} alt="Предпросмотр фото"/>}
       {!staticDemo ? <Button family="neutral" size="s" className="glass" loading={busy}
-        onClick={()=>fileInput.current.click()}>{keepPhoto||source ? 'Заменить фото' : 'Добавить фото'}</Button> : <small>Загрузка фото недоступна</small>}
+        aria-label={keepPhoto||source?'Заменить фото':'Добавить фото'} onClick={()=>fileInput.current.click()}><Glyph name="add" size={24}/></Button> : <small>Загрузка фото недоступна</small>}
       {(keepPhoto||source) && <RoundButton className="glass" name="close" label="Убрать фото" disabled={busy} onClick={()=>{setPhoto('');setCoverId(undefined)}}/>}
-      {!keepPhoto && !source && title.trim() && <span className="auto-preview" aria-hidden="true">{symbol(draft)}</span>}
+      {!keepPhoto&&!source&&title.trim()&&placeName.trim()&&<span className="photo-tip">Можешь ещё фото добавить</span>}
     </div>
-
-    {board && <small>Фото 256 × 256. Загружайте только свои снимки. Планируйте на 90 дней вперёд. Управление останется в этом браузере ещё 14 дней после встречи.</small>}
     <fieldset>
       <div className="title-field">
         <FloatingField name="title" label="Что будем делать?" required maxLength={90}
-          value={title} onChange={e=>suggest(e.target.value)}
-          action={<button type="button" className="field-action" onClick={()=>showBot(true)}>Из Telegram</button>}/>
-        {title.trim() && <small className="auto-theme">Категория · {themes[detectTheme(title,description)]}</small>}
+          value={title} onChange={e=>suggest(e.target.value)}/>
       </div>
+      <FloatingField name="place" label="Где встречаемся?" required maxLength={120}
+        value={placeName} onChange={e=>{manual.current.add('place');setPlaceName(e.target.value);}}/>
       <div className="pair">
         <ScheduleField label="Дата" type="date" value={date} min={yakutskNow().slice(0,10)} max={board?boardLastDate(Date.now()):'9999-12-31'}
           onChange={value=>{manual.current.add('date');setDate(value);}}/>
         <ScheduleField label="Время" type="time" value={time}
           onChange={value=>{manual.current.add('time');setTime(value);}}/>
       </div>
-      <FloatingField name="place" label="Где встречаемся?" required maxLength={120}
-        value={placeName} onChange={e=>{manual.current.add('place');setPlaceName(e.target.value);}}/>
+    </fieldset>
+    <button type="button" className="extras-button" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+      Подробности и оформление <Glyph name="alt-arrow-down" size={18}/>
+    </button>
+    <fieldset hidden={!expanded} className="event-extra">
+      <button type="button" className="text-btn" onClick={()=>showBot(true)}>Заполнить из Telegram</button>
+      <small>Категория · {themes[detectTheme(title,description)]}</small>
       <FloatingField name="group" label="Ссылка на группу · необязательно" title="Telegram или WhatsApp" value={group} onChange={e=>setGroup(e.target.value)}
         inputMode="url" autoComplete="off" maxLength={350}/>
-    </fieldset>
-    <fieldset aria-labelledby="details-heading">
-      <h3 id="details-heading" className="form-heading">Добавить подробности</h3>
       <FloatingField multiline name="description" label="Описание" value={description} onChange={e=>setDescription(e.target.value)} maxLength={1200}/>
       <FloatingField name="host" label="Организатор" defaultValue={seed.host||''} maxLength={50}/>
+      <Action type="button" className="action highlight-action" aria-haspopup="dialog" disabled={busy}
+        onClick={()=>setShowStudio(true)}>{free?styleLabel||'Оформить встречу':'Предпросмотр оформления'}</Action>
+      {board&&<small>Фото 256 × 256. Загружайте только свои снимки. Встречу можно запланировать на 90 дней вперёд.</small>}
     </fieldset>
     <label className="toggle">
       <span>{staticDemo?'Предпросмотр в общей ленте':'Показать в общей ленте'}</span>
@@ -150,9 +156,7 @@ export function Editor({publish,now,hidden,seed={}}) {
     <div className="bar create-actions">
       {error && <p className="form-error" role="alert">{error}</p>}
       {staticDemo && <small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
-      <Action type="submit" disabled={busy||staticDemo}>{staticDemo?'Сохранение недоступно':busy?'Обработка…':seed.original?'Сохранить изменения':listed?'Опубликовать встречу':'Сохранить для себя'}</Action>
-      <Action type="button" className="action highlight-action" aria-haspopup="dialog" disabled={busy}
-        onClick={()=>setShowStudio(true)}>{free?styleLabel||'Оформить встречу':'Предпросмотр оформления'}</Action>
+      <Action type="submit" disabled={busy||staticDemo}>{staticDemo?'Сохранение недоступно':busy?'Обработка…':seed.original?'Сохранить изменения':listed?'Опубликовать':'Сохранить для себя'}</Action>
     </div>
     {bot && <BotComposer close={()=>showBot(false)} apply={importMessage}/>}
     {showStudio && <Studio item={draft} previous={seed.original} initial={appearance} apply={free?setChoice:null} now={now} close={()=>setShowStudio(false)}/>}

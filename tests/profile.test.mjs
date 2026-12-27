@@ -34,3 +34,10 @@ test('Локальный профиль сохраняет только имя, 
   clearProfile();
   assert.equal(loadProfile(),null);
 });
+
+test('Ссылка на пример ведёт в демо, не превращая его в реальную встречу',async()=>{
+  const {storyURL}=await import('../src/story.mjs');
+  const [sample]=samples(Date.now());
+  assert.equal(storyURL(sample,'https://example.com/#mine'),'https://example.com/#meeting-demo-stories');
+  assert.throws(()=>storyURL({...sample,listed:false},'https://example.com/'));
+});

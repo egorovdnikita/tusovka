@@ -25,8 +25,8 @@ export function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
           <button type="button" aria-pressed={feedPreview} onClick={()=>showFeed(true)}>В ленте</button>
         </div>}
         <div className="preview-stage">
-          {feedPreview ? <div className="row" data-promoted={until?true:undefined}>
-            <CardFace item={item} promoted={!!until}/>
+          {feedPreview ? <div className="event-row" data-promoted={until?true:undefined}>
+            <CardFace item={preview} top={!!until}/>
           </div> : <Hero item={preview} mini promoted={!!until}/>}
         </div>
       </div>

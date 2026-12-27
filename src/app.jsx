@@ -197,7 +197,7 @@ function App({restart,logout}) {
   const upcoming=items.filter(item=>item.listed && !(checking&&item.id===detailId) &&
     inCommunity(item,community.id) && !ended(item,now));
   useEffect(()=>{
-    if(!active?.listed)return;
+    if(!active?.listed||active.sample)return;
     const key=active.theme;
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
@@ -325,7 +325,7 @@ function App({restart,logout}) {
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
       <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
-      <nav id="dock" hidden={open&&mobile} aria-label="Основная навигация">
+      <nav id="dock" hidden={open&&(mobile||personal||editing)} aria-label="Основная навигация">
         <Button id="create" family="static" className="primary-pill" aria-label="Создать встречу"
           startIcon={<Glyph name="add" size={24}/>} onClick={createMeeting}>Создать</Button>
       </nav>

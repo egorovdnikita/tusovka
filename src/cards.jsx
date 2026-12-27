@@ -4,7 +4,7 @@ import {api} from '../src/api.mjs';
 import {createElement, Fragment, createContext, useContext, useEffect, useRef, useState} from '../vendor/ui.js';
 import {timing, symbol, interestStats} from '../src/experience.mjs';
 import {themes, when} from '../src/meetings.mjs';
-import {board, designOf, icon} from './ui.jsx';
+import {board, designOf} from './ui.jsx';
 
 function BoardCover({item}){
   const root=useRef();
@@ -45,41 +45,15 @@ function Time({item,expanded=false}) {
     dateTime={item.date+'T'+item.time+'+09:00'}>{label}</time>;
 }
 export const LikesContext=createContext({});
-export function CardFace({item,promoted}) {
+export function CardFace({item,top,own=false,viewer}){
   const {liked,count}=interestStats(item,useContext(LikesContext));
-  const interestLabel='Нажали «Я бы пошёл» — '+count+(liked?' (включая вас)':'');
+  const author=item.mine&&viewer?viewer:item;
   return <>
-    {promoted && <span className="hot-badge" aria-hidden="true">🔥</span>}
-    <Cover item={item}/>
-    <div className="summary">
-      <h2>{item.title}</h2>
-      <div className="card-stats">
-        <div className="meta">
-          {item.sample && <span className="demo-label">Пример</span>}
-          <Time item={item}/>
-          <span className="location"><span title={item.place}>{item.shortPlace || item.place}</span></span>
-        </div>
-        <span className="interest-count" data-liked={liked||undefined} title={interestLabel} role="img" aria-label={interestLabel}>
-          {icon('heart',15)}{count}
-        </span>
-      </div>
-    </div>
-  </>;
-}
-export function Meeting({item,selected,go,top,own=false}) {
-  const {liked,count}=interestStats(item,useContext(LikesContext));
-  const hash='#meeting-'+item.id;
-  return <article>
-    <a className="event-row" data-promoted={top||undefined} href={hash} aria-current={selected||undefined}
-      onClick={e=>{
-        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
-        e.preventDefault();go(hash);
-      }}>
       {!own&&(item.photo||item.image||item.design&&item.design!=='plain'
-        ? <Cover item={item}/> : <Avatar person={item}/>)}
+        ? <Cover item={item}/> : <Avatar person={author}/>)}
       <div className="event-content">
         <div className="event-top">
-          {!own&&<Author person={item}/>}
+          {!own&&<Author person={author}/>}
           <span className="attendance" data-liked={liked||undefined}>
             {liked?'Я бы пошёл':count?'Хотят пойти':'Пока никого'}
             {count>0&&<><Glyph name="check" size={16}/>{count}</>}
@@ -88,6 +62,18 @@ export function Meeting({item,selected,go,top,own=false}) {
         <h2>{top&&'🔥 '}{item.title}</h2>
         <div className="event-meta"><Time item={item}/><span>·</span><span>{item.shortPlace||item.place}</span></div>
       </div>
+  </>;
+}
+
+export function Meeting({item,selected,go,top,own=false,viewer}) {
+  const hash='#meeting-'+item.id;
+  return <article>
+    <a className="event-row" data-promoted={top||undefined} href={hash} aria-current={selected||undefined}
+      onClick={e=>{
+        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();go(hash);
+      }}>
+      <CardFace {...{item,top,own,viewer}}/>
     </a>
   </article>;
 }

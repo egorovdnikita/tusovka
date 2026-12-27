@@ -95,7 +95,7 @@ export function Profile({profile,update,created,go,notify,now,step,setStep,logou
     <div className="profile-meetings">
       {status&&<p role="status">{status}</p>}
       {created.map(item=><div key={item.id} className="profile-event">
-        <small>{!item.listed?'Только для меня':ended(item,now)?'Завершена':'В ленте'}</small>
+        {(!item.listed||ended(item,now))&&<small>{!item.listed?'Только для меня':'Завершена'}</small>}
         <Meeting item={item} go={go} own/>
       </div>)}
       {!status&&!created.length&&<p>Здесь появятся ваши встречи</p>}

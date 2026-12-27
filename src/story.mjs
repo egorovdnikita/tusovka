@@ -6,7 +6,7 @@ import {fullDate} from './meetings.mjs';
 export function storyURL(item,base){
   const page=new URL(base);
   const target=page.origin+page.pathname;
-  if(item.version){
+  if(item.version||item.scene){
     if(!item.listed)throw Error('Закрытые встречи нельзя экспортировать.');
     return target+'#meeting-'+item.id;
   }

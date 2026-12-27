@@ -14,13 +14,14 @@ function CommunityMark({place}) {
     : <span className="place-mark" data-school={place.id}>{icon(place.icon||'square-academic-cap',20)}</span>;
 }
 
-function CommunityTitle({current,open,toggle,profile,go,search,showSearch}) {
+function CommunityTitle({current,open,toggle,profile,go,search,showSearch,mockOnly}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
     <h1 className="sr-only">Тусовки</h1>
     <button type="button" className="select-community" title={current.name} aria-haspopup="dialog"
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
+    {mockOnly&&<span className="demo-flag">Демо</span>}
     <button className="show-search" type="button" aria-label="Поиск встреч" aria-expanded={search} onClick={()=>showSearch(!search)}>{icon('magnifier',20)}</button>
     <button className="profile-link" type="button" aria-label="Профиль" onClick={()=>go('#mine')}><Avatar person={profile}/></button>
   </div>;
@@ -85,7 +86,7 @@ export function Feed({profile,status,reload,createMeeting,community,choosing,tog
   const real=rankFeed(relevance(results.filter(item=>!item.scene),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} {...{go,profile,search}} showSearch={on=>{showSearch(on);if(!on)setQuery('');}}/>
+      <CommunityTitle current={community} mockOnly={!!examples.length&&!real.length} open={choosing} toggle={toggleCommunity} {...{go,profile,search}} showSearch={on=>{showSearch(on);if(!on)setQuery('');}}/>
       {search&&<div className="search">
         {icon('magnifier',22)}
         <input autoFocus id="query" type="search" placeholder="Поиск встреч" aria-label="Поиск встреч"
@@ -103,7 +104,7 @@ export function Feed({profile,status,reload,createMeeting,community,choosing,tog
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
     <section id="list" aria-label="Публичные встречи">
-      {real.map(item=><Meeting key={item.id} item={item} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
+      {real.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
       {examples.length>0&&real.length>0&&<h2 className="mock-label">Примеры встреч</h2>}
       {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
     </section>
