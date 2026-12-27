@@ -7,6 +7,11 @@ export function paymentShop(env){
   if(!/^\d{1,20}$/.test(env.YOOKASSA_SHOP_ID||'')||!/^test_\S+$/.test(env.YOOKASSA_SECRET_KEY||''))return;
   return env.YOOKASSA_SHOP_ID;
 }
+// Наружу отдаём только режим, без реквизитов и состояния магазина.
+export function promotionMode(env){
+  if(!env.PAYMENTS||env.PAYMENTS==='disabled')return 'free';
+  return paymentShop(env)?'test':'off';
+}
 const paymentId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(id);
 const paymentAmount=order=>({currency:'RUB',value:(order.kopecks/100).toFixed(2)});
 const paymentUnavailable=()=>fail(503,'Не удалось проверить оплату. Повторите проверку позже.');

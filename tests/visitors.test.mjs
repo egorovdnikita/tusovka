@@ -307,3 +307,15 @@ test('Лимит учитывает активные встречи, в том �
   assert.equal((await edit()).status,200);
   assert.equal(sql.prepare('SELECT count(*) n FROM meetings').get().n,501);
 });
+
+test('Афиша сообщает режим оформления и не выдаёт реквизиты',async t=>{
+  const {env,call}=setup(t);
+  for(const [mode,expected] of [[undefined,'free'],['disabled','free'],['invalid','off'],['yookassa-test','off']]){
+    env.PAYMENTS=mode;
+    const response=await call('board');
+    assert.equal(response.headers.get('X-Tusovka-Promotion'),expected);
+    assert.match(response.headers.get('Access-Control-Expose-Headers'),/X-Tusovka-Promotion/);
+  }
+  Object.assign(env,{YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'test_example'});
+  assert.equal((await call('board')).headers.get('X-Tusovka-Promotion'),'test');
+});

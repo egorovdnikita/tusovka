@@ -1,5 +1,5 @@
 // Закрытый пилот. Публичная статика этот модуль не импортирует.
-import {paymentShop,promotionRequest,withPromotions,reconcilePromotions} from './payments.mjs';
+import {promotionMode,paymentShop,promotionRequest,withPromotions,reconcilePromotions} from './payments.mjs';
 import {moderate} from './moderation.mjs';
 import {startsAt} from '../../src/promotion.mjs';
 import {charge} from './quota.mjs';
@@ -196,7 +196,7 @@ async function dispatch(req,env,clock,processor,paymentFetch){
   }
   if(input.coverId!==undefined)fail(400,'Обложки прототипа недоступны.');
   if(input.image&&!uploads)fail(422,'Загрузка фотографий отключена.');
-  const free=visitorsEnabled(env)&&actor.startsWith('visitor:')&&(!env.PAYMENTS||env.PAYMENTS==='disabled');
+  const free=visitorsEnabled(env)&&actor.startsWith('visitor:')&&promotionMode(env)==='free';
   const saved=present(await db.save(actor,id,version,input,uploads,free));
   if(paymentShop(env)&&actor.startsWith('visitor:')&&saved.listed)saved.checkout='available';
   return reply(saved,id?200:201);
@@ -221,7 +221,8 @@ export function createWorker({processor,clock=Date.now,paymentFetch=fetch}={}){
         :unavailable();
     }
     result.headers.set('Access-Control-Allow-Origin',site);
-    result.headers.set('Access-Control-Expose-Headers','Retry-After');
+    result.headers.set('X-Tusovka-Promotion',promotionMode(env));
+    result.headers.set('Access-Control-Expose-Headers','Retry-After, X-Tusovka-Promotion');
     result.headers.set('Vary','Origin, Authorization, Access-Control-Request-Method, Access-Control-Request-Headers');
     return result;
   }};
