@@ -18,16 +18,16 @@ export function dashboard(){
     'const examples=[];',
     part(meetings,'const topics =','function yakutskNow'),
     part(meetings,'function groupLink','export function groupTarget'),
-    part('../src/promotion.mjs','export const startsAt','\n'),
+    part('../src/promotion.mjs','export const designs','export function applyChoice'),
     part('../src/thumbnail.mjs','export const side','export function photoData'),
     read('../src/validation.mjs'),
     // В этой сборке JSON с чужим JPEG никогда не принимаем, даже при ошибке конфигурации.
     "function jpeg(){throw new Invalid('Передайте пиксели обложки.');}",
-    ...['storage','quota','review','moderation','worker'].map(name=>read('worker/'+name+'.mjs'))
+    ...['storage','quota','review','moderation','payments','worker'].map(name=>read('worker/'+name+'.mjs'))
   ].join('\n').replace(/^import \{[^\n]+\} from '[^']+';$/gm,'').replace(/^export (?!default )/gm,'');
   if(/^import |node:|require\(|process\.env|localStorage|document\./m.test(code)||
      code.split('export default createWorker();').length!==2)throw Error('Проверьте зависимости Worker.');
-  const sql=['0001_initial','0002_review'].map(name=>read('worker/migrations/'+name+'.sql')).join('\n');
+  const sql=['0001_initial','0002_review','0003_payments'].map(name=>read('worker/migrations/'+name+'.sql')).join('\n');
   const statements=[];
   let current='';
   for(const line of sql.split('\n')){

@@ -13,6 +13,14 @@ SITE_ORIGIN = ""
 UPLOADS = "disabled"
 PUBLIC_BOARD = "disabled"
 VISITORS = "disabled"
+# Только для отдельного тестового окружения с миграцией 0003.
+# Секрет YOOKASSA_SECRET_KEY хранится в Secrets Worker.
+PAYMENTS = "disabled"
+YOOKASSA_SHOP_ID = ""
+
+# При PAYMENTS = "yookassa-test" включите периодическую сверку.
+# [triggers]
+# crons = ["*/5 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

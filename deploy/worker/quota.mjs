@@ -12,6 +12,7 @@ export async function charge(db,actor,now,kind,upload=false){
     :actor===null ? [['guest:minute',minute,120],['guest:day',day,6000]] : read
     ?[['read:'+actor,minute,60],['daily-read:'+actor,day,600],['day:read',day,12000]]
     :[['write:'+actor,minute,20],['daily-write:'+actor,day,100],['day:write',day,2000]];
+  if(kind==='payment')limits.push(['payment:'+actor,minute,10],['payment:global',minute,60]);
   if(kind==='create')limits.push(['create:'+actor,minute,5]);
   if(kind==='report')limits.push(['report:'+actor,minute,8]);
   if(upload)limits.push(['upload:'+actor,minute,3]);

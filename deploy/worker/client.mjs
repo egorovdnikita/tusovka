@@ -46,6 +46,9 @@ export function pilotClient({origin,authorization,send,signal}){
     read:(item,abort)=>request(path(item),'GET',undefined,undefined,false,abort),
     save:(input,item)=>item?request(path(item),'PUT',input,item.version):request(root,'POST',input),
     remove:item=>request(path(item),'DELETE',undefined,item.version),
+    promotion:(item,choice)=>choice
+      ?request(path(item)+'/promotion','POST',choice,item.version)
+      :request(path(item)+'/promotion'),
     interest:(item,liked)=>request(path(item)+'/interest','POST',{liked}),
     report:(item,reason)=>request(path(item)+'/reports','POST',{reason},item.version),
     // Адрес строится здесь. Токен не уходит по ссылке, полученной из карточки.

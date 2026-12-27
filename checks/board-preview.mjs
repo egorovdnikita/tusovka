@@ -6,12 +6,33 @@ import {adapter} from '../tests/memory-d1.mjs';
 import {preview} from './preview.mjs';
 import {boardBundle} from '../deploy/board.mjs';
 import {worker,database} from './worker.mjs';
+import {createWorker} from '../deploy/worker/worker.mjs';
+import {paymentShop} from '../deploy/worker/payments.mjs';
+import {paymentSandbox} from './payment-sandbox.mjs';
 import {digest} from '../deploy/worker/storage.mjs';
 
-export async function boardPreview(){
+export async function boardPreview({payments=false,yookassa=false}={}){
+  if(payments&&yookassa)throw Error('Выберите один способ проверки оплаты.');
   const sql=database();
   const site='https://example.web.app';
   const env={SITE_ORIGIN:site,MODE:'closed-pilot',PUBLIC_BOARD:'enabled',UPLOADS:'pixels',VISITORS:'enabled',DB:adapter(sql)};
+  const sandbox=payments?paymentSandbox(sql):null;
+  if(sandbox){
+    Object.assign(env,{PAYMENTS:'yookassa-test',YOOKASSA_SHOP_ID:sandbox.shop,YOOKASSA_SECRET_KEY:'test_local'});
+  }
+  if(yookassa){
+    Object.assign(env,{PAYMENTS:'yookassa-test',YOOKASSA_SHOP_ID:process.env.YOOKASSA_SHOP_ID,
+      YOOKASSA_SECRET_KEY:process.env.YOOKASSA_SECRET_KEY});
+    if(!paymentShop(env)){sql.close();throw Error('Нужны идентификатор и тестовый ключ ЮKassa.');}
+  }
+  // Только на локальном стенде заменяем адрес возврата на адрес текущего процесса.
+  const localReturn=(url,options)=>{
+    if(options.method!=='POST')return fetch(url,options);
+    const data=JSON.parse(options.body);
+    data.confirmation.return_url=page+'/'+new URL(data.confirmation.return_url).hash;
+    return fetch(url,{...options,body:JSON.stringify(data)});
+  };
+  const handler=payments||yookassa?createWorker({paymentFetch:sandbox?.transport||localReturn}):worker;
   // Ввод названия тестовой роли начинает новый сеанс даже через 15 минут после старта.
   // Выдача существует только в локальном мосте, не в модуле Worker.
   const roles=new Map(['c'].map(label=>['Bearer '+label.repeat(64),label]));
@@ -19,6 +40,7 @@ export async function boardPreview(){
   let page;
   const bridge=createServer(async(req,res)=>{
     try{
+      if(sandbox&&req.url.startsWith('/sandbox/'))return sandbox.handle(req,res,origin,page);
       if(req.headers.host!==new URL(origin).host||req.headers.origin!==page||req.headers.cookie||!req.url.startsWith('/api/'))
         return res.writeHead(403).end();
       const role=roles.get(req.headers.authorization);
@@ -36,11 +58,16 @@ export async function boardPreview(){
         if((size+=chunk.length)>400000)return res.writeHead(413).end();
         chunks.push(chunk);
       }
-      const out=await worker.fetch(new Request('https://api.example.com'+req.url,{
+      const out=await handler.fetch(new Request('https://api.example.com'+req.url,{
         method:req.method,headers,body:chunks.length?Buffer.concat(chunks):undefined
       }),env);
       const fields=Object.fromEntries(out.headers);
       if(fields['access-control-allow-origin']===site)fields['access-control-allow-origin']=page;
+      if(sandbox&&out.status===200&&req.url.endsWith('/promotion')){
+        const data=await out.json();
+        if(data.url)data.url=origin+'/sandbox/'+new URL(data.url).searchParams.get('orderId');
+        return res.writeHead(out.status,fields).end(JSON.stringify(data));
+      }
       res.writeHead(out.status,fields).end(Buffer.from(await out.arrayBuffer()));
     }catch{res.writeHead(500).end();}
   }).listen(0,'127.0.0.1');
@@ -55,7 +82,7 @@ export async function boardPreview(){
   }};
 }
 if(import.meta.main){
-  const demo=await boardPreview();
+  const demo=await boardPreview({payments:process.argv.includes('--payments'),yookassa:process.argv.includes('--yookassa')});
   console.log('Локальная проверка · '+demo.page+' · пустая временная БД на один запуск.');
   process.once('SIGINT',()=>demo.close());
 }

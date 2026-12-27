@@ -1,11 +1,12 @@
 // Закрытый пилот. Публичная статика этот модуль не импортирует.
+import {paymentShop,promotionRequest,withPromotions,reconcilePromotions} from './payments.mjs';
 import {moderate} from './moderation.mjs';
 import {startsAt} from '../../src/promotion.mjs';
 import {charge} from './quota.mjs';
 import {Invalid} from '../../src/validation.mjs';
 import {repository,protection,body,maxBytes,digest,reply,fail,missing,Failure} from './storage.mjs';
 
-const route=/^\/api\/meetings(?:\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})(?:\/(photo|interest|reports))?)?$/;
+const route=/^\/api\/meetings(?:\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})(?:\/(photo|interest|reports|promotion))?)?$/;
 const allowedHeaders=['authorization','content-type','if-match'];
 const empty=()=>new Response(null,{status:204,headers:protection});
 const noAccess=()=>fail(401,'Срок доступа истёк или сессия завершена.');
@@ -18,9 +19,27 @@ const single=(input,key)=>{
 const visitorLifetime=14*86400000;
 const visitorsEnabled=env=>env.PUBLIC_BOARD==='enabled'&&env.VISITORS==='enabled';
 
+// В Worker даже у запроса с нулевой длиной может быть поток.
+// Проверяем фактические байты без накопления тела в памяти.
+async function hasBody(req){
+  if(!req.body)return false;
+  if(Number(req.headers.get('content-length'))>0)return true;
+  const reader=req.body.getReader();
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return false;
+      if(value.byteLength){
+        await reader.cancel();
+        return true;
+      }
+    }
+  }finally{reader.releaseLock();}
+}
+
 async function startVisitor(req,env,now){
   if(!visitorsEnabled(env))missing();
-  if(req.body||new URL(req.url).search||req.headers.has('authorization'))fail(400,'Запрос должен быть пустым.');
+  if(new URL(req.url).search||req.headers.has('authorization')||await hasBody(req))fail(400,'Запрос должен быть пустым.');
   if(req.method==='OPTIONS')return preflight(req,['POST'],'x-tusovka-visitor');
   if(req.method!=='POST')fail(405,'Метод недоступен.');
   if(req.headers.get('x-tusovka-visitor')!=='1')fail(403,'Запрос не разрешён.');
@@ -63,7 +82,7 @@ function preflight(req,methods,required='authorization'){
   res.headers.set('Access-Control-Max-Age','300');
   return res;
 }
-async function dispatch(req,env,clock,processor){
+async function dispatch(req,env,clock,processor,paymentFetch){
   const now=clock();
   const url=new URL(req.url);
   // Отдельное явное включение общей афиши. Старый закрытый режим не меняется.
@@ -87,9 +106,9 @@ async function dispatch(req,env,clock,processor){
     if(board[1]){
       const item=await db.read(actor,board[1]);
       if(!item.mine && (!item.listed||startsAt(item)+7200000<=now))missing();
-      return reply(present(item));
+      return reply((await withPromotions(env,[present(item)],actor,now))[0]);
     }
-    return reply((await db.list(actor)).map(present));
+    return reply(await withPromotions(env,(await db.list(actor)).map(present),actor,now));
   }
   if(url.pathname==='/api/review' && env.PUBLIC_BOARD==='enabled'){
     if(url.search)fail(400,'Параметры не поддерживаются.');
@@ -100,7 +119,7 @@ async function dispatch(req,env,clock,processor){
     return moderate(req,env.DB,grant,clock);
   }
   if(url.pathname==='/api/session'){
-    if(url.search||req.body)fail(400,'Сессия не принимает параметры или тело запроса.');
+    if(url.search||await hasBody(req))fail(400,'Сессия не принимает параметры или тело запроса.');
     if(req.method==='OPTIONS')return preflight(req,['GET','DELETE']);
     if(!['GET','DELETE'].includes(req.method))fail(405,'Метод недоступен.');
     const {actor,expires,hash,visitor}=await grantFor(req,env,now);
@@ -120,6 +139,16 @@ async function dispatch(req,env,clock,processor){
   const path=route.exec(url.pathname);
   if(!path)missing();
   const [,id,action]=path;
+  if(action==='promotion'){
+    if(!paymentShop(env))missing();
+    if(req.method==='GET'&&await hasBody(req))fail(400,'Проверка не принимает данные платежа.');
+    if(url.search)fail(400,'Параметры не поддерживаются.');
+    if(req.method==='OPTIONS')return preflight(req,['GET','POST']);
+    if(!['GET','POST'].includes(req.method))fail(405,'Метод недоступен.');
+    const grant=await grantFor(req,env,now);
+    await charge(env.DB,grant.actor,now,'payment');
+    return promotionRequest(req,env,id,grant,clock,paymentFetch);
+  }
   const methods=!id?['GET','POST']:!action?['GET','PUT','DELETE']:action==='photo'?['GET']:['POST'];
   const {method}=req;
   if(method==='OPTIONS')return preflight(req,methods);
@@ -157,19 +186,26 @@ async function dispatch(req,env,clock,processor){
   if(action==='reports'){
     return reply(await db.report(actor,id,version,single(await body(req,1024),'reason')));
   }
-  if(action==='interest')return reply(present(await db.like(actor,id,single(await body(req,1024),'liked'))));
+  if(action==='interest'){
+    const liked=present(await db.like(actor,id,single(await body(req,1024),'liked')));
+    return reply((await withPromotions(env,[liked],actor,now))[0]);
+  }
   if(method==='DELETE'){
     await db.remove(actor,id,version);
     return empty();
   }
   if(input.coverId!==undefined)fail(400,'Обложки прототипа недоступны.');
   if(input.image&&!uploads)fail(422,'Загрузка фотографий отключена.');
-  return reply(present(await db.save(actor,id,version,input,uploads)),id?200:201);
+  const saved=present(await db.save(actor,id,version,input,uploads));
+  if(paymentShop(env)&&actor.startsWith('visitor:')&&saved.listed)saved.checkout='available';
+  return reply(saved,id?200:201);
 }
 
 // Для общей афиши принимаем только пиксели. Старый режим JPEG требует отдельного обработчика.
-export function createWorker({processor,clock=Date.now}={}){
-  return {async fetch(req,env){
+export function createWorker({processor,clock=Date.now,paymentFetch=fetch}={}){
+  return {
+    async scheduled(_event,env){await reconcilePromotions(env,clock,paymentFetch);},
+    async fetch(req,env){
     const site=env?.SITE_ORIGIN;
     if(env?.MODE!=='closed-pilot'||!env.DB||!/^https:\/\/[a-z0-9][a-z0-9-]*\.web\.app$/.test(site))
       return unavailable();
@@ -177,7 +213,7 @@ export function createWorker({processor,clock=Date.now}={}){
       return reply({error:'Запрос не разрешён.'},403);
     let result;
     try{
-      result=await dispatch(req,env,clock,processor);
+      result=await dispatch(req,env,clock,processor,paymentFetch);
     }catch(error){
       result=error instanceof Invalid||error instanceof Failure
         ?reply({error:error.message},error.status||400,error.retry?{'Retry-After':String(error.retry)}:{})

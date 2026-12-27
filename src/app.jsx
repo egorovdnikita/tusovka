@@ -516,9 +516,9 @@ function Hero({item,mini=false,promoted}){
     <div className="meta"><Time item={item} expanded/><span className="kind">{themes[item.theme]}</span></div>
   </div>;
 }
-function Studio({item,initial,close,now}) {
+function Studio({item,initial,close,now,pay,busy,error}) {
   const [choice,setChoice]=useState(initial);
-  const {design,hours,until}=quote(item,choice,now);
+  const {design,hours,until,price}=quote(item,choice,now);
   const periods=offers(item,now);
   const [feedPreview,showFeed]=useState(false);
   const preview={...item,design,theme:item.theme || detectTheme(item.title,item.description || '')};
@@ -526,7 +526,7 @@ function Studio({item,initial,close,now}) {
   return <BottomSheet label="Выделить встречу" close={close} centered={!compact.matches}>
     {hide=><section className="studio">
       <div className="studio-head">
-        <h3>Предпросмотр оформления</h3>
+        <h3>{pay?'Выделить встречу':'Предпросмотр оформления'}</h3>
         <RoundButton label="Закрыть оформление" name="close" onClick={hide}/>
       </div>
       <div className="studio-preview">
@@ -543,7 +543,7 @@ function Studio({item,initial,close,now}) {
       <h4>Оформление встречи</h4>
       <div className="styles" role="group" aria-label="Оформление">
         {Object.entries(designs).map(([key,name])=>
-          <button type="button" key={key} aria-pressed={design===key}
+          <button type="button" key={key} disabled={busy} aria-pressed={design===key}
             onClick={()=>{setChoice({...choice,design:key});showFeed(false);}}>
             <span data-design={key}>{key==='plain' && icon('minus',18)}</span>{name}
           </button>)}
@@ -553,7 +553,7 @@ function Studio({item,initial,close,now}) {
         <div className="plans" role="group" aria-label="Продвижение">
           {[0,...periods].map(period=>{
             const cost=quote(item,{design,hours:period},now).price;
-            return <button key={period} type="button" aria-pressed={hours===period}
+            return <button key={period} type="button" disabled={busy} aria-pressed={hours===period}
               onClick={()=>{setChoice({design,hours:period});showFeed(true);}}>
               <span className="choice-dot">{hours===period && icon('check-circle',22)}</span>
               <span>{period?'В топе до '+period+' часов':design==='plain'?'Без продвижения':'Только оформление'}</span>
@@ -563,13 +563,17 @@ function Studio({item,initial,close,now}) {
         </div>
       </>}
       <p className="notice" aria-live="polite">{until
-        ? 'Пример показа в ленте до '+timeLabel(until)+'.'
+        ? (pay?'Показ в топе до ':'Пример показа в ленте до ')+timeLabel(until)+'.'
         : !item.listed ? 'Закрытые встречи видны только автору.'
         : !periods.length ? 'Встреча уже началась. Продвижение недоступно.'
+        : pay ? price?'Оформление действует до изменения встречи.':'Обычная публикация бесплатна.'
         : 'Здесь можно примерить оформление и посмотреть карточку в ленте.'}</p>
       <div className="studio-actions">
-        <Action type="button" onClick={hide}>Закрыть предпросмотр</Action>
-        <small>Пробные цены. Оплата и продвижение недоступны.</small>
+        {error&&<p role="alert" className="form-error">{error}</p>}
+        {pay&&price>0?<Action type="button" disabled={busy} onClick={()=>pay({design,hours})}>
+          {busy?'Проверяем заказ…':'Оплатить '+price+' ₽'}</Action>:
+          <Action type="button" onClick={hide}>{pay?'Оставить без изменений':'Закрыть предпросмотр'}</Action>}
+        <small>{pay?'Тестовый режим · деньги не списываются.':'Пробные цены. Оплата и продвижение недоступны.'}</small>
       </div>
     </section>}
   </BottomSheet>;
@@ -657,7 +661,67 @@ function BotComposer({close,apply}){
     </div>}
   </ToolSheet>;
 }
-function Detail({item,notify,like,now,change}) {
+function Promotion({item,now,reload}){
+  const [open,show]=useState(false);
+  const [busy,working]=useState(false);
+  const [result,update]=useState(null);
+  const [error,warn]=useState('');
+  const mounted=useRef(false),running=useRef(false);
+  const state=item.checkout==='applied'||item.checkout==='review'?item.checkout:
+    result?.state||item.checkout;
+  const active=state==='applied';
+  const pending=state==='pending'||state==='creating';
+  const review=state==='review';
+  async function check(choice){
+    if(running.current)return;
+    running.current=true;
+    working(true);warn('');
+    try{
+      const order=await api.promotion(item,choice);
+      if(!mounted.current)return;
+      if(order.state==='pending'&&order.url){
+        const url=new URL(order.url);
+        const local=previewBoard&&url.protocol==='http:'&&url.hostname==='localhost'&&url.pathname.startsWith('/sandbox/');
+        if(!local&&url.origin!=='https://yoomoney.ru')throw Error('Проверьте адрес оплаты.');
+        if(choice){location.assign(url.href);return;}
+      }
+      update(order);
+      show(false);
+      if(['applied','canceled','refunded'].includes(order.state))reload();
+    }catch(e){if(mounted.current)warn(e.message);}
+    finally{running.current=false;if(mounted.current)working(false);}
+  }
+  useEffect(()=>{
+    mounted.current=true;
+    if(['creating','pending'].includes(item.checkout))check();
+    else if(item.checkout==='applied'||item.checkout==='review')update(null);
+    return ()=>{mounted.current=false;};
+  },[item.checkout]);
+  const until=activeUntil(item,now);
+  const label=active?(until?'В топе до '+timeLabel(until):item.promotedUntil?'Показ в топе завершён':'Оформление применено'):
+    review?'Платёж требует проверки':pending?'Ожидаем оплату':'Выделить встречу';
+  const subtitle=active?'Тестовая оплата подтверждена':review?'Выделение не включено. Повторно платить не нужно.':
+    state==='canceled'?'Платёж отменён. Можно выбрать тариф заново.':
+    state==='refunded'?'Тестовый платёж возвращён':
+    pending?'Деньги не списываются':'Тестовая оплата · от 29 ₽';
+  const content=<><span className="style-sample" data-design={active?designOf(item):'aurora'} aria-hidden="true">✦</span>
+    <span>{label}<small>{subtitle}</small></span></>;
+  return <>
+    {active||review||pending?<div className="style-entry" role="status">{content}</div>:
+      <button type="button" className="style-entry" aria-haspopup="dialog" disabled={busy}
+        onClick={()=>{warn('');show(true);}}>{content}{icon('alt-arrow-right')}</button>}
+    {pending && <div className="payment-actions">
+      {result && (result.url||state==='creating') && <Action type="button" disabled={busy}
+        onClick={()=>check({design:result.design,hours:result.hours})}>Продолжить оплату · {result.price} ₽</Action>}
+      <button type="button" className="text-btn" disabled={busy} onClick={()=>check()}>{busy?'Проверяем…':'Проверить оплату'}</button>
+    </div>}
+    {error&&!open&&<p role="alert" className="form-error">{error}</p>}
+    {open&&<Studio item={item} initial={{design:'aurora',hours:0}} now={now} close={()=>show(false)}
+      pay={check} busy={busy} error={error}/>}
+  </>;
+}
+
+function Detail({item,notify,like,now,change,reload}) {
   const [story,setStory]=useState(false);
   const notice=item.sample?'Пример · встреча и интерес вымышлены':item.snapshot?'Снимок приглашения · без связи с сервером':
     board?(!item.listed?'Закрытая встреча · только для вас':item.mine?'Ваша встреча':'Открытая встреча'):
@@ -669,6 +733,7 @@ function Detail({item,notify,like,now,change}) {
       item.listed && <Button family="neutral" size="l" className="story-entry" startIcon={brand('Instagram')}
         onClick={()=>setStory(true)}>Добавить в сторис</Button>}
     {story && item.listed && <Story item={item} close={()=>setStory(false)}/>}
+    {board&&item.mine&&item.listed&&item.checkout&&<Promotion {...{item,now,reload}}/>}
     {item.host && <Info name="user-rounded" title={item.host} caption="Организатор"/>}
     <Info name="map-point" title={item.place} caption="Место встречи">
       <RoundButton name="copy" className="copy-place" label="Скопировать место" size={16}
@@ -1198,7 +1263,7 @@ function App({restart,logout}) {
         <p role="status">{detailMessage||'Проверяем доступ…'}</p>
         {detailMessage && <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>}
       </section>}
-      {active && <Detail key={active.id+':'+active.version} change={change} item={active} notify={notify} like={like} now={now}/>}
+      {active && <Detail reload={reload} key={active.id+':'+active.version} change={change} item={active} notify={notify} like={like} now={now}/>}
     </aside>;
   }
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">

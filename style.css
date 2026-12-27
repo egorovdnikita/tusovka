@@ -497,7 +497,10 @@ form .form-heading,form .toggle {
   background-size:195% 100%;animation:style-flow 7s ease-in-out infinite alternate;
 }
 @keyframes style-flow {from {background-position:0% center} to {background-position:100% center}}
-#detail .style-entry {margin:0 8px 8px}
+#detail .style-entry {margin:0 var(--gap) var(--gap);flex:none}
+#detail .style-entry small {font-weight:400;color:var(--muted);line-height:18px}
+#detail .payment-actions {margin:0 var(--side-space) var(--gap)}
+#detail>.form-error {margin:0 var(--gap) var(--gap)}
 .style-entry>span:nth-child(2) {flex:1}
 .style-entry small {display:block;margin-top:2px}
 .style-entry>svg {color:var(--muted)}

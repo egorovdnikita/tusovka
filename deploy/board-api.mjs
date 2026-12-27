@@ -164,6 +164,7 @@ export const api={
     }
     return (original?session():await visitor(true)).save(fields,original);
   },
+  promotion:(item,choice)=>session().promotion(item,choice),
   remove:item=>session().remove(item),
   interest:async(item,liked)=>(await visitor(true)).interest(item,liked),
   report:async(item,reason)=>(await visitor(true)).report(item,reason)
