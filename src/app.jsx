@@ -5,7 +5,7 @@ import {createElement,Fragment,Fragment as ReactFragment,createContext,useContex
 import {communities,cityExamples,loadCommunity,inCommunity} from '../src/communities.mjs';
 import { ended,timing,symbol,localISO,minute,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,interestStats } from '../src/experience.mjs';
 import { storyURL,drawStory } from '../src/story.mjs';
-import { startsAt,designs,activeUntil,offers,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
+import { freePlan,designs,activeUntil,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
 import { rankThemes, matches, resizePhoto, themes, examples,
   detectTheme, yakutskNow, when, groupTarget, groupLink } from '../src/meetings.mjs';
 
@@ -517,19 +517,11 @@ function Hero({item,mini=false,promoted}){
     <div className="meta"><Time item={item} expanded/><span className="kind">{themes[item.theme]}</span></div>
   </div>;
 }
-function freePeriods(item,now,previous){
-  const periods=offers(item,now);
-  if(periods.length===1&&previous?.promotedHours===24&&activeUntil(previous,now))periods.push(24);
-  return periods;
-}
 function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
   const [choice,setChoice]=useState(initial);
-  const periods=freePeriods(item,now,previous);
-  const offer=quote(item,choice,now);
-  const {design,price}=offer;
-  const hours=periods.includes(choice.hours)?choice.hours:0;
-  const keep=hours&&previous?.promotedHours===hours&&activeUntil(previous,now);
-  const until=keep?Math.min(keep,startsAt(item)):offer.until;
+  const {periods,hours,until}=freePlan(item,choice,now,previous);
+  const {design}=choice;
+  const price=pay?quote(item,choice,now).price:0;
   const [feedPreview,showFeed]=useState(false);
   const preview={...item,design,theme:item.theme || detectTheme(item.title,item.description || '')};
 
@@ -800,7 +792,7 @@ function Editor({publish,now,hidden,seed={}}) {
     description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
 
-  const appearance={design:choice.design,...(choice.renew&&{renew:true}),hours:freePeriods(draft,now,seed.original).includes(choice.hours)?choice.hours:0};
+  const appearance={design:choice.design,...(choice.renew&&{renew:true}),hours:freePlan(draft,choice,now,seed.original).hours};
   const styleLabel=[appearance.design!=='plain'&&designs[appearance.design],
     appearance.hours&&'Топ до '+appearance.hours+' ч'].filter(Boolean).join(' · ');
 

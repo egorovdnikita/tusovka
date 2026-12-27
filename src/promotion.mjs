@@ -16,6 +16,19 @@ export function offers(item,now) {
   if (!(left>0)) return [];
   return left>6*hour ? [6,24] : [6];
 }
+// Общие правила редактора, предпросмотра и сервера. Черновик не содержит сроков.
+export function freePlan(item,choice,now,previous){
+  const periods=offers(item,now);
+  const current=previous&&activeUntil(previous,now);
+  if(current&&previous.promotedHours===24&&periods.length===1)periods.push(24);
+  const same=choice.hours>0&&previous?.promotedHours===choice.hours;
+  const expired=same&&!current&&!choice.renew;
+  const hours=!expired&&periods.includes(choice.hours)?choice.hours:0;
+  const at=hours?(same&&current?previous.promotedAt:now):0;
+  const until=hours?Math.min(startsAt(item),same&&current?current:at+hours*hour):0;
+  return {periods,hours,at,until,expired};
+}
+
 export function quote(item,choice,now) {
   const design=Object.hasOwn(designs,choice.design)?choice.design:'plain';
   const hours=offers(item,now).includes(choice.hours)?choice.hours:0;

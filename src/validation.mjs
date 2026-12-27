@@ -1,6 +1,6 @@
 import {communities} from './communities.mjs';
 import {detectTheme, examples, groupLink} from './meetings.mjs';
-import {startsAt,designs,offers,activeUntil} from './promotion.mjs';
+import {startsAt,designs,freePlan} from './promotion.mjs';
 
 export const reasons=['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'];
 // Последний допустимый календарный день общей афиши по Якутску.
@@ -19,13 +19,10 @@ export function freeAppearance(item,choice,now,previous) {
   const {design,hours}=choice;
   if(!hours)return {design};
   if(!item.listed)throw new Invalid('Для продвижения откройте встречу.');
-  const keep=previous?.promotedHours===hours&&activeUntil(previous,now);
-  // Открытая до конца показа форма не должна заново запускать истёкший срок.
-  if(!keep&&previous?.promotedHours===hours&&!choice.renew)return {design};
-  if(!keep&&!offers(item,now).includes(hours))throw new Invalid('Выберите доступный срок продвижения.');
-  const promotedAt=keep?previous.promotedAt:now;
-  const promotedUntil=Math.min(startsAt(item),keep?previous.promotedUntil:now+hours*3600000);
-  return {design,promotedHours:hours,promotedAt,promotedUntil};
+  const plan=freePlan(item,choice,now,previous);
+  if(plan.expired)return {design};
+  if(plan.hours!==hours)throw new Invalid('Выберите доступный срок продвижения.');
+  return {design,promotedHours:hours,promotedAt:plan.at,promotedUntil:plan.until};
 }
 
 export function validate(input,now=Date.now()) {

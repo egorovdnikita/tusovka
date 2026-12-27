@@ -72,3 +72,17 @@ test('Обычная правка после истечения показа н�
   assert.equal(freeAppearance(event,{...choice,renew:true},end,first).promotedUntil,end+6*hour);
   assert.throws(()=>freeAppearance(event,{...choice,renew:1},end,first));
 });
+
+test('Предпросмотр и сохранение совпадают при переносе и закрытии встречи',async()=>{
+  const {freePlan}=await import('../src/promotion.mjs');
+  const {freeAppearance}=await import('../src/validation.mjs');
+  const selected={design:'frost',hours:24};
+  const original={...event,...freeAppearance(event,selected,now)};
+  const earlier={...event,date:'2026-12-26',time:'18:15'};
+  const plan=freePlan(earlier,selected,now,original);
+  assert.equal(plan.hours,24);
+  assert.equal(plan.until,now+75*60000);
+  assert.equal(freeAppearance(earlier,selected,now,original).promotedUntil,plan.until);
+  assert.equal(freePlan({...earlier,listed:false},selected,now,original).hours,0);
+  assert.equal(freePlan(event,selected,original.promotedUntil,original).hours,0);
+});
