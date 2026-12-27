@@ -4,6 +4,7 @@ import {join,dirname} from 'node:path';
 import {sha,versionPath,workerAddress} from './configure.mjs';
 import {bundle,hosting} from './prepare.mjs';
 
+export const logoDigest='21a9f078a714107eb7a689ecfd985b68163a0c1a6b5585ae887541c23580dd87';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 export function boardBundle(origin,{review=false}={}){
   if(!workerAddress(origin) &&
@@ -25,7 +26,7 @@ export function boardBundle(origin,{review=false}={}){
   }else if(existsSync(file)){
     if(!lstatSync(file).isFile())throw Error('Нужен обычный PNG логотипа.');
     const png=readFileSync(file);
-    if(sha(png)!=='21a9f078a714107eb7a689ecfd985b68163a0c1a6b5585ae887541c23580dd87')
+    if(sha(png)!==logoDigest)
       throw Error('Проверьте официальный логотип карты.');
     logo='data:image/png;base64,'+png.toString('base64');
   }
