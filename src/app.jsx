@@ -1,6 +1,6 @@
 import {photoSource, storyPhoto} from '../src/artwork.mjs';
 import {api, editableImage, staticDemo} from '../src/api.mjs';
-import {reasons, boardLastDate} from '../src/validation.mjs';
+import {boardLastDate} from '../src/validation.mjs';
 import {createElement, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider, Button} from '../vendor/ui.js';
 import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
 import {ended, symbol, parseMessage, fromMessage, repeatDraft, readInvitation, interestStats} from '../src/experience.mjs';
@@ -11,85 +11,9 @@ import {board, previewBoard, compact, designOf, icon, Action, RoundButton, Float
 import {BottomSheet, ToolSheet} from './sheets.jsx';
 import {Cover, LikesContext, CardFace, Meeting, Hero} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
+import {MeetingMenu} from './meeting-menu.jsx';
 
 const demoItems=examples;
-function Complaint({sample,dismiss,submit}) {
-  const [reason,setReason]=useState('');
-  return <section className="report">
-    <div className="report-heading"><h3>Что случилось?</h3>
-      <RoundButton name="close" label="Закрыть жалобу" onClick={dismiss}/>
-    </div>
-    <fieldset aria-label="Причина жалобы">
-      {reasons.map(text=>
-        <label key={text}><input type="radio" name="reason" checked={reason===text} onChange={()=>setReason(text)}/>{text}</label>)}
-    </fieldset>
-    <p className="notice">{sample?'Пример скроется только в этом браузере.':'Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.'}</p>
-    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть пример':'Отправить и скрыть'}</Action>
-  </section>;
-}
-function MeetingMenu({item,edit,remove,report,mobile,repeat,notify}) {
-  const [step,setStep]=useState('');
-  const root=useRef(),box=useRef(),keyboard=useRef(false);
-  function dismiss(){
-    setStep('');
-    root.current?.querySelector('#more')?.focus({preventScroll:true});
-  }
-  useLayoutEffect(()=>{
-    if(!step || mobile && step==='report')return;
-    const menu=box.current;
-    if(step==='menu' && menu.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-      menu.animate([
-        {opacity:0,transform:'translateY(-16px) scale(.55)'},
-        {opacity:1,transform:'translateY(1px) scale(1.018)',offset:.76},
-        {opacity:1,transform:'translateY(0) scale(1)'}
-      ],{duration:360,easing:'cubic-bezier(.2,.68,.3,1)'});
-      [...menu.children].forEach((row,i)=>row.animate([
-        {opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'translateY(0)'}
-      ],{duration:200,delay:60+35*i,fill:'backwards',easing:'ease-out'}));
-    }
-    if(keyboard.current)box.current.querySelector('button,input')?.focus({preventScroll:true});
-    const outside=e=>{if(!root.current.contains(e.target)){setStep('');}};
-    const escape=e=>{
-      if(e.key==='Escape'){
-        e.stopPropagation();e.preventDefault();dismiss();
-      }
-    };
-    document.addEventListener('pointerdown',outside);
-    document.addEventListener('focusin',outside);
-    document.addEventListener('keydown',escape,true);
-    return ()=>{
-      document.removeEventListener('pointerdown',outside);
-      document.removeEventListener('focusin',outside);
-      document.removeEventListener('keydown',escape,true);
-    };
-  },[step,mobile]);
-  return <div ref={root} className="meeting-menu">
-    <RoundButton id="more" size={24} name="menu-dots" className="glass" label="Действия со встречей"
-      aria-expanded={!!step} aria-controls={step && !(step==='report' && mobile)?'meeting-options':undefined}
-      onClick={e=>{keyboard.current=e.detail===0;step?dismiss():setStep('menu');}}/>
-    {step==='report' && mobile ?
-      <BottomSheet label="Жалоба на встречу" close={dismiss}>
-        {(hide,exit)=><Complaint sample={item.sample} dismiss={hide} submit={reason=>exit(()=>report(item.id,reason))}/>}
-      </BottomSheet> :
-    step && <div id="meeting-options" ref={box} key={step} className={step==='menu'?'options action-menu':'options report-menu'} role="group" aria-label={step==='menu'?'Действия':'Жалоба на встречу'}>
-      {step==='menu' ?
-        <>
-          {item.listed && <Button id="copy-card" family="neutral" size="s" className="flag-item" startIcon={icon('link-round',18)}
-            onClick={()=>{
-              dismiss();
-              copyText(location.origin+location.pathname+'#meeting-'+item.id,staticDemo||board?'Ссылка скопирована':'Ссылка для этого компьютера скопирована',notify);
-            }}>Скопировать ссылку</Button>}
-          {!item.snapshot && <Button family="neutral" size="s" className="flag-item" startIcon={icon('repeat',18)}
-            onClick={()=>{dismiss();repeat(item);}}>Повторить встречу</Button>}
-          {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();edit(item);}}>Изменить встречу</Button>}
-          {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();remove(item);}}>Удалить встречу</Button>}
-          {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={icon('flag',18)}
-            onClick={()=>setStep('report')}>Пожаловаться</Button>}
-        </> :
-        <Complaint sample={item.sample} dismiss={dismiss} submit={reason=>report(item.id,reason)}/>}
-    </div>}
-  </div>;
-}
 function Studio({item,initial,close,now,pay,apply,previous,busy,error}) {
   const [choice,setChoice]=useState(initial);
   const {periods,hours,until}=freePlan(item,choice,now,previous);
