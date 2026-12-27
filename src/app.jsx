@@ -1,36 +1,15 @@
-import {photoSource,storyPhoto,brandSource} from '../src/artwork.mjs';
-import {api,editableImage,staticDemo} from '../src/api.mjs';
-import {reasons,boardLastDate} from '../src/validation.mjs';
-import {createElement,Fragment,Fragment as ReactFragment,createContext,useContext,useEffect,useLayoutEffect,useRef,useState,createPortal,createRoot,BoxUIProvider,Button,IconButton,Icon} from '../vendor/ui.js';
-import {communities,cityExamples,loadCommunity,inCommunity} from '../src/communities.mjs';
-import { ended,timing,symbol,localISO,minute,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,interestStats } from '../src/experience.mjs';
-import { storyURL,drawStory } from '../src/story.mjs';
-import { freePlan,designs,activeUntil,quote,applyChoice,rankFeed } from '../src/promotion.mjs';
-import { rankThemes, matches, resizePhoto, themes, examples,
-  detectTheme, yakutskNow, when, groupTarget, groupLink } from '../src/meetings.mjs';
+import {photoSource, storyPhoto} from '../src/artwork.mjs';
+import {api, editableImage, staticDemo} from '../src/api.mjs';
+import {reasons, boardLastDate} from '../src/validation.mjs';
+import {createElement, Fragment, Fragment as ReactFragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, createPortal, createRoot, BoxUIProvider, Button, Icon} from '../vendor/ui.js';
+import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
+import {ended, timing, symbol, parseMessage, fromMessage, repeatDraft, readInvitation, relevance, interestStats} from '../src/experience.mjs';
+import {storyURL, drawStory} from '../src/story.mjs';
+import {freePlan, designs, activeUntil, quote, rankFeed} from '../src/promotion.mjs';
+import {rankThemes, matches, resizePhoto, themes, examples, detectTheme, yakutskNow, when, groupTarget, groupLink} from '../src/meetings.mjs';
+import {board, previewBoard, limit, compact, designOf, icon, CategoryIcon, Action, RoundButton, FloatingField, copyText, Info, timeLabel, brand} from './ui.jsx';
 
-const board=!!api.board;
-const previewBoard=document.documentElement.dataset.deployment==='review';
-const limit=(n,min,max)=>Math.max(min,Math.min(n,max));
-const themeIcons = {
-  sport:'running',games:'gamepad',anime:'cat',coffee:'cup-hot',music:'music-note',photo:'camera',study:'book',other:'widget'
-};
-const compact = matchMedia('(max-width:979px)');
 const demoItems=examples;
-function designOf(item) {
-  return Object.hasOwn(designs,item.design)?item.design:'plain';
-}
-const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={['magnifier','alt-arrow-right'].includes(name)?'linear':'bold'}/>;
-function CategoryIcon({theme}) {
-  return <span className={'category '+theme}><Icon name={themeIcons[theme]} size={16}/></span>;
-}
-function Action({children,...props}) {
-  return <Button className="action" family="static" size="l" fullWidth {...props}>{children}</Button>;
-}
-function RoundButton({name,label,size=20,...props}) {
-  return <IconButton family="neutral" appearance="soft" size="xs" icon={icon(name,size)}
-    aria-label={label} title={label} {...props}/>;
-}
 function BoardCover({item}){
   const root=useRef();
   const [source,setSource]=useState('');
@@ -172,18 +151,6 @@ function CategoryStrip({items,topic,setTopic}) {
   </nav>;
 }
 
-function FloatingField({label,action,multiline=false,className='',...props}) {
-  const Field=multiline?'textarea':'input';
-  const id=props.id||'event-'+props.name;
-  return <div className={'float-field '+className}>
-    <div className="field-body">
-      <Field placeholder=" " {...props} id={id}/>
-      <label htmlFor={id}>{label}</label>
-    </div>
-    {action}
-  </div>;
-}
-
 function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
   const results = items.filter(item=>matches(item,topic,query));
   return <main id="feed" inert={inert}>
@@ -219,26 +186,6 @@ function Feed({status,reload,createMeeting,community,choosing,toggleCommunity,it
   </main>;
 }
 
-async function copyText(text,notice,notify) {
-  try { await navigator.clipboard.writeText(text); }
-  catch {
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.readOnly = true;
-    document.querySelector('#detail').append(field);
-    field.select();
-    if (!document.execCommand('copy')) {notify('Скопируйте выделенный текст');return;}
-    field.remove();
-  }
-  notify(notice);
-}
-function Info({name,title,caption,children}) {
-  return <div className="info">
-    <span className="symbol"><Icon name={name} size={26}/></span>
-    <div className="info-text"><strong>{title}</strong><small>{caption}</small></div>
-    {children}
-  </div>;
-}
 function BottomSheet({label,close,children,centered=false}) {
   const dialog=useRef(),sheet=useRef(),start=useRef(),leaving=useRef(false);
   const motion=useRef(),shade=useRef(),firstFrame=useRef(),fade=useRef();
@@ -497,11 +444,6 @@ function MeetingMenu({item,edit,remove,report,mobile,repeat,notify}) {
     </div>}
   </div>;
 }
-function timeLabel(timestamp) {
-  const local=new Date(timestamp+9*3600000).toISOString();
-  const date=local.slice(0,10),time=local.slice(11,16);
-  return date===yakutskNow().slice(0,10)?time:time+' ('+date.slice(8,10)+'.'+date.slice(5,7)+')';
-}
 function Hero({item,mini=false,promoted}){
   const design=designOf(item),src=photoSource(item);
   const cover=<Cover item={item}/>;
@@ -624,11 +566,6 @@ function Story({item,close}) {
       </div>
     </div>}
   </ToolSheet>;
-}
-function brand(name) {
-  const src=brandSource(name);
-  if(!src)return icon(name==='Instagram'?'download':'link-round',22);
-  return <img className="brand-icon" src={src} width="24" height="24" alt=""/>;
 }
 function MeetingActions({item,now,change,like}) {
   const group=groupTarget(item);
