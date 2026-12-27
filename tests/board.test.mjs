@@ -200,3 +200,15 @@ test('Сборка афиши содержит текстовое поле ме�
   assert.ok(csp.includes('connect-src '+origin+';'));
   assert.doesNotMatch(csp,/yandex|2gis/i);
 });
+
+test('Предпросмотр фото не меняет источник до сохранения новой видимости',async()=>{
+  const {coverSource}=await import('../src/thumbnail.mjs');
+  for(const listed of [false,true]){
+    const original={listed,id:'sample',photo:'cover',version:3};
+    const draft={listed:!listed,photo:original.photo,savedCover:original};
+    assert.equal(coverSource(draft),original);
+    assert.equal(coverSource(original),original);
+    const removed={...draft,photo:undefined};
+    assert.equal(coverSource(removed),removed);
+  }
+});

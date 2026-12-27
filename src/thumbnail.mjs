@@ -49,3 +49,8 @@ export async function thumbnail(file){
     return photoData(new Blob([bitmap(pixels)],{type:'image/bmp'}));
   }finally{image.close();}
 }
+
+// Для уже загруженного файла используем видимость сохранённой версии.
+export function coverSource(item){
+  return item.photo&&item.savedCover ? item.savedCover : item;
+}

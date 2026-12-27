@@ -796,7 +796,8 @@ function Editor({publish,now,hidden,seed={}}) {
   const [next] = useState(()=>new Date(Date.parse(yakutskNow()+'Z')+7200000).toISOString());
   const [date,setDate]=useState(seed.date||next.slice(0,10));
   const [time,setTime]=useState(seed.time||next.slice(11,13)+':00');
-  const draft={photo:keepPhoto?seed.original.photo:undefined,version:seed.original?.version,id:seed.original?.id,description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
+  const draft={photo:keepPhoto?seed.original.photo:undefined,savedCover:keepPhoto?seed.original:undefined,
+    description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
 
   const appearance={design:choice.design,hours:freePeriods(draft,now,seed.original).includes(choice.hours)?choice.hours:0};

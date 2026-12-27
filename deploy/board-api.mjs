@@ -1,7 +1,7 @@
 // Отдельная сборка. Адрес устанавливает сборщик, не строка запроса или localStorage.
 import {openPilotSession} from './client.mjs';
 import {watchRefresh} from './refresh.mjs';
-import {thumbnail,photoData} from './thumbnail.mjs';
+import {thumbnail,photoData,coverSource} from './thumbnail.mjs';
 import {validate} from './validation.mjs';
 import {origin,send as transport,invitation} from './connection.mjs';
 async function send(request){
@@ -18,7 +18,8 @@ export async function editableImage(item){
   if(!item.photo)return '';
   return photoData(await cover(item,AbortSignal.timeout(12000)));
 }
-async function cover(item,signal){
+async function cover(draft,signal){
+  const item=coverSource(draft);
   if(!/^[a-f0-9-]{36}$/.test(item.id)||!Number.isSafeInteger(item.version))throw Error('Неверное фото.');
   if(!item.listed)return session().photo(item);
   const response=await send(new Request(origin+'/api/board/'+item.id+'/photo?v='+item.version,{
