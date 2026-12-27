@@ -1,3 +1,4 @@
+import {useMeetings} from './use-meetings.jsx';
 import {api, editableImage, staticDemo} from '../src/api.mjs';
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider, Button} from '../vendor/ui.js';
 import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
@@ -44,38 +45,7 @@ function App({restart,logout}) {
     const telegram=window.Telegram?.WebApp;
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
-  const [created,setCreated]=useState([]);
-  const [status,setStatus]=useState(staticDemo?'':'Загрузка…');
-  const watcher=useRef(null), generation=useRef(0);
-  function reload(){watcher.current?.refresh();}
-  useEffect(()=>{
-    if(staticDemo)return;
-    watcher.current=api.watch({
-      onData(items){
-        // Запоздалый список не должен вернуть старое фото после обновления по ID.
-        setCreated(current=>{
-          const known=new Map(current.map(item=>[item.id,item]));
-          return items.map(item=>{
-            const old=known.get(item.id);
-            return old?.listed&&!old.mine&&!item.mine&&old.version>item.version?old:item;
-          });
-        });
-        setStatus('');
-      },
-      onClear(offline){generation.current++;setCreated([]);setStatus(offline?'Нет сети. Ждём подключения.':'Загрузка…');},
-      onError(error){setStatus(error.message);}
-    });
-    return ()=>watcher.current.stop();
-  },[]);
-  function accept(item,started){
-    if(started!==generation.current)return reload();
-    if(!watcher.current?.canShow())return;
-    watcher.current.invalidate();
-    setCreated(items=>items.some(i=>i.id===item.id)
-      ?items.map(i=>i.id===item.id&&i.version<=item.version?item:i)
-      :item.mine?[item,...items]:items);
-    setStatus('');
-  }
+  const {created,status,reload,accept,updateDetail,forget,revision}=useMeetings();
   const [prefs,setPrefs]=useState(()=>board?{likes:{},views:{}}:loadPrefs());
   const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
   function selectCommunity(place){
@@ -177,7 +147,7 @@ function App({restart,logout}) {
     let mounted=true;
     const check=api.watchDetail(detailId,{
       onData(item){
-        setCreated(list=>list.map(old=>old.id===detailId&&old.version<=item.version?item:old));
+        updateDetail(item);
         verify(detailId);
         explain('');
       },
@@ -188,9 +158,7 @@ function App({restart,logout}) {
           explain(error.message);
           return;
         }
-        generation.current++;
-        watcher.current.invalidate();
-        setCreated(list=>list.filter(item=>item.id!==detailId));
+        forget(detailId);
         leavePanel();
         notify('Встреча недоступна или удалена');
       }
@@ -243,7 +211,7 @@ function App({restart,logout}) {
     window.scrollTo(0,0);
   }
   async function like(item) {
-    const started=generation.current;
+    const started=revision();
     try {accept(await api.interest(item,!item.liked),started);}
     catch(error){notify(error.message);reload();}
   }
@@ -251,14 +219,13 @@ function App({restart,logout}) {
     if(!window.confirm('Удалить встречу вместе с фото и отметками?'))return;
     try {
       await api.remove(item);
-      watcher.current?.invalidate();
-      setCreated(items=>items.filter(i=>i.id!==item.id));
+      forget(item.id);
       leavePanel();
       notify('Встреча удалена');
     } catch(error){notify(error.message);reload();}
   }
   async function publish(fields,original) {
-    const started=generation.current;
+    const started=revision();
     const item=await api.save({...fields,community:original?.community||community.id},original);
     accept(item,started);
     if(item.listed)reset();

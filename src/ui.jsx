@@ -1,7 +1,6 @@
 import {brandSource} from '../src/artwork.mjs';
 import {api} from '../src/api.mjs';
 import {createElement, Button, IconButton, Icon} from '../vendor/ui.js';
-import {symbol} from '../src/experience.mjs';
 import {designs} from '../src/promotion.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
 
