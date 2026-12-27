@@ -11,7 +11,7 @@ export function Avatar({person,large=false}){
   const scene=person?.sample?person.scene:'';
   return <span aria-hidden="true" className={'person-avatar'+(large?' large-face':'')} data-face={face} data-scene={scene}>
     {photo?<img alt="" src={photo}/>:<span className="face-fallback">{face}</span>}
-    {(photo||scene&&scene!=='guitar')&&<span className="face-tag">{face}</span>}
+    {(photo||['stories','walk','coffee','fish','uno'].includes(scene))&&<span className="face-tag">{face}</span>}
   </span>;
 }
 export function Author({person}){

@@ -1,5 +1,5 @@
 import {createElement, useEffect, useRef, useState, Button} from '../vendor/ui.js';
-import {faces, avatarPhoto, saveProfile, clearProfile} from './identity.js';
+import {faces, demoDigits, avatarPhoto, saveProfile, clearProfile} from './identity.js';
 import {Glyph, Avatar} from './person.jsx';
 import {FloatingField} from './ui.jsx';
 import {Meeting} from './cards.jsx';
@@ -35,6 +35,7 @@ function CodePreview({back}){
 function ProfileForm({initial,finish,setStep,step}){
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(initial?.emoji||faces[0]);
   const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
+  const [phone,setPhone]=useState('');
   const [notice,inform]=useState(''),picker=useRef();
   async function choose(e){
     const file=e.target.files[0];
@@ -47,9 +48,14 @@ function ProfileForm({initial,finish,setStep,step}){
   }
   function submit(e){
     e.preventDefault();
+    if(phone){
+      if(phone.length===10)setStep('code');
+      else inform('Введите 10 цифр или оставьте поле пустым.');
+      return;
+    }
     try{finish(saveProfile({name,emoji,photo}));}catch(error){inform(error.message);}
   }
-  if(step==='code')return <CodePreview back={message=>{setStep('edit');inform(message);}}/>;
+  if(step==='code')return <CodePreview back={message=>{setPhone('');setStep('edit');inform(message);}}/>;
   return <form className="profile-form" onSubmit={submit}>
     <Avatar person={{emoji,photo}} large/>
     <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
@@ -61,16 +67,18 @@ function ProfileForm({initial,finish,setStep,step}){
     </div>
     <FloatingField name="nickname" label={initial?'Меня зовут':'Как тебя зовут?'} autoComplete="nickname"
       maxLength={40} required value={name} onChange={e=>setName(e.target.value)}/>
-    <button type="button" className="phone-demo" onClick={()=>setStep('code')}>
-      <span>+7 <span>___ ___ __ __</span></span><span>Проверить вход · демо</span>
-    </button>
-    <p className="profile-note" role="status">{notice||'Имя и фото останутся только в этом браузере.'}</p>
-    <Button family="static" className="primary-pill" type="submit" disabled={busy||!name.trim()}
-      endIcon={<Glyph name="arrow-right"/>}>{initial?'Сохранить':'Продолжить'}</Button>
+    <div className="phone-demo">
+      <label>+7<input type="tel" inputMode="numeric" autoComplete="off" aria-label="Телефон для демо" placeholder="___ ___ __ __"
+        value={phone} onChange={e=>{setPhone(demoDigits(e.target.value));inform('');}}/></label>
+      <button type="button" onClick={()=>{setPhone(phone?'':'0000000000');inform('');}}>{phone?'Очистить':'Демо-номер'}</button>
+    </div>
+    <p className="profile-note" role="status">{notice||(phone?'Демо входа без отправки СМС. Номер не сохраняется.':'Телефон необязателен. Имя и фото останутся в этом браузере.')}</p>
+    <Button family="static" className="primary-pill" type="submit" disabled={busy||(!phone&&!name.trim())}
+      endIcon={<Glyph name="arrow-right"/>}>{phone?'Проверить вход · демо':initial?'Сохранить':'Продолжить'}</Button>
   </form>;
 }
 
-export function Profile({profile,update,created,go,notify,now,step,setStep,logout,signedIn,status,showExamples,toggleExamples}){
+export function Profile({profile,update,created,go,createMeeting,notify,now,step,setStep,logout,signedIn,status,showExamples,toggleExamples}){
   const [options,show]=useState(false);
   if(step!=='view')return <ProfileForm initial={profile} step={step} setStep={setStep}
     finish={next=>{update(next);setStep('view');notify(profile?'Профиль обновлён':'Профиль создан');}}/>;
@@ -101,6 +109,6 @@ export function Profile({profile,update,created,go,notify,now,step,setStep,logou
       {!status&&!created.length&&<p>Здесь появятся ваши встречи</p>}
     </div>
     <p className="profile-note">Доступ к встречам хранится в браузере до 14 дней после последней встречи. Очистка данных сайта прервёт доступ.</p>
-    <Button family="static" className="primary-pill" startIcon={<Glyph name="add"/>} onClick={()=>go('#create')}>Создать</Button>
+    <Button family="static" className="primary-pill" startIcon={<Glyph name="add"/>} onClick={createMeeting}>Создать</Button>
   </section>;
 }

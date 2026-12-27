@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {identity,loadProfile,saveProfile,clearProfile} from '../src/identity.js';
+import {identity,demoDigits,loadProfile,saveProfile,clearProfile} from '../src/identity.js';
 import {samples,presentExamples} from '../src/samples.js';
 import {timing,interestStats} from '../src/experience.mjs';
 
@@ -40,4 +40,11 @@ test('Ссылка на пример ведёт в демо, не превращ
   const [sample]=samples(Date.now());
   assert.equal(storyURL(sample,'https://example.com/#mine'),'https://example.com/#meeting-demo-stories');
   assert.throws(()=>storyURL({...sample,listed:false},'https://example.com/'));
+});
+
+test('В поле демо можно вставить номер с префиксом или набрать десять цифр',()=>{
+  assert.equal(demoDigits('+7 (000) 000-00-00'),'0000000000');
+  assert.equal(demoDigits('8 000 000 00 00'),'0000000000');
+  assert.equal(demoDigits('8абв000'),'8000');
+  assert.equal(demoDigits('00000000000'),'0000000000');
 });

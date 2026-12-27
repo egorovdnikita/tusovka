@@ -31,3 +31,9 @@ export async function avatarPhoto(file){
     return canvas.toDataURL('image/jpeg',.86);
   }finally{image.close();}
 }
+
+// Только для поля демо. Сохраняемый профиль не содержит телефон.
+export function demoDigits(value){
+  const digits=value.replace(/\D/g,'');
+  return (digits.length===11&&/^[78]/.test(digits)?digits.slice(1):digits).slice(0,10);
+}

@@ -85,10 +85,16 @@ function App({restart,logout}) {
     if(board)return;
     try{localStorage.setItem('svfu-signals',JSON.stringify(prefs));}catch{}
   },[prefs]);
+  const [writing,setWriting]=useState(false);
   function createMeeting(){
     if(choosing&&editing)return close();
     if(editing)return;
-    setSeed(undefined);
+    if(mobile&&!open){setWriting(true);return;}
+    newDraft('');
+  }
+  function newDraft(title){
+    setWriting(false);
+    setSeed(title?{title,listed:false}:undefined);
     go('#create');
   }
   async function startEditor(item,editing){
@@ -202,6 +208,7 @@ function App({restart,logout}) {
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
   const open = !!active || !!checking || editing || choosing || mine || personal;
+  useEffect(()=>{if(open||!mobile)setWriting(false);},[open,mobile]);
   const login=board&&api.moderation&&!api.signedIn&&(mine||editing);
   const profileTitle=step==='code'?'Код из СМС':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
   const panelTitle = personal?profileTitle:login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?(seed?.original?'Изменить встречу':seed?.repeat?'Повтор встречи':'Новая встреча'):active?.title;
@@ -299,7 +306,7 @@ function App({restart,logout}) {
       </div>
       {login && <Access restart={restart}/>}
       {personal&&<Profile profile={profile} update={setProfile} created={created.filter(item=>item.mine)} signedIn={api.signedIn}
-        {...{step,setStep,go,notify,now,logout,status,showExamples,toggleExamples}}/>}
+        {...{step,setStep,go,createMeeting,notify,now,logout,status,showExamples,toggleExamples}}/>}
       {mine && !personal && !login && <section className="mine">
         {board?<><small>{api.moderator?'Вход модератора действует до 15 минут.':'Управляйте встречами в этом браузере до 14 дней после окончания последней встречи. При выходе или очистке данных сайта доступ пропадёт.'}</small>
           {api.signedIn && <Button family="neutral" size="s" onClick={logout}>Выйти</Button>}</>:<small>Созданные в этой сессии. Закрытые видны только вам.</small>}
@@ -326,8 +333,16 @@ function App({restart,logout}) {
     <div className={open?'layout split':'layout'}>
       <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
       <nav id="dock" hidden={open&&(mobile||personal||editing)} aria-label="Основная навигация">
-        <Button id="create" family="static" className="primary-pill" aria-label="Создать встречу"
-          startIcon={<Glyph name="add" size={24}/>} onClick={createMeeting}>Создать</Button>
+        {writing?<form className="quick-title" onSubmit={event=>{
+          event.preventDefault();
+          newDraft(event.currentTarget.elements.title.value.trim());
+        }}>
+          <button type="submit" aria-label="Перейти к деталям встречи"><Glyph name="add" size={24}/></button>
+          <input name="title" autoFocus maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
+            enterKeyHint="next" onKeyDown={e=>{if(e.key==='Escape')setWriting(false);}}/>
+          <button type="button" aria-label="Отменить" onClick={()=>setWriting(false)}>×</button>
+        </form>:<Button id="create" family="static" className="primary-pill" aria-label="Создать встречу"
+          startIcon={<Glyph name="add" size={24}/>} onClick={createMeeting}>Создать</Button>}
       </nav>
       {open && content(close)}
     </div>
