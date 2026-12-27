@@ -319,3 +319,22 @@ test('Афиша сообщает режим оформления и не выд
   Object.assign(env,{YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'test_example'});
   assert.equal((await call('board')).headers.get('X-Tusovka-Promotion'),'test');
 });
+
+test('Бесплатный выпуск работает без таблицы заказов и не подключает шлюз',async t=>{
+  const {bundleWorker}=await import('../deploy/dashboard.mjs');
+  const code=await bundleWorker({freeOnly:true});
+  assert.doesNotMatch(code,/YOOKASSA|api\.yookassa|promotion_orders|https:\/\/yookassa/i);
+  const {default:handler}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const {env,sql,call,open}=setup(t,handler);
+  sql.exec('DROP TABLE IF EXISTS promotion_orders');
+  Object.assign(env,{PAYMENTS:'yookassa-test',YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'test_example'});
+  const token=await open();
+  const saved=await call('meetings',token,'POST',{...item,listed:true,appearance:{design:'sunset',hours:6}});
+  assert.equal(saved.status,201);
+  const meeting=await saved.json();
+  assert.equal(meeting.design,'sunset');
+  assert.equal(meeting.promotedHours,6);
+  assert.equal(meeting.checkout,undefined);
+  assert.equal((await call('board')).headers.get('X-Tusovka-Promotion'),'free');
+  assert.equal((await call('meetings/'+meeting.id+'/promotion',token,'POST',{})).status,404);
+});

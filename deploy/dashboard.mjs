@@ -7,12 +7,15 @@ import {communities} from '../src/communities.mjs';
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 const root=fileURLToPath(new URL('../',import.meta.url));
-async function bundleWorker(){
+export async function bundleWorker({freeOnly=false}={}){
   const result=await build({
     absWorkingDir:root,
     stdin:{contents:"export {default} from './deploy/worker/worker.mjs';",resolveDir:root},
     bundle:true,format:'esm',platform:'neutral',target:'es2022',charset:'utf8',write:false,
     plugins:[{name:'cloudflare',setup(builder){
+      if(freeOnly)builder.onLoad({filter:/\/worker\/payments\.mjs$/},()=>({
+        contents:read('worker/free.mjs')
+      }));
       // Валидации нужны только идентификаторы, без логотипов и данных браузера.
       builder.onLoad({filter:/\/src\/communities\.mjs$/},()=>({
         contents:'export const communities='+JSON.stringify(communities.map(({id})=>({id})))
