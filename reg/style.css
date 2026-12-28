@@ -1096,3 +1096,19 @@ body main #seller {scroll-margin-top:36px}
 .legal-note a:focus-visible {outline:2px solid var(--main);outline-offset:3px}
 .feed-documents {display:flex;justify-content:center;flex-wrap:wrap;gap:12px 18px;padding:24px 20px 40px}
 .feed-documents a:last-child {max-width:40ch}
+
+.personal-data,.personal-data>div,.personal-data form,.stop-dialog[open] {display:grid;gap:12px;min-width:0}
+.personal-data {padding:0 16px var(--bottom);gap:28px}
+.personal-data h3,.stop-dialog h3 {font:700 21px/26px var(--rounded)}
+.personal-data p,.stop-dialog p {margin:0;color:var(--muted);font:500 16px/22px var(--rounded);overflow-wrap:anywhere}
+.personal-data form>* {margin-inline:0;min-width:0}
+.personal-data .float-field {background:var(--surface);border-radius:24px;min-height:64px}
+.personal-data .float-field:focus-within {outline:1px solid var(--main);outline-offset:-1px}
+.personal-data a {color:var(--main);text-underline-offset:3px}
+.stop-dialog {box-sizing:border-box;margin:auto;padding:24px;width:min(380px,100vw - 32px);border:0;border-radius:32px;background:var(--page);color:var(--main)}
+.stop-dialog::backdrop {background:#0006}
+:is(.personal-data,.stop-dialog) .box-button.soft-pill {width:100%;min-height:48px}
+:is(.personal-data,.stop-dialog) :is(.box-button.caution,[role=alert]) {color:#b12728;--box-ctl-content:#b12728}
+@media(prefers-color-scheme:dark) {
+  :is(.personal-data,.stop-dialog) :is(.box-button.caution,[role=alert]) {color:#ff9995;--box-ctl-content:#ff9995}
+}

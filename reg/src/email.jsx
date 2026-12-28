@@ -107,5 +107,12 @@ export function useEmail(){
     sent.current={email:data.email,id:next.id,until:Date.now()+next.retryAfter*1000};
     return next;
   }
-  return {...state,refresh,change,start};
+  function removed(id){
+    ++generation.current;
+    sent.current=null;
+    try{localStorage.removeItem(photoKey(id));}catch{}
+    setState({});
+    channel.current?.postMessage('refresh');
+  }
+  return {...state,refresh,change,start,removed};
 }

@@ -37,14 +37,16 @@ function sendDirect(string $message):void {
     }
     if ($status!==0) throw new RuntimeException();
 }
-function deliver(string $mode,string $address,string $code):void {
+function deliver(string $mode,string $address,string $code,bool $deleting=false):void {
     if (!in_array($mode,['mail','sendmail'],true) || Accounts::address($address)!==$address || !preg_match('/^[0-9]{6}$/D',$code))
         throw new RuntimeException();
     $headers=['From'=>'Tusovka <'.SENDER.'>','MIME-Version'=>'1.0',
         'Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64','Auto-Submitted'=>'auto-generated'];
-    $subject='=?UTF-8?B?'.base64_encode('Код для входа в Тусовку').'?=';
+    $subject='=?UTF-8?B?'.base64_encode($deleting?'Удаление профиля':'Код для входа в Тусовку').'?=';
     $body="Ваш код для входа в Тусовку — $code.\r\nОн действует 5 минут. Никому его не сообщайте.\r\n".
           "Если вы не запрашивали код, проигнорируйте это письмо.";
+    if ($deleting) $body="Код удаления профиля в Тусовке — $code. Он действует 5 минут.\r\n".
+        "Удаление профиля и ваших встреч необратимо. Если вы не запрашивали удаление, не вводите код и никому не сообщайте его.";
     $body=chunk_split(base64_encode($body),76,"\r\n");
     if ($mode==='mail') {
         if (!@mail($address,$subject,$body,$headers)) throw new RuntimeException();
@@ -61,7 +63,11 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/auth-api/session'=>$a->current($token),
         '/auth-api/profile'=>$a->profile($token,$data),
         '/auth-api/logout'=>$a->logout($token),
-        '/board.php'=>$board->handle($data,$token),
+        '/board.php'=>match ($data['op']??null) {
+            'requestRemoval'=>$a->requestRemoval($data,$token,$ip),
+            'removeProfile'=>$a->remove($data,$token,$board),
+            default=>$board->handle($data,$token)
+        },
         default=>throw new ApiError(404,'missing')
     };
 }

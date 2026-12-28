@@ -1,5 +1,6 @@
 import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
+import {StopDialog} from './personal-data.jsx';
 import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
@@ -223,7 +224,30 @@ function App({restart,logout}) {
   const open = !!active || !!checking || editing || choosing || mine || personal;
   const showCreated=toast===createdNotice&&!open;
   const login=board&&api.moderation&&!api.signedIn&&(mine||editing);
-  const profileTitle=step==='code'?'Код из письма':step==='email'?'Знакомство':step==='account'?account.user?'Изменить профиль':'Знакомство':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
+  const [stopping,setStopping]=useState(null);
+  useEffect(()=>{setStopping(null);},[account.user?.id]);
+  function onStop(item){
+    if(account.user)setStopping({owner:account.user.id,item});
+  }
+  function onStopped({owner,item}){
+    setStopping(null);
+    if(account.user?.id!==owner){reload();return;}
+    if(item){
+      forget(item.id);
+      if(location.hash==='#meeting-'+item.id)leavePanel();
+    }else created.filter(m=>m.mine).forEach(m=>forget(m.id));
+    reload();
+    notify('Показ прекращён');
+  }
+  function onRemoved(id){
+    account.removed(id);
+    created.filter(m=>m.mine).forEach(m=>forget(m.id));
+    setStep('view');
+    leavePanel();
+    reload();
+    notify('Профиль удалён');
+  }
+  const profileTitle=step==='data'&&account.user?'Мои данные':step==='code'?'Код из письма':step==='email'?'Знакомство':step==='account'?account.user?'Изменить профиль':'Знакомство':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
   const panelTitle = personal?profileTitle:login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
   function notify(message,ms=2600) {
     clearTimeout(timer.current);
@@ -359,7 +383,7 @@ function App({restart,logout}) {
   },[]);
   useEffect(()=>{
     if (!open) return;
-    const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer')) close();};
+    const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer,dialog[open]')) close();};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
   },[open,mobile,hash,step,joining]);
@@ -376,14 +400,14 @@ function App({restart,logout}) {
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
-        {personal&&step==='view'&&<ProfileMenu onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
+        {personal&&step==='view'&&<ProfileMenu onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
         {active&&<div className="person-title"><Avatar person={author}/><Author person={author}/></div>}
-        {active ? active.listed && <MeetingMenu notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
+        {active ? active.listed && <MeetingMenu onStop={account.user&&active.mine?()=>onStop(active):undefined} notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
         <button type="button" id="close" aria-label={personal&&step==='code'?'Вернуться к вводу почты':'Закрыть'} onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
       </div>
       {login && <Access restart={restart}/>}
-      {personal&&<Profile finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
+      {personal&&<Profile onStop={()=>onStop(null)} onRemoved={onRemoved} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
         {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {mine && !personal && !login && <section className="mine">
         {board&&api.moderator&&<small>Вход модератора действует до 15 минут.</small>}
@@ -419,6 +443,7 @@ function App({restart,logout}) {
       </nav>}
       {open && content(close)}
     </div>
+    {stopping&&stopping.owner===account.user?.id&&<StopDialog target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
     {toast && !showCreated && <div id="toast" role="status">{toast}</div>}
     </LikesContext.Provider>
   </BoxUIProvider>;

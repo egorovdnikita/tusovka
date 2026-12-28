@@ -20,7 +20,7 @@ function Complaint({sample,dismiss,submit}) {
     <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть встречу':'Отправить и скрыть'}</Action>
   </section>;
 }
-export function MeetingMenu({item,report,mobile,notify}) {
+export function MeetingMenu({item,report,mobile,notify,onStop}) {
   const [step,setStep]=useState('');
   const root=useRef(),box=useRef(),keyboard=useRef(false);
   const pending=useRef();
@@ -90,6 +90,8 @@ export function MeetingMenu({item,report,mobile,notify}) {
             }}>Скопировать ссылку</Button>}
           {item.listed && <Button id="download-card" family="neutral" size="s" className="flag-item"
             startIcon={<Glyph name="download-minimalistic" size={24}/>} onClick={download}>Скачать картинку</Button>}
+          {item.listed && item.mine && onStop && <Button family="neutral" size="s" className="flag-item"
+            startIcon={<Glyph name="danger-triangle" size={24}/>} onClick={()=>{dismiss();onStop();}}>Прекратить показ</Button>}
           {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={<Glyph name="danger-triangle" size={24}/>}
             onClick={()=>setStep('report')}>Пожаловаться</Button>}
         </> :

@@ -70,14 +70,20 @@ final class Accounts {
 
     public function start(array $data, string $ip): array {
         if (array_keys($data)!==['email']) throw new ApiError(400,'email');
-        $address = self::address($data['email']);
+        return $this->challenge(self::address($data['email']),$ip);
+    }
+
+    private function challenge(string $address,string $ip,string $session='',string $owner=''):array {
+        $deleting=$session!=='';
         $addr = inet_pton($ip);
         if (!$addr) throw new ApiError(503, 'unavailable');
         $emailHash = $this->digest('email', $address);
         $source = $this->digest('ip', $addr);
-        $id = bin2hex(random_bytes(32));
+        // Префикс исключает использование кода удаления в обычном verify, включая старую версию.
+        $id = ($deleting?'delete-':'').bin2hex(random_bytes(32));
         $code = sprintf('%06d', random_int(0, 999999));
-        $this->atomic(function () use ($id,$code,$emailHash,$source) {
+        $this->atomic(function () use ($id,$code,$emailHash,$source,$deleting,$session,$owner) {
+            if ($deleting && $this->ownerHash($session,$owner)!==$emailHash) throw new ApiError(400,'address');
             $this->cleanup();
             $now = time();
             $counts = $this->query('SELECT COUNT(*) AS total, SUM(email_hash=?) AS per_email_hash,
@@ -87,13 +93,13 @@ final class Accounts {
                 throw new ApiError(429, 'limit');
             $delay = (int)$counts['last_sent'] + 60 - $now;
             if ($delay > 0) throw new ApiError(429, 'wait', $delay);
-            $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,'email-login-v1');
+            $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,$deleting?'email-delete-v1':'email-login-v1');
             $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
             $this->query('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,0)',
-                $id,$emailHash,$this->digest($id,$code),$now+300);
+                $id,$emailHash,$this->digest($id.$session,$code),$now+300);
         });
         try {
-            ($this->send)($address,$code);
+            ($this->send)($address,$code,$deleting);
         } catch (Throwable) {
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
             throw new ApiError(503,'delivery',60);
@@ -101,6 +107,46 @@ final class Accounts {
         if (!$this->query('UPDATE tvs_email_challenges SET ready=1 WHERE id=? AND expires>?',$id,time())->rowCount())
             throw new ApiError(410,'expired');
         return ['id'=>$id,'retryAfter'=>60];
+    }
+
+    private function ownerHash(string $token,mixed $owner):string {
+        $session=$this->session($token);
+        if (!$session) throw new ApiError(401,'profile');
+        if (!is_string($owner)||($this->user($session['email_hash'])['id']??null)!==$owner)
+            throw new ApiError(409,'account');
+        return $session['email_hash'];
+    }
+
+    public function requestRemoval(array $data,string $token,string $ip):array {
+        if (array_diff(array_keys($data),['op','profileId','email'])) throw new ApiError(400,'fields');
+        $owner=$data['profileId']??null;
+        $this->ownerHash($token,$owner);
+        return $this->challenge(self::address($data['email']??null),$ip,$token,$owner);
+    }
+
+    public function remove(array $data,string $token,Board $board):array {
+        $owner=$data['profileId']??null;
+        $id=$data['id']??null;
+        $code=$data['code']??null;
+        if (array_diff(array_keys($data),['op','profileId','id','code']) ||
+            !is_string($id)||!preg_match('/^delete-[a-f0-9]{64}$/D',$id) ||
+            !is_string($code)||!preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
+        $error=$this->atomic(function() use ($token,$owner,$id,$code,$board) {
+            $hash=$this->ownerHash($token,$owner);
+            $row=$this->query('SELECT proof,tries FROM tvs_email_challenges WHERE id=? AND email_hash=?
+                AND ready=1 AND expires>? AND tries>0',$id,$hash,time())->fetch(PDO::FETCH_ASSOC);
+            if (!$row) throw new ApiError(410,'expired');
+            if (!hash_equals($row['proof'],$this->digest($id.$token,$code))) {
+                $this->query('UPDATE tvs_email_challenges SET tries=tries-1 WHERE id=?',$id);
+                return (int)$row['tries']===1?'expired':'code';
+            }
+            $board->eraseOwner($owner);
+            foreach (['tvs_email_sessions','tvs_email_challenges','tvs_email_users'] as $table)
+                $this->query("DELETE FROM $table WHERE email_hash=?",$hash);
+            return null;
+        });
+        if ($error) throw new ApiError($error==='expired'?410:400,$error);
+        return ['removed'=>true];
     }
 
     private function details(array $data, ?string $prior = null): array {

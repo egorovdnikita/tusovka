@@ -32,7 +32,7 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
   loader:{'.svg':'dataurl'},define:{'import.meta.localPreview':'false','import.meta.showSamples':'false'},
   plugins:[{name:'reg',setup(b){
     // Сохраняем разрешение относительных импортов общих компонентов из src.
-    b.onResolve({filter:/email(?:-address)?\.(?:jsx|js)$/},a=>({path:resolve('src',basename(a.path))}));
+    b.onResolve({filter:/(?:email(?:-address)?|personal-data)\.(?:jsx|js)$/},a=>({path:resolve('src',basename(a.path))}));
     b.onLoad({filter:/\.(?:js|jsx|mjs)$/},({path})=>{
       const source='reg/src/'+basename(path);
       if(dirname(path)===resolve('src')&&existsSync(source))

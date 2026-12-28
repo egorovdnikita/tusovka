@@ -34,4 +34,7 @@ for(const file of ['editor','profile','feed']){
 const publish=read('reg/publish.mjs');
 assert.doesNotMatch(publish,/post\(['"]\/board\.php/);
 assert.match(publish,/session\.boardReady/);
+assert.ok(template.includes('«Мои данные»')&&template.includes('«Прекратить показ»'));
+assert.match(read('reg/src/profile.jsx'),/setPhoto\(await avatarPhoto\(file\)\);setPublicPhoto\(false\)/);
+assert.match(read('reg/src/profile.jsx'),/name="publicPhoto" checked=\{publicPhoto\}/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');

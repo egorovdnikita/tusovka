@@ -56,7 +56,8 @@ function runLive():void {
     $active=is_file($web.'/index.html')&&hash_file('sha256',$web.'/index.html')==='__INDEX_SHA__';
     $mode=transport();
     $ready=$mode!=='';
-    if ($route==='/auth-api/start' && (!$ready||!$active)) reject(503,'paused');
+    $removal=$route==='/board.php' && ($data['op']??null)==='requestRemoval';
+    if (($route==='/auth-api/start'||$removal) && (!$ready||!$active)) reject(503,'paused');
     if (!$active && !($route==='/auth-api/session'||($route==='/board.php'&&($data['op']??null)==='list'))) reject(503,'paused');
     if (in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true)) {
         $path=$web.'/requisites.html';
@@ -65,7 +66,7 @@ function runLive():void {
         if (!$documentsReady) unset($data['agreement'],$data['privacy']);
     }
     [$db,$pepper]=liveStorage($home);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code)=>deliver($mode,$address,$code));
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting)=>deliver($mode,$address,$code,$deleting));
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
     if ($route==='/auth-api/session') {
@@ -75,7 +76,7 @@ function runLive():void {
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
         }
     }
-    if (isset($out['token'])||in_array($route,['/auth-api/logout','/auth-api/profile'],true)) {
+    if (($out['removed']??false)===true||isset($out['token'])||in_array($route,['/auth-api/logout','/auth-api/profile'],true)) {
         $value=$out['token']??(isset($out['expires'])?$token:'');
         setcookie(SESSION_NAME,$value,['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict',
             'expires'=>isset($out['expires'])?intdiv($out['expires'],1000):1]);

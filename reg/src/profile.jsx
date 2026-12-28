@@ -3,6 +3,7 @@ import {guestEmoji, avatarPhoto, saveProfile} from './identity.js';
 import {Glyph, Avatar} from './person.jsx';
 import {normalizeEmail} from './email-address.js';
 import {enabled} from './email.jsx';
+import {PersonalData} from './personal-data.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {FloatingField} from './ui.jsx';
 import {CreateButton,useCreationViewport} from './create-button.jsx';
@@ -50,7 +51,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
     if(!file)return;
     e.target.value='';
     setBusy(true);
-    try{setPhoto(await avatarPhoto(file));setPublicPhoto(!local);inform('');}
+    try{setPhoto(await avatarPhoto(file));setPublicPhoto(false);inform('');}
     catch{inform('Не удалось загрузить фото. Выберите JPG, PNG или WebP до 12 МБ.');}
     finally{setBusy(false);}
   }
@@ -121,6 +122,13 @@ function ProfileForm({initial,finish,account,setStep,step}){
   </form>;
   return <form className="profile-form" onSubmit={submit}>
     <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
+    {!local&&photo&&<div className="registration-documents">
+      <label>
+        <input type="checkbox" name="publicPhoto" checked={publicPhoto} disabled={busy} onChange={e=>setPublicPhoto(e.target.checked)}/>
+        <span>Показывать это фото в новых встречах с этого устройства</span>
+      </label>
+      <p className="profile-note">Без отметки будет виден эмодзи. Уже опубликованные встречи не изменятся.</p>
+    </div>}
     {login&&enabled&&<p className="legal-note">На почту придёт код входа. Сетевой адрес помогает ограничить частые запросы. <DocumentLink id="privacy">Подробнее</DocumentLink></p>}
     {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
       inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
@@ -147,14 +155,13 @@ function ProfileForm({initial,finish,account,setStep,step}){
       <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>
     </div>}
     {notice&&<p className="profile-note" role="status">{notice}</p>}
-    {!local&&photo&&!publicPhoto&&!notice&&<p className="profile-note">Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.</p>}
     <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
       disabled={busy||missingConsent||(login?(!enabled||!email||waiting):!name.trim())}
       endIcon={<Glyph name="arrow-right" size={24}/>}>{busy?'Подождите…':waiting?again:login&&!(seconds&&challenge)?'Получить код':'Продолжить'}</Button>
   </form>;
 }
 
-export function ProfileMenu({onLogout,notify}){
+export function ProfileMenu({onLogout,onData,notify}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
   const root=useRef(),trigger=useRef(),signingOut=useRef(false);
   async function signOut(){
@@ -192,6 +199,7 @@ export function ProfileMenu({onLogout,notify}){
       <Glyph name="menu-dots" size={24}/>
     </button>
     {open&&<nav className="profile-settings" id="profile-settings" aria-label="Профиль и документы">
+      {onData&&<button type="button" disabled={busy} onClick={onData}><Glyph name="user-rounded" size={24}/>Мои данные</button>}
       <a href={info||new URL('../requisites.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
       {onLogout&&<button type="button" disabled={busy} onClick={signOut}>
         <Glyph name="logout" size={24}/>Выйти из профиля
@@ -200,10 +208,11 @@ export function ProfileMenu({onLogout,notify}){
   </div>;
 }
 
-export function Profile({account,profile,update,created,go,newDraft,notify,now,step,setStep,status,finishProfile,publishing,resume}){
+export function Profile({account,profile,update,created,go,newDraft,notify,now,step,setStep,status,finishProfile,publishing,resume,onStop,onRemoved}){
   const user=account.user,person=user||profile;
   const pending=!!account.expires&&!user;
-  if(step!=='view')return <ProfileForm
+  if(step==='data'&&user)return <PersonalData key={user.id} {...{user,onStop,onRemoved}}/>;
+  if(step!=='view'&&step!=='data')return <ProfileForm
     key={step==='edit'?'guest':step==='account'&&user?user.id:'email'}
     initial={step==='edit'?profile:step==='account'?user:null} {...{account,step,setStep}}
     finish={(next,warning,verified)=>{

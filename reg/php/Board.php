@@ -70,30 +70,94 @@ final class Board {
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
         $cover=$this->pixels($a['pixels']??'',256);
         $avatar=$this->pixels($a['avatar']??'',96);
+        $id=$this->query('SELECT id FROM tvs_board_meetings WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetchColumn();
+        if (!$id) {
+            $now=time();
+            if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');
+            if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
+            $id=bin2hex(random_bytes(16));
+            $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
+                VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
+        }
+        return $this->get($owner,$id);
+    }
+    // При откате старый PHP тоже отфильтрует starts=0. Точное время хранится отдельно.
+    private function stops():void {
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_stops (
+            meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+            original_start INTEGER NOT NULL, stopped INTEGER NOT NULL)');
+    }
+
+    private function personal(array $a,string $owner):array {
+        $op=$a['op'];
+        $this->fields($a,$op==='stop'?['op','profileId','id']:['op','profileId']);
+        if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
+        $this->stops();
+        if ($op==='export') {
+            $hasConsents=$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_registration_consents'")->fetchColumn();
+            return [
+                'profile'=>$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC),
+                'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
+                    FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
+                'meetings'=>$this->query('SELECT id,title,place,community,created,COALESCE(original_start,starts) AS starts,stopped,
+                    avatar IS NOT NULL AS has_avatar,cover IS NOT NULL AS has_photo
+                    FROM tvs_board_meetings LEFT JOIN tvs_board_stops ON meeting_id=id WHERE owner_id=? ORDER BY created',$owner)->fetchAll(PDO::FETCH_ASSOC),
+                'reactions'=>$this->query('SELECT meeting_id FROM tvs_board_reactions WHERE member_id=?',$owner)->fetchAll(PDO::FETCH_COLUMN),
+                'reports'=>$this->query('SELECT id,meeting_id,reason,created FROM tvs_board_reports WHERE member_id=?',$owner)->fetchAll(PDO::FETCH_ASSOC)
+            ];
+        }
+        $args=[$owner,time()-1800];
+        $where='owner_id=? AND starts>?';
+        if ($op==='stop') {
+            $id=$a['id']??null;
+            if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
+            if (!$this->query('SELECT 1 FROM tvs_board_meetings WHERE id=? AND owner_id=?',$id,$owner)->fetchColumn())
+                throw new ApiError(404,'missing');
+            $where.=' AND id=?';
+            $args[]=$id;
+        }
+        $this->query("INSERT INTO tvs_board_stops SELECT id,starts,? FROM tvs_board_meetings WHERE $where",time(),...$args);
+        return ['stopped'=>$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount()];
+    }
+
+    // Только из транзакции подтверждённого удаления профиля.
+    public function eraseOwner(string $owner):void {
+        $mine='SELECT id FROM tvs_board_meetings WHERE owner_id=?';
+        $this->query("DELETE FROM tvs_board_reactions WHERE member_id=? OR meeting_id IN ($mine)",$owner,$owner);
+        $this->query('DELETE FROM tvs_board_reports WHERE member_id=?',$owner);
+        $this->stops();
+        $this->query("DELETE FROM tvs_board_stops WHERE meeting_id IN ($mine)",$owner);
+        // Чужие жалобы сохраняют номер и причину, но не содержимое публикации и не связь с автором.
+        $this->query("DELETE FROM tvs_board_meetings WHERE owner_id=? AND NOT EXISTS
+            (SELECT 1 FROM tvs_board_reports WHERE meeting_id=tvs_board_meetings.id)",$owner);
+        $this->query("UPDATE tvs_board_meetings SET owner_id='',draft_id=id,title='',place='',community='',
+            starts=0,created=0,cover=NULL,avatar=NULL WHERE owner_id=?",$owner);
+    }
+
+    public function handle(array $a,string $token):array {
+        // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
+        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest'],true))
+            return $this->perform($a,$token);
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $id=$this->query('SELECT id FROM tvs_board_meetings WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetchColumn();
-            if (!$id) {
-                $now=time();
-                if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');
-                if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
-                $id=bin2hex(random_bytes(16));
-                $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
-                    VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
-            }
+            $result=$this->perform($a,$token);
             $this->db->exec('COMMIT');
+            return $result;
         } catch (Throwable $e) {
             $this->db->exec('ROLLBACK');
             throw $e;
         }
-        return $this->get($owner,$id);
     }
-    public function handle(array $a,string $token):array {
+    private function perform(array $a,string $token):array {
         $op=$a['op']??null;
         $user=$this->accounts->current($token)['user'];
         $viewer=$user['id']??'';
         if ($op==='list' && count($a)!==1) throw new ApiError(400,'fields');
         if ($op==='list') return $this->get($viewer);
+        if (in_array($op,['stop','stopAll','export'],true)) {
+            if (!$viewer) throw new ApiError(401,'profile');
+            return $this->personal($a,$viewer);
+        }
         if ($op==='save') {
             if (!$viewer) throw new ApiError(401,'profile');
             return $this->publish($viewer,$a);
