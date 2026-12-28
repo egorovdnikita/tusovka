@@ -2,6 +2,7 @@
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {boardBundle} from './board.mjs';
+import {smsPage} from './sms-consent.mjs';
 import {bundleWorker} from './dashboard.mjs';
 
 // В сборке без реквизитов меню показывает только доступные документы.
@@ -43,6 +44,7 @@ export async function freeRelease(origin,dir,info,{phone=false}={}){
   const version=index.match(/v\/[a-f0-9]{20}\//)?.[0];
   if(!version||!files.has(version+'assets/app.js'))throw Error('Не найдена версия интерфейса.');
   if(info)addSiteInfo(files,info);
+  if(info&&phone)files.set('sms.html',smsPage(files.get('requisites.html')));
   const output=new Map([
     ['worker.js',Buffer.from(worker)],
     ['site/firebase.json',Buffer.from(JSON.stringify({hosting},null,2)+'\n')]

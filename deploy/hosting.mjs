@@ -3,6 +3,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {boardBundle} from './board.mjs';
+import {smsPage} from './sms-consent.mjs';
 import {sha} from './configure.mjs';
 
 const artHash='90f3c5565f94548572bde23c0cabeee8585e88dd852ad89e03d94bab7b514507';
@@ -21,6 +22,7 @@ export function hostingBundle(origin,art,docs){
     throw Error('Проверьте режим сборки сайта.');
   files.set('meeting-art.css',art);
   files.set('requisites.html',Buffer.from(template.replaceAll('v/current/',version)));
+  files.set('sms.html',smsPage(files.get('requisites.html')));
   const links='<link rel="help" href="/requisites.html">\n<link rel="stylesheet" href="/meeting-art.css?v='+artHash.slice(0,16)+'">';
   files.set('index.html',Buffer.from(index.replace('</head>',links+'\n</head>')));
   return {files,hosting};

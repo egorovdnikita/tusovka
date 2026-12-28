@@ -1,6 +1,7 @@
 import {createElement, useEffect, useLayoutEffect, useRef, useState, Button} from '../vendor/ui.js';
 import {guestEmoji, phoneDigits, avatarPhoto, saveProfile} from './identity.js';
 import {Glyph, Avatar} from './person.jsx';
+import {smsConsent} from './sms-consent.js';
 import {trial,enabled} from './phone.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {FloatingField} from './ui.jsx';
@@ -110,14 +111,16 @@ function ProfileForm({initial,finish,account,setStep,step}){
     {login&&enabled&&<div className="phone-field">
       <label>+7<input type="tel" inputMode="tel" autoComplete="tel-national" aria-label="Мобильный телефон" placeholder="_ _ _ _ _ _ _ _ _ _"
         required disabled={busy} value={typing?phone:formatted} onFocus={()=>focusPhone(true)} onBlur={()=>focusPhone(false)} onChange={e=>{
-          setPhone(phoneDigits(e.target.value));inform('');setUntil(0);tick(0);
+          setPhone(phoneDigits(e.target.value));agree(false);inform('');setUntil(0);tick(0);
         }}/></label>
     </div>}
     {!login&&!local&&<div className="phone-field phone-status" aria-label="Телефон">
       +7 ••• ••• •• ••
     </div>}
-    {login&&enabled&&<label className="phone-consent"><input type="checkbox" required checked={consent} disabled={busy}
-      onChange={e=>agree(e.target.checked)}/>{trial?'Использовать номер '+document.documentElement.dataset.fixture:'Согласен передать номер в SMS Aero для получения кода входа'}</label>}
+    {login&&enabled&&<div className="consent-block"><label className="phone-consent"><input type="checkbox" required checked={consent} disabled={busy}
+      onChange={e=>agree(e.target.checked)}/>{trial?'Использовать номер '+document.documentElement.dataset.fixture:smsConsent}</label>
+      {!trial&&document.querySelector('link[rel="help"]')&&<a href="/sms.html#terms" target="_blank" rel="noopener noreferrer">Условия получения СМС</a>}
+    </div>}
     {notice&&<p className="profile-note" role="status">{notice}</p>}
     {!local&&photo&&!publicPhoto&&!notice&&<p className="profile-note">Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.</p>}
     <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
