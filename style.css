@@ -19,6 +19,7 @@
   --rounded:ui-rounded,"SF Pro Rounded","Inter Tight",var(--font-family-body);
   --column:min(100%,480px);
   --shift:0px;
+  --safe-top:max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px));
   --safe-bottom:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px));
   --bottom:max(var(--spacing-20),var(--safe-bottom));
   --dock-height:calc(64px + max(16px,var(--safe-bottom)));
@@ -273,7 +274,6 @@ form .form-heading,form .toggle {
 #toast {position:fixed;bottom:106px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:12px 20px;border-radius:24px;background:var(--action);color:var(--contrast);font-size:14px;z-index:5;pointer-events:none}
 @keyframes slide {from {opacity:0;transform:translateX(24px)}}
 @media(max-width:979px) {
-  html:has(.sheet-layer),body:has(.sheet-layer) {overflow:hidden}
   #side {max-width:540px;margin-inline:auto}
   #side .bar {padding-bottom:max(20px,var(--safe-bottom))}
 }
@@ -336,7 +336,7 @@ form .form-heading,form .toggle {
 .report .box-button:disabled {cursor:default;box-shadow:none}
 #side:has(.options) {overflow:hidden}
 @media(max-width:979px) {
-  .options {max-height:calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  .options {max-height:calc(100dvh - 88px - var(--safe-top) - var(--safe-bottom))}
 }
 
 /* Основные панели и вложенные окна разделяют жесты и анимацию. */
@@ -371,7 +371,7 @@ form .form-heading,form .toggle {
 .sheet-grip:active {cursor:grabbing}
 .sheet-body #side {
   --control-top:24px;
-  position:relative;inset:auto;height:min(calc(var(--sheet-height) * .92),var(--sheet-height) - env(safe-area-inset-top) - 16px);
+  position:relative;inset:auto;height:min(calc(var(--sheet-height) * .92),var(--sheet-height) - var(--safe-top) - 16px);
   max-width:none;animation:none;overscroll-behavior:none;
 }
 .sheet-body .hero {padding-top:32px}
@@ -382,7 +382,7 @@ form .form-heading,form .toggle {
 .sheet-body .bar .large {backdrop-filter:none;background:#ffffffed}
 .sheet-body:has(>.report) {--sheet-fill:white}
 .sheet-body>.report {
-  overflow:auto;overscroll-behavior:none;max-height:calc(var(--sheet-height) * .87);width:100%;
+  overflow:auto;overscroll-behavior:none;max-height:min(var(--sheet-height) * .87,var(--sheet-height) - var(--safe-top) - 16px);width:100%;
   padding:30px var(--side-space) var(--bottom);border-radius:0;
 }
 .sheet-body>.report .action {box-shadow:none}
@@ -477,7 +477,7 @@ body:has(.studio) {overflow:hidden}
 .sheet-body:has(>.studio) {--sheet-fill:var(--page);width:min(100%,480px)}
 .studio {
   --pad:var(--side-space);display:flex;flex-direction:column;
-  overflow:auto;overscroll-behavior:none;max-height:calc(var(--sheet-height) - max(20px,env(safe-area-inset-top)));
+  overflow:auto;overscroll-behavior:none;max-height:calc(var(--sheet-height) - max(20px,var(--safe-top)));
   padding-inline:var(--pad);scroll-padding:60px 110px;
 }
 .studio>* {flex:none}
@@ -601,11 +601,11 @@ body:has(.studio) {overflow:hidden}
 #detail .meeting-actions .box-button {box-shadow:0 4px 14px #00000010,0 1px 3px #00000008}
 .past {margin:0 auto 20px;color:var(--muted)}
 .sheet-body:has(>.tool-sheet) {width:min(100%,448px)}
-.tool-sheet {padding:0 20px var(--bottom);max-height:calc(var(--sheet-height) - 20px - env(safe-area-inset-top));overflow:auto;overscroll-behavior:contain}
+.tool-sheet {padding:0 20px var(--bottom);max-height:calc(var(--sheet-height) - 20px - var(--safe-top));overflow:auto;overscroll-behavior:contain}
 .tool-sheet .studio-head {margin-bottom:8px}
 .tool-sheet .studio-head h3 {font-size:19px}
 .story-content,.bot-body {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.story-content canvas {display:block;max-width:100%;height:auto;width:min(100%,(var(--sheet-height) - 252px)*.5625);min-width:min(152px,100%);margin:auto;border-radius:18px;box-shadow:0 4px 16px #0001}
+.story-content canvas {display:block;max-width:100%;height:auto;width:min(100%,(var(--sheet-height) - 252px - var(--safe-top) - max(0px,var(--safe-bottom) - 16px))*.5625);min-width:min(152px,100%);margin:auto;border-radius:18px;box-shadow:0 4px 16px #0001}
 .story-content small {text-align:center}
 .story-tools {display:flex;gap:8px;align-items:center}
 .tool-sheet .action {box-shadow:none}
@@ -769,8 +769,21 @@ body {background:var(--page);min-height:100dvh}
 .code-boxes:focus-within [data-focus=true] {box-shadow:inset 0 0 0 1px var(--main)}
 .code-boxes input {position:absolute;inset:0;width:100%;opacity:0}
 @media(max-width:979px) {
-  body:has(.split){overflow:hidden}
-  #side {height:100dvh;max-height:100dvh;background:var(--page)}
+  /* Во встроенном браузере документ может продолжаться за полупрозрачными
+     панелями. Оставляем там только фон, обе области прокручиваем внутри. */
+  html:has(#page-scroll),body:has(> #page-scroll) {overflow:hidden;overscroll-behavior:none;min-height:0}
+  #page-scroll {
+    position:fixed;inset:var(--safe-top) 0 var(--safe-bottom);
+    overflow:auto;overscroll-behavior-y:none;background:var(--page)
+  }
+  #page-scroll:has(.split),body:has(.sheet-layer) #page-scroll {overflow:hidden}
+  .split #feed {visibility:hidden}
+  #page-scroll:has(.split) #site-info {display:flex;visibility:hidden}
+  #feed {padding-top:0}
+  #side {
+    inset:var(--safe-top) 0 var(--safe-bottom);--pad-top:0;
+    --bottom:max(8px,16px - var(--safe-bottom));overscroll-behavior-y:none
+  }
   #feed,.layout {max-width:100%}
 }
 @media(min-width:980px) {
@@ -784,7 +797,7 @@ body {background:var(--page);min-height:100dvh}
   :root {color-scheme:dark;--page:#0b0b0b;--surface:#191919;--main:#fff;--contrast:#000;--muted:#aaa;--hint:#ffffff63;--positive:#19cfa0;--description:#bbb}
   .options.action-menu,.options,.search,.float-field,.sheet-body,.tool-sheet,.studio,.meeting-actions .interest,.box-button.glass {background:var(--surface);color:var(--main);--box-ctl-content:var(--main)}
   .box-button.action {--box-ctl-content:var(--contrast);color:var(--contrast)}
-  #side {box-shadow:0 0 0 1px #fff2}
+  @media(min-width:980px) {#side {box-shadow:0 0 0 1px #fff2}}
   #site-info a {color:var(--muted)}
 }
 /* Экран встречи и редактор */
@@ -856,7 +869,7 @@ button#toast {pointer-events:auto}
   .event-row .auto-cover,.hero .auto-cover {color:#171717}
 }
 @media(max-width:979px) {
-  #dock {bottom:max(16px,var(--safe-bottom))}
+  #dock {bottom:max(16px,var(--safe-bottom) + 8px)}
   #dock::before {content:"";position:absolute;inset:-14px -12px;pointer-events:none;z-index:-1;backdrop-filter:blur(9px);mask-image:radial-gradient(ellipse,black 33%,transparent 72%)}
 }
 .demo-flag {font:500 12px/16px var(--rounded);color:var(--muted)}

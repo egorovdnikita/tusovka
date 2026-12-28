@@ -17,6 +17,10 @@ import {Detail} from './detail.jsx';
 import {ReviewQueue, Access} from './moderation.jsx';
 
 const demoItems=examples;
+function scrollFeedToTop(){
+  const scroller=compact.matches?document.getElementById('page-scroll'):window;
+  scroller.scrollTo(0,0);
+}
 function loadPrefs(){
   let data;
   try{data=JSON.parse(localStorage.getItem('svfu-signals'));}catch{}
@@ -131,7 +135,7 @@ function App({restart,logout}) {
     setToast('');
     history.replaceState({},'',location.href.split('#')[0]);
     setHash('');
-    window.scrollTo(0,0);
+    scrollFeedToTop();
   }
   function remember(data) {
     setReports(data);
@@ -238,7 +242,7 @@ function App({restart,logout}) {
   }
   function reset() {
     setTopic('');setQuery('');
-    window.scrollTo(0,0);
+    scrollFeedToTop();
   }
   async function like(item) {
     const started=revision();

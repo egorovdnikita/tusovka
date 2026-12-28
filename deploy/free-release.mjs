@@ -18,7 +18,7 @@ export async function freeRelease(origin,dir,info){
     if(!footer.includes('/requisites.html')||!style.includes('site-info')||
        !page.includes(version+'style.css')||/__[A-Z_]+__/.test(page))
       throw Error('Проверьте готовую страницу реквизитов и подвал.');
-    const html=index.replace('</head>',()=>style+'\n</head>').replace('</body>',()=>'\n'+footer+'\n</body>');
+    const html=index.replace('</head>',()=>style+'\n</head>').replace('<!--site-info-->',()=>footer);
     if(!html.includes(footer)||!html.includes(style))throw Error('Изменился шаблон сайта.');
     files.set('index.html',Buffer.from(html));
     files.set('requisites.html',Buffer.from(page));

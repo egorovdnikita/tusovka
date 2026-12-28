@@ -31,7 +31,8 @@ test('В бесплатный выпуск попадает только гот�
   assert.ok(Object.keys(linked.metafile.inputs).every(name=>name.startsWith(version)));
   assert.doesNotMatch(linked.outputFiles[0].text,/localhost:|api\.example\.com|data-test-payments/);
   assert.ok(read('requisites.html').includes(version+'style.css'));
-  assert.match(read('index.html'),/href="\/requisites.html"/);
+  // Подвал должен прокручиваться с лентой, иначе он останется за границей мобильного окна.
+  assert.match(read('index.html'),/<div id="page-scroll">\s*<div id="root">[^<]*<\/div>\s*<footer>.*href="\/requisites.html".*<\/footer>\s*<\/div>/);
   assert.doesNotMatch(readFileSync(join(out,'worker.js'),'utf8'),/promotion_orders|yookassa/i);
   await assert.rejects(freeRelease(origin,out,root),{code:'EEXIST'});
 });
