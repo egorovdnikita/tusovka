@@ -12,6 +12,7 @@ import {boardBundle} from '../deploy/board.mjs';
 import {dashboard} from '../deploy/dashboard.mjs';
 import {digest} from '../deploy/worker/storage.mjs';
 import {reasons} from '../src/validation.mjs';
+import {samples} from '../src/samples.js';
 import {assertNoSharedCache} from './cache-policy.mjs';
 
 const site='https://example.web.app',origin='https://preview.example.workers.dev';
@@ -211,4 +212,34 @@ test('Предпросмотр фото не меняет источник до 
     const removed={...draft,photo:undefined};
     assert.equal(coverSource(removed),removed);
   }
+});
+
+test('Локальные примеры не попадают в сборку афиши',()=>{
+  const all=files=>Buffer.concat([...files.values()]).toString();
+  const preview=all(boardBundle('http://localhost:51000',{review:true}).files);
+  const release=all(boardBundle(origin).files);
+  for(const {title} of samples(Date.now())){
+    assert.ok(preview.includes(title));
+    assert.ok(!release.includes(title));
+  }
+  assert.throws(()=>boardBundle(origin,{review:true}),/HTTPS/);
+});
+
+test('Старая приватная встреча не становится публичной при изменении',async t=>{
+  const {call,env}=await fixture(t);
+  env.UPLOADS='pixels';
+  const old={...entry,title:'Закрытая запись',listed:false};
+  const saved=await (await call('meetings','a','POST',{...old,pixels})).json();
+  const path='meetings/'+saved.id;
+  assert.equal((await call(path,'a','PUT',{...old,title:'Правка',keepPhoto:true},1)).status,200);
+  assert.equal((await call('board/'+saved.id+'/photo?v=2','a')).status,200);
+  assert.equal((await call(path,'a','PUT',{...old,listed:true},2)).status,409);
+  for(const actor of [null,'b','c']){
+    assert.deepEqual(await (await call('board',actor)).json(),[]);
+    assert.equal((await call('board/'+saved.id,actor)).status,404);
+    assert.equal((await call('board/'+saved.id+'/photo?v=2',actor)).status,404);
+  }
+  const [owned]=await (await call('board','a')).json();
+  assert.equal(owned.listed,false);
+  assert.equal(owned.title,'Правка');
 });
