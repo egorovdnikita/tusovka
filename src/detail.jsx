@@ -1,3 +1,4 @@
+/// <reference path="./icons.d.ts" />
 import {CheckMark, Glyph} from './person.jsx';
 import {api} from '../src/api.mjs';
 import {createElement, useContext, useState, Button} from '../vendor/ui.js';
@@ -8,6 +9,7 @@ import {board, CategoryIcon, Action, copyText, timeLabel, brand} from './ui.jsx'
 import {LikesContext, Hero} from './cards.jsx';
 import {Story} from './sharing.jsx';
 import {Promotion} from './checkout.jsx';
+import locationLogo from './icons/location-logo.svg';
 
 function MeetingActions({item,now,change,like,share}) {
   const group=item.scene?null:groupTarget(item);
@@ -36,7 +38,8 @@ export function Detail({item,notify,like,now,change,reload}) {
     <div className="event-info">
       <div><Glyph name="stopwatch"/><time dateTime={item.date+'T'+item.time+'+09:00'}>{when(item,false,now)}</time></div>
       <button type="button" aria-label={'Скопировать место · '+item.place} onClick={()=>copyText(item.place,'Место скопировано',notify)}>
-        <Glyph name="map-point"/><Glyph name="arrow-right-up"/><span>{item.place}</span>
+        <span className="location-logo"><img src={locationLogo} alt="2ГИС"/></span>
+        <Glyph name="arrow-right-up"/><span className="address">{item.place}</span>
       </button>
     </div>
     {notice&&<p className="detail-state">{notice}</p>}
