@@ -1,7 +1,9 @@
 import {staticDemo} from '../src/api.mjs';
 import {reasons} from '../src/validation.mjs';
 import {createElement, Fragment, useLayoutEffect, useRef, useState, Button} from '../vendor/ui.js';
-import {board, icon, Action, RoundButton, copyText} from './ui.jsx';
+import {board, Action, RoundButton, copyText} from './ui.jsx';
+import {Glyph} from './person.jsx';
+import {meetingPNG,savePNG} from './meeting-png.js';
 import {BottomSheet} from './sheets.jsx';
 
 function Complaint({sample,dismiss,submit}) {
@@ -21,6 +23,22 @@ function Complaint({sample,dismiss,submit}) {
 export function MeetingMenu({item,report,mobile,notify}) {
   const [step,setStep]=useState('');
   const root=useRef(),box=useRef(),keyboard=useRef(false);
+  const pending=useRef();
+  useLayoutEffect(()=>()=>pending.current?.abort(),[item.id,item.version,item.listed]);
+  async function download(){
+    dismiss();
+    if(pending.current||!item.listed)return;
+    const task=new AbortController();
+    pending.current=task;
+    try{
+      const file=await meetingPNG(item,document.createElement('canvas'),task.signal);
+      if(!task.signal.aborted)savePNG(file);
+    }catch{
+      if(!task.signal.aborted)notify('Не удалось скачать картинку. Откройте встречу ещё раз.');
+    }finally{
+      if(pending.current===task)pending.current=null;
+    }
+  }
   function dismiss(){
     setStep('');
     root.current?.querySelector('#more')?.focus({preventScroll:true});
@@ -65,12 +83,14 @@ export function MeetingMenu({item,report,mobile,notify}) {
     step && <div id="meeting-options" ref={box} key={step} className={step==='menu'?'options action-menu':'options report-menu'} role="group" aria-label={step==='menu'?'Действия':'Жалоба на встречу'}>
       {step==='menu' ?
         <>
-          {item.listed && <Button id="copy-card" family="neutral" size="s" className="flag-item" startIcon={icon('link-round',18)}
+          {item.listed && <Button id="copy-card" family="neutral" size="s" className="flag-item" startIcon={<Glyph name="link-round" size={24}/>}
             onClick={()=>{
               dismiss();
               copyText(location.origin+location.pathname+'#meeting-'+item.id,staticDemo||board?'Ссылка скопирована':'Ссылка для этого компьютера скопирована',notify);
             }}>Скопировать ссылку</Button>}
-          {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={icon('flag',18)}
+          {item.listed && <Button id="download-card" family="neutral" size="s" className="flag-item"
+            startIcon={<Glyph name="download-minimalistic" size={24}/>} onClick={download}>Скачать картинку</Button>}
+          {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={<Glyph name="danger-triangle" size={24}/>}
             onClick={()=>setStep('report')}>Пожаловаться</Button>}
         </> :
         <Complaint sample={item.sample} dismiss={dismiss} submit={reason=>report(item.id,reason)}/>}

@@ -4,10 +4,10 @@ import {Glyph} from './person.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 
 // На iOS экранная клавиатура может уменьшить только visualViewport.
-export function useCreationViewport(){
+export function useCreationViewport(enabled=true){
   useLayoutEffect(()=>{
     const viewport=window.visualViewport;
-    if(!viewport)return;
+    if(!enabled||!viewport)return;
     const root=document.documentElement;
     function resize(){
       const top=viewport.scale===1?Math.max(0,viewport.offsetTop):0;
@@ -26,7 +26,7 @@ export function useCreationViewport(){
       root.style.removeProperty('--creation-top');
       root.style.removeProperty('--creation-bottom');
     };
-  },[]);
+  },[enabled]);
 }
 
 export function CreateButton({newDraft,resume}){

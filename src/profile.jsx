@@ -4,7 +4,7 @@ import {Glyph, Avatar} from './person.jsx';
 import {trial,enabled} from './phone.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {FloatingField} from './ui.jsx';
-import {CreateButton} from './create-button.jsx';
+import {CreateButton,useCreationViewport} from './create-button.jsx';
 import {Meeting} from './cards.jsx';
 import {ended} from '../src/experience.mjs';
 
@@ -20,8 +20,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [notice,inform]=useState(''),input=useRef();
   const active=useRef(0),running=useRef(false);
   const local=step==='edit',login=step==='phone',confirm=step==='code';
+  useCreationViewport(confirm);
   // Уход с шага отменяет продолжение, даже если ответ проверки ещё в пути.
-  useLayoutEffect(()=>()=>{active.current++;},[step]);
+  useLayoutEffect(()=>{
+    inform('');
+    return ()=>{active.current++;};
+  },[step]);
   useEffect(()=>{
     if(!until)return;
     const update=()=>{
@@ -88,17 +92,16 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     });
   }
   const waiting=login&&seconds>0&&challenge?.phone!==phone;
-  const again=seconds?'Запросить новый через 00:'+String(seconds).padStart(2,'0'):'Запросить новый код';
+  const again=seconds?'Запросить новый через: 00:'+String(seconds).padStart(2,'0'):'Запросить новый код';
   if(confirm)return <form className="code-form" onSubmit={submit}>
     <label className="code-boxes">
       {Array.from({length:6},(_,i)=><span aria-hidden="true" key={i} data-focus={i===Math.min(5,code.length)}>{code[i]}</span>)}
-      <input aria-label="Код из СМС" autoFocus ref={input} type="text" autoComplete="one-time-code" inputMode="numeric"
+      <input aria-label="Код из СМС" aria-describedby={notice?'code-error':undefined} autoFocus ref={input} type="text" autoComplete="one-time-code" inputMode="numeric"
         value={code} onChange={e=>{setCode(e.target.value.replace(/\D/g,'').slice(0,6));inform('');}}/>
     </label>
-    <Button type="button" family="neutral" className="soft-pill" disabled={busy||seconds>0} onClick={send}>{again}</Button>
-    <button className="profile-phone" type="button" disabled={busy} onClick={()=>{inform('');setStep('phone');}}>Изменить номер · +7 ••• ••• •• {phone.slice(-2)}</button>
-    <p role="status">{notice}</p>
-    <Button type="submit" family="static" className="primary-pill" disabled={busy||code.length!==6} startIcon={<Glyph name="check"/>}>Продолжить</Button>
+    <Button type="button" family="neutral" className="soft-pill" data-waiting={seconds>0||undefined} disabled={busy||seconds>0} onClick={send}>{again}</Button>
+    <p id="code-error" role="status">{notice}</p>
+    <Button type="submit" family="static" className="primary-pill" disabled={busy||code.length!==6} startIcon={<Glyph name="check" size={24}/>}>Продолжить</Button>
   </form>;
   return <form className="profile-form" onSubmit={submit}>
     <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
@@ -130,9 +133,17 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   </form>;
 }
 
-export function ProfileMenu(){
-  const [open,setOpen]=useState(false);
-  const root=useRef(),trigger=useRef();
+export function ProfileMenu({onLogout,notify}){
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
+  const root=useRef(),trigger=useRef(),signingOut=useRef(false);
+  async function signOut(){
+    if(signingOut.current)return;
+    signingOut.current=true;
+    setBusy(true);
+    try{await onLogout();}
+    catch(error){notify(error.message);}
+    finally{signingOut.current=false;setBusy(false);}
+  }
   const info=document.querySelector('link[rel="help"]')?.href;
   useEffect(()=>{
     if(!open)return;
@@ -161,12 +172,14 @@ export function ProfileMenu(){
     </button>
     {open&&<nav className="profile-settings" id="profile-settings" aria-label="Профиль и документы">
       <a href={info||new URL('../credits.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
+      {onLogout&&<button type="button" disabled={busy} onClick={signOut}>
+        <Glyph name="logout" size={24}/>Выйти из профиля
+      </button>}
     </nav>}
   </div>;
 }
 
 export function Profile({account,profile,update,created,go,newDraft,notify,now,step,setStep,status,finishProfile,publishing,resume}){
-  const [notice,inform]=useState('');
   const user=account.user,person=user||profile;
   const pending=!!account.expires&&!user;
   if(step!=='view')return <ProfileForm
@@ -183,27 +196,25 @@ export function Profile({account,profile,update,created,go,newDraft,notify,now,s
   return <section className="profile-body">
     <Avatar person={pending?null:person} large/>
     <h3>{pending?'Телефон подтверждён':person?.name||'Гость'}</h3>
-    <p className="profile-note" role="status">{notice||account.error||(account.checking?'Проверяем вход…':
+    <p className="profile-note" role="status">{account.error||(account.checking?'Проверяем вход…':
       pending?'Добавьте имя, чтобы создать профиль.':import.meta.localPreview&&enabled?'':
       user?'Встречи привязаны к этому браузеру.':
       enabled?'Вход по номеру телефона':'Вход по СМС пока не подключён.')}</p>
     {account.error&&<button className="profile-phone" onClick={account.refresh}>Повторить проверку</button>}
-    {enabled&&!account.checking&&!account.error&&<Button className="soft-pill" family="neutral"
-      onClick={()=>{inform('');setStep(user||pending?'account':'phone');}}>
+    {enabled&&!account.checking&&!account.error&&<Button className={user?'soft-pill profile-edit':'soft-pill'} family="neutral"
+      startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user||pending?'account':'phone')}>
       {user?'Изменить профиль':pending?'Указать имя':'Войти или создать профиль'}</Button>}
-    {(user||pending)?<button type="button" className="profile-phone" onClick={async()=>{
-      try{await account.change('logout');inform('');}catch(error){inform(error.message);}
-    }}>Выйти</button>:!enabled&&<Button className="soft-pill" family="neutral" startIcon={<Glyph name="pen" size={18}/>}
+    {!enabled&&<Button className="soft-pill profile-edit" family="neutral" startIcon={<Glyph name="pen" size={20}/>}
       onClick={()=>setStep('edit')}>{import.meta.localPreview?
         (profile?'Изменить профиль':'Создать профиль без номера'):
         (profile?'Изменить локальный профиль':'Создать локальный профиль')}</Button>}
-    <div className="profile-meetings">
+    {(!enabled||user)&&<div className="profile-meetings">
       {status&&<p role="status">{status}</p>}
       {created.map(item=><div key={item.id} className="profile-event">
         {ended(item,now)&&<small>Завершена</small>}
         <Meeting item={item} go={go} own/>
       </div>)}
-    </div>
+    </div>}
     <div className="profile-create"><CreateButton newDraft={newDraft} resume={resume}/></div>
   </section>;
 }

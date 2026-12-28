@@ -240,6 +240,10 @@ function App({restart,logout}) {
     setToast(message);
     timer.current = setTimeout(()=>setToast(''),ms);
   }
+  async function logoutProfile(){
+    await account.change('logout');
+    if(location.hash==='#mine')leavePanel();
+  }
   function go(next) {
     if(joining)stopJoining();
     if(next==='#mine')setStep(account.user||localProfile?'view':account.expires?'account':'phone');
@@ -369,11 +373,11 @@ function App({restart,logout}) {
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
-        {personal&&step==='view'&&<ProfileMenu/>}
+        {personal&&step==='view'&&<ProfileMenu onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
         {active&&<div className="person-title"><Avatar person={author}/><Author person={author}/></div>}
         {active ? active.listed && <MeetingMenu notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
-        <button type="button" id="close" aria-label="Закрыть" onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
+        <button type="button" id="close" aria-label={personal&&step==='code'?'Вернуться к номеру телефона':'Закрыть'} onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
       </div>
       {login && <Access restart={restart}/>}
       {personal&&<Profile finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}

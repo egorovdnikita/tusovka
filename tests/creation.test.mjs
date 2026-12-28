@@ -54,6 +54,6 @@ test('Меню встречи в обеих сборках сохраняет с
   for(const review of [false,true]){
     const js=compileApp({review}).get('assets/app.js').toString();
     assert.doesNotMatch(js,/Повторить встречу|Повтор встречи|Изменить встречу|Удалить встречу|Сохранить изменения|repeatDraft/);
-    for(const label of ['Опубликовать','Скопировать ссылку','Пожаловаться'])assert.ok(js.includes(label));
+    for(const label of ['Опубликовать','Скопировать ссылку','Скачать картинку','Пожаловаться'])assert.ok(js.includes(label));
   }
 });
