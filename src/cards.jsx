@@ -1,4 +1,4 @@
-import {Avatar, Author, Glyph} from './person.jsx';
+import {Avatar, Author, CheckMark} from './person.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {api} from '../src/api.mjs';
 import {createElement, Fragment, createContext, useContext, useEffect, useRef, useState} from '../vendor/ui.js';
@@ -56,7 +56,7 @@ export function CardFace({item,top,own=false,viewer}){
           {!own&&<Author person={author}/>}
           <span className="attendance" data-liked={liked||undefined}>
             {liked?'Я бы пошёл':count?'Хотят пойти':'Пока никого'}
-            {count>0&&<><Glyph name="check" size={16}/>{count}</>}
+            {count>0&&<><CheckMark variant="attendance"/>{count}</>}
           </span>
         </div>
         <h2>{top&&'🔥 '}{item.title}</h2>

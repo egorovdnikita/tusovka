@@ -686,16 +686,16 @@ body {background:var(--page);min-height:100dvh}
 .event-top {justify-content:space-between;gap:8px}
 .author {font:700 16px/19px var(--rounded);min-width:0}
 .author strong {font-weight:inherit;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.author svg {color:#439bff;flex:none}
+.author svg,.attendance svg,.count svg {display:block;flex:none}
+.author svg {color:#4094f5}
 .event-content h2 {font:600 16px/19px var(--rounded);letter-spacing:-.01em;overflow-wrap:anywhere}
 .event-meta,.attendance {font:500 14px/17px var(--rounded);color:var(--hint);white-space:nowrap}
 .event-meta {min-width:0;overflow:hidden}
 .event-place {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .event-meta time {flex:none}
-.attendance {gap:2px;flex:none}
-.attendance[data-liked],.event-meta .live-time {color:var(--positive)}
-.mock-label {text-align:center;margin:24px 0 0;color:var(--muted)}
-#list .mock-label {margin:0}
+.attendance {gap:2px;flex:none;color:color-mix(in srgb,var(--main) 32%,transparent)}
+.attendance[data-liked],.count {color:#10b981}
+.event-meta .live-time {color:var(--positive)}
 .person-avatar {position:relative;display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:50%;background:#d2e9ff center/cover;font:28px/1 var(--rounded)}
 .person-avatar img {position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
 .person-avatar[data-face="🐙"],.person-avatar[data-face="💖"] {background-color:#ffd0cf}
@@ -812,7 +812,6 @@ body {background:var(--page);min-height:100dvh}
 #detail .meeting-actions .interest[aria-pressed=true] {background:#008b64;--box-ctl-content:white;color:white}
 #detail .meeting-actions .story-entry {background:var(--surface);color:var(--main);--box-ctl-content:var(--main)}
 #detail .interest .box-button__label,.count {display:flex;align-items:center;gap:4px}
-.count {gap:0;color:#08cf94}
 [aria-pressed=true] .count {color:white}
 #form {min-height:calc(100% - var(--head));gap:8px}
 #form .upload {width:128px;height:128px;min-height:128px;flex:none;align-self:center;border-radius:40px;background:transparent;border:1px dashed color-mix(in srgb,var(--main) 16%,transparent);overflow:visible}

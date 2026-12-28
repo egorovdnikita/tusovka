@@ -1,4 +1,4 @@
-import {Glyph} from './person.jsx';
+import {CheckMark, Glyph} from './person.jsx';
 import {api} from '../src/api.mjs';
 import {createElement, useContext, useState, Button} from '../vendor/ui.js';
 import {ended, interestStats} from '../src/experience.mjs';
@@ -21,7 +21,7 @@ function MeetingActions({item,now,change,like,share}) {
       {item.sample?'Пример · открыть '+group.name:'Перейти в группу'}</Action>}
     {item.listed&&!past&&<Button family="static" size="l" fullWidth className="interest" aria-pressed={liked}
       onClick={()=>item.sample?change('likes',id,liked?null:true):like(item)}>
-      Я бы пошёл <span className="count"><Glyph name="check"/>{count}</span></Button>}
+      Я бы пошёл <span className="count"><CheckMark variant="interest"/>{count}</span></Button>}
     {item.listed&&<Button family="neutral" size="l" fullWidth className="story-entry" onClick={share}>Поделиться</Button>}
   </div>;
 }

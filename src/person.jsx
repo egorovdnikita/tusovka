@@ -1,5 +1,11 @@
 import {createElement} from '../vendor/ui.js';
-import {shapes} from './symbols.js';
+import {shapes,checkPaths} from './symbols.js';
+
+export function CheckMark({variant}){
+  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d={checkPaths[variant]} fill="currentColor" fillRule="evenodd"/>
+  </svg>;
+}
 
 export function Glyph({name,size=20}){
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
@@ -16,5 +22,5 @@ export function Avatar({person,large=false}){
 }
 export function Author({person}){
   return <span className="author"><strong>{person.name||person.host||'Участник'}</strong>
-    {person.sample&&person.badge&&<Glyph name="verified-check" size={16}/>}</span>;
+    {person.sample&&person.badge&&<CheckMark variant="verified"/>}</span>;
 }
