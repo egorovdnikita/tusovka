@@ -1,0 +1,53 @@
+name: Публикация сайта
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+      WORKER_ORIGIN: ${{ vars.WORKER_ORIGIN }}
+      NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.14.0'
+          package-manager-cache: false
+      - name: Проверить проект и собрать сайт
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          node deploy/hosting.mjs site
+          npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund firebase-tools@16.0.1
+      - name: Войти в Google на время публикации
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          project_id: ${{ vars.FIREBASE_PROJECT }}
+          workload_identity_provider: ${{ vars.HOSTING_PROVIDER }}
+      - name: Опубликовать текущую версию main
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo 'Уже есть более новый коммит. Эту версию пропускаем.'
+            exit 0
+          fi
+          "$RUNNER_TEMP/cli/node_modules/.bin/firebase" deploy --only hosting --project "$FIREBASE_PROJECT" --message "$GITHUB_SHA" --non-interactive
+          node ../deploy/verify-hosting.mjs public

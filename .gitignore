@@ -31,3 +31,6 @@ node_modules/
 !src/icons/*-share.svg
 /assets/app.js
 /cloudflare/
+
+# Временные данные входа Google Actions
+/gha-creds-*.json

@@ -5,11 +5,12 @@ import {versionPath,workerAddress} from './configure.mjs';
 import {bundle,hosting} from './prepare.mjs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
-export function boardBundle(origin,{review=false,phone=false}={}){
+export function boardBundle(origin,{review=false,phone=false,showSamples=false}={}){
+  if(showSamples&&phone)throw Error('Публичные примеры отключаются при запуске регистрации.');
   if(typeof phone!=='boolean'||phone&&review)throw Error('Стенд и подключённый вход несовместимы.');
   if(review?!/^http:\/\/localhost:\d+$/.test(origin):!workerAddress(origin))
     throw Error('Укажите только HTTPS origin отдельного Worker.');
-  const demo=bundle({review});
+  const demo=bundle({review,showSamples});
   const assets=new Map();
   for(const [name,content] of demo)if(name.startsWith('v/'))assets.set(name.replace(/^v\/[0-9a-f]{20}\//,''),content);
   // Тестовый мост не входит в артефакт настоящего сайта.

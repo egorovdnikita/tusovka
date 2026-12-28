@@ -64,7 +64,7 @@ export function Meeting({item,selected,go,top,own=false,viewer}) {
 }
 export function Hero({item,mini=false,promoted}){
   const design=designOf(item),src=photoSource(item);
-  const mock=import.meta.localPreview && item.sample && item.scene==='stories';
+  const mock=import.meta.showSamples && item.sample && item.scene==='stories';
   const cover=mock ? <div className="cover mock-cover" role="img" aria-label="Кот на диване"/> :
     (board?item.photo||item.image:src) ? <Cover item={item}/> : null;
   return <div className={'hero'+(mini?' mini':'')} data-design={design}>

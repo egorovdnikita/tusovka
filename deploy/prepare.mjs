@@ -25,8 +25,8 @@ function fingerprint(entries){
   for(const [path,data] of entries)hash.update(path+'\0'+data.length+'\0').update(data);
   return hash.digest('hex').slice(0,20);
 }
-export function bundle({review=false}={}){
-  const compiled=compileApp({review});
+export function bundle({review=false,showSamples=false}={}){
+  const compiled=compileApp({review,showSamples});
   const resources=sources.map(path=>[path,compiled.get(path)??read(path==='credits.html'?'deploy/credits.html':path)]);
   const prefix='v/'+fingerprint(resources)+'/';
   const html=read('index.html').toString()

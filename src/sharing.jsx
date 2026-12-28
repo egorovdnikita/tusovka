@@ -22,7 +22,7 @@ export function Story({item,close}) {
   return <ToolSheet label="Добавить в сторис" close={close}>
     {()=> <div className="story-content">
       <canvas width="1080" height="1920" aria-label="Приглашение в формате 9 на 16" data-design={designOf(item)} ref={canvas}/>
-      <small>{item.sample?'Пример встречи.':board?'QR-код ведёт на эту встречу.':staticDemo?'В QR-коде сохранены данные примера.':'Локальный QR работает только на этом компьютере.'} {hasPhoto?'В PNG попадёт загруженное фото.':'Приглашение будет без фото.'} Время и место видны получателю.</small>
+      {!item.sample&&<small>{board?'QR-код ведёт на эту встречу.':staticDemo?'В QR-коде сохранены данные примера.':'Локальный QR работает только на этом компьютере.'} {hasPhoto?'В PNG попадёт загруженное фото.':'Приглашение будет без фото.'} Время и место видны получателю.</small>}
       {error && <small role="alert">{error}</small>}
       <div className="story-tools">
         {share && <Action startIcon={icon('share')} onClick={async()=>{

@@ -894,7 +894,7 @@ body>main:has(#agreement)::after {inset:auto 0 0;transform:scaleY(-1)}
 .phone-field input:focus {outline:none}
 .profile-form .phone-consent {display:flex;align-items:center;flex-direction:row;gap:10px;width:100%;min-height:44px;font:500 14px/18px var(--rounded);color:var(--main)}
 .phone-consent input {appearance:auto;width:20px;height:20px;flex:none;accent-color:var(--main)}
-[data-deployment=review] .profile-note:empty,.code-form p:empty {display:none}
+.profile-note:empty,.code-form p:empty {display:none}
 
 .profile-form .box-button.primary-pill,.code-form .box-button.primary-pill {max-width:100%;width:auto;min-width:184px}
 

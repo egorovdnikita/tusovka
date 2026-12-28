@@ -14,7 +14,7 @@ const messages={
   changed:'Профиль изменился. Обновите страницу.'
 };
 async function request(route,data={}){
-  if(!enabled)throw Error('Вход по СМС пока не подключён.');
+  if(!enabled)throw Error('Вход недоступен.');
   try{
     const response=await fetch('/auth-api/'+route,{method:'POST',credentials:'same-origin',redirect:'error',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});

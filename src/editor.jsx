@@ -175,7 +175,6 @@ export function Editor({publish,hidden,seed={},backRef}) {
     </div>
     <div className={'bar create-actions'+(review?'':' creation-entry')}>
       {error&&<p className="form-error" role="alert">{error}</p>}
-      {draftOnly&&review&&!error&&<small role="status">Для публикации нужен подтверждённый профиль. Пока можно сохранить черновик в этой вкладке.</small>}
       {staticDemo&&<small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
       {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?source:''} removePhoto={clearPhoto}
         nextLabel={stage==='title'?'Указать место':stage==='place'?'Выбрать дату и время':'Проверить встречу'}

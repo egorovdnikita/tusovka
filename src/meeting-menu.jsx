@@ -16,8 +16,8 @@ function Complaint({sample,dismiss,submit}) {
       {reasons.map(text=>
         <label key={text}><input type="radio" name="reason" checked={reason===text} onChange={()=>setReason(text)}/>{text}</label>)}
     </fieldset>
-    {!(import.meta.localPreview&&sample)&&<p className="notice">{sample?'Пример скроется только в этом браузере.':'Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.'}</p>}
-    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?(import.meta.localPreview?'Скрыть встречу':'Скрыть пример'):'Отправить и скрыть'}</Action>
+    {!sample&&<p className="notice">Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.</p>}
+    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть встречу':'Отправить и скрыть'}</Action>
   </section>;
 }
 export function MeetingMenu({item,report,mobile,notify}) {

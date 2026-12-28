@@ -43,11 +43,11 @@ function MeetingActions({item,now,change,like,share}) {
 export function Detail({item,notify,like,now,change,reload}) {
   const testPayments=api.promotionMode==='test';
   const [story,setStory]=useState(false);
-  const notice=!import.meta.localPreview&&item.sample&&item.scene?'Пример · Встреча, участники и время вымышлены':item.snapshot?'Снимок приглашения · без связи с сервером':
+  const notice=item.snapshot?'Снимок приглашения · без связи с сервером':
     item.mine&&!item.listed?'Не опубликована':'';
   return <section id="detail">
     <Hero item={item} promoted={!!activeUntil(item,now)}/>
-    <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
+    <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}{!import.meta.localPreview&&item.sample&&item.scene&&' · Пример'}</div>
     <div className="event-info">
       <div><Glyph name="stopwatch"/><time dateTime={item.date+'T'+item.time+'+09:00'}>{when(item,false,now)}</time></div>
       <button type="button" aria-label={'Скопировать место · '+item.place} onClick={()=>copyText(item.place,'Место скопировано',notify)}>

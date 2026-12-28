@@ -8,7 +8,7 @@ import {CreateButton,useCreationViewport} from './create-button.jsx';
 import {Meeting} from './cards.jsx';
 import {ended} from '../src/experience.mjs';
 
-function ProfileForm({initial,finish,account,setStep,step,publishing}){
+function ProfileForm({initial,finish,account,setStep,step}){
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
   const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
   const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
@@ -113,20 +113,13 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           setPhone(phoneDigits(e.target.value));inform('');setUntil(0);tick(0);
         }}/></label>
     </div>}
-    {!login&&!(local&&import.meta.localPreview)&&<div className="phone-field phone-status" aria-label="Телефон">
-      {local?'Телефон не привязан':'+7 ••• ••• •• ••'}
+    {!login&&!local&&<div className="phone-field phone-status" aria-label="Телефон">
+      +7 ••• ••• •• ••
     </div>}
     {login&&enabled&&<label className="phone-consent"><input type="checkbox" required checked={consent} disabled={busy}
       onChange={e=>agree(e.target.checked)}/>{trial?'Использовать номер '+document.documentElement.dataset.fixture:'Согласен передать номер в SMS Aero для получения кода входа'}</label>}
-    <p className="profile-note" role="status">{notice||(login&&!enabled?'Вход по СМС пока не подключён.':
-      !login&&!local&&!initial?(publishing?'Укажите имя, чтобы опубликовать встречу.':'Номер подтверждён. Укажите имя для профиля.'):
-      publishing?'После подтверждения профиля встреча появится в общей ленте с вашим именем и аватаром.':
-      import.meta.localPreview?'':
-      local?'Локальный профиль доступен только в этом браузере. Вход по СМС не выполнен.':
-      photo&&!publicPhoto?'Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.':
-      (login?'Для входа достаточно номера. ':'')+'В новых встречах все увидят имя и аватар. На другом устройстве вместо фото будет эмодзи.')}</p>
-    {login&&!enabled&&!publishing&&<button type="button" className="profile-phone"
-      onClick={()=>setStep('view')}>{import.meta.localPreview?'Профиль и встречи':'Локальный профиль и встречи'}</button>}
+    {notice&&<p className="profile-note" role="status">{notice}</p>}
+    {!local&&photo&&!publicPhoto&&!notice&&<p className="profile-note">Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.</p>}
     <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
       disabled={busy||(login?(!enabled||!consent||!/^9\d{9}$/.test(phone)||waiting):!name.trim())}
       endIcon={<Glyph name="arrow-right" size={24}/>}>{busy?'Подождите…':waiting?again:'Продолжить'}</Button>
@@ -184,30 +177,23 @@ export function Profile({account,profile,update,created,go,newDraft,notify,now,s
   const pending=!!account.expires&&!user;
   if(step!=='view')return <ProfileForm
     key={step==='edit'?'guest':step==='account'&&user?user.id:'phone'}
-    initial={step==='edit'?profile:step==='account'?user:null} {...{account,step,setStep,publishing}}
+    initial={step==='edit'?profile:step==='account'?user:null} {...{account,step,setStep}}
     finish={(next,warning,verified)=>{
       if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning);
       if(next)update(next);
       setStep('view');
       if(warning)notify(warning);
-      else if(next)notify(import.meta.localPreview?(profile?'Профиль обновлён':'Профиль создан'):
-        (profile?'Локальный профиль обновлён':'Локальный профиль создан'));
     }}/>;
   return <section className="profile-body">
     <Avatar person={pending?null:person} large/>
     <h3>{pending?'Телефон подтверждён':person?.name||'Гость'}</h3>
-    <p className="profile-note" role="status">{account.error||(account.checking?'Проверяем вход…':
-      pending?'Добавьте имя, чтобы создать профиль.':import.meta.localPreview&&enabled?'':
-      user?'Встречи привязаны к этому браузеру.':
-      enabled?'Вход по номеру телефона':'Вход по СМС пока не подключён.')}</p>
+    {(account.error||account.checking)&&<p className="profile-note" role="status">{account.error||'Проверяем вход…'}</p>}
     {account.error&&<button className="profile-phone" onClick={account.refresh}>Повторить проверку</button>}
     {enabled&&!account.checking&&!account.error&&<Button className={user?'soft-pill profile-edit':'soft-pill'} family="neutral"
       startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user||pending?'account':'phone')}>
       {user?'Изменить профиль':pending?'Указать имя':'Войти или создать профиль'}</Button>}
     {!enabled&&<Button className="soft-pill profile-edit" family="neutral" startIcon={<Glyph name="pen" size={20}/>}
-      onClick={()=>setStep('edit')}>{import.meta.localPreview?
-        (profile?'Изменить профиль':'Создать профиль без номера'):
-        (profile?'Изменить локальный профиль':'Создать локальный профиль')}</Button>}
+      onClick={()=>setStep('edit')}>{profile?'Изменить профиль':'Создать профиль'}</Button>}
     {(!enabled||user)&&<div className="profile-meetings">
       {status&&<p role="status">{status}</p>}
       {created.map(item=><div key={item.id} className="profile-event">

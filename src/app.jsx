@@ -73,7 +73,7 @@ function App({restart,logout}) {
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
   const {created,status,reload,accept,updateDetail,forget,revision}=useMeetings();
-  const [fixtures]=useState(()=>import.meta.localPreview?samples(Date.now()):[]);
+  const [fixtures]=useState(()=>import.meta.showSamples?samples(Date.now()):[]);
   const [prefs,setPrefs]=useState(()=>board?{likes:fixtures.length?{[occurrence(fixtures[3])]:true}:{},views:{}}:loadPrefs());
   const account=usePhone();
   const [profile,setProfile]=useState(loadProfile);
@@ -224,7 +224,7 @@ function App({restart,logout}) {
   const active=checking?null:selected;
   const author=active&&meetingAuthor(active,profile);
   const upcoming=items.filter(item=>visibleInFeed(item,now) && !(checking&&item.id===detailId) &&
-    (inCommunity(item,community.id)||(import.meta.localPreview&&item.scene&&item.sample&&community.id==='agatu')));
+    (inCommunity(item,community.id)||(import.meta.showSamples&&item.scene&&item.sample&&community.id==='agatu')));
   useEffect(()=>{
     if(!active?.listed||active.sample)return;
     const key=active.theme;
@@ -287,7 +287,7 @@ function App({restart,logout}) {
     const stored=rememberPublication(draft);
     if(!phoneEnabled){
       leavePanel();
-      notify(stored?'Черновик сохранён в этой вкладке':'Черновик сохранён до обновления страницы',4000);
+      notify(stored?'Черновик сохранён':'Черновик сохранён до обновления страницы',4000);
       return;
     }
     if(!stored)notify('Черновик сохранён до обновления страницы.',5000);

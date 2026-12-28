@@ -89,7 +89,7 @@ export function Feed({account,profile,status,reload,community,choosing,toggleCom
     </header>
     <section id="list" aria-label="Публичные встречи">
       {real.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
-      {!import.meta.localPreview&&examples.length>0&&<p className="example-heading">Примеры · Встречи, участники и время вымышлены</p>}
+      {!import.meta.localPreview&&examples.length>0&&<p className="example-heading">Примеры</p>}
       {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
     </section>
     {board && !status && !items.length && !topic ? <section id="empty">
