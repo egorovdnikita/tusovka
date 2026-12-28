@@ -1,0 +1,28 @@
+name: Проверка PHP и MySQL
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'auth/reg/**'
+      - 'checks/reg-accounts.php'
+      - '.github/workflows/reg-test.yml'
+permissions:
+  contents: read
+jobs:
+  accounts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Проверить код на одноразовой базе без доступа из сети
+        run: |
+          for f in auth/reg/*.php checks/reg-accounts.php; do php -l "$f"; done
+          dir=$(mktemp -d)
+          export TEST_SOCKET="$dir/mysql.sock"
+          mysqld --no-defaults --initialize-insecure --datadir="$dir/data"
+          mysqld --no-defaults --datadir="$dir/data" --skip-networking --mysqlx=OFF --socket="$TEST_SOCKET" --pid-file="$dir/mysql.pid" --log-error="$dir/mysql.log" --daemonize
+          trap 'mysqladmin --no-defaults -u root -S "$TEST_SOCKET" shutdown' EXIT
+          mysql --no-defaults -u root -S "$TEST_SOCKET" -e 'CREATE DATABASE tusovka_test'
+          php -d disable_functions=curl_exec,mail checks/reg-accounts.php

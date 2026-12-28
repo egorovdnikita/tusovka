@@ -34,3 +34,7 @@ node_modules/
 
 # Временные данные входа Google Actions
 /gha-creds-*.json
+
+# Приватная конфигурация REG.RU
+/auth/reg/config.php
+/tusovka-private/
