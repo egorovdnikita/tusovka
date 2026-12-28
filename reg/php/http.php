@@ -61,7 +61,7 @@ function runLive():void {
     [$db,$pepper]=liveStorage($home);
     $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code)=>deliver($mode,$address,$code));
     $out=dispatch($a,new Board($db,$a),$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
-    if ($route==='/auth-api/session') $out+=['mailReady'=>$ready,'active'=>$active];
+    if ($route==='/auth-api/session') $out+=['mailReady'=>$ready,'active'=>$active,'revision'=>'__REG_REVISION__'];
     if (isset($out['token'])||in_array($route,['/auth-api/logout','/auth-api/profile'],true)) {
         $value=$out['token']??(isset($out['expires'])?$token:'');
         setcookie(SESSION_NAME,$value,['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict',

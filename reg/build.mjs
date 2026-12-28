@@ -8,7 +8,11 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const origin = process.env.REG_ORIGIN;
 if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')) throw Error('Нужен REG_ORIGIN вида https://example.com');
 const host=new URL(origin).hostname;
-const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host);
+const revision=process.env.GITHUB_SHA??'local';
+if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_ACTIONS))
+  throw Error('Не удалось определить версию выпуска');
+const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
+  .replaceAll('__REG_REVISION__',revision);
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const out='.data/reg';
 rmSync(out,{force:true,recursive:true});

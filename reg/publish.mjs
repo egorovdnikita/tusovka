@@ -14,6 +14,8 @@ const path='.data/reg/web/';
 const files=Object.fromEntries(readdirSync(path).map(name=>[name,readFileSync(path+name,'utf8')]));
 if(Object.keys(files).length!==5||!files['live.php']?.includes(hash(files['index.html'])))throw Error('Неполный выпуск');
 
+if(!files['index.html'].includes(`name="build-revision" content="${sha}"`))throw Error('Другая версия интерфейса');
+
 async function request(url,options={}){
   const response=await fetch(url,{signal:AbortSignal.timeout(35000),cache:'no-store',redirect:'error',...options});
   if(!response.ok)throw Error('Ответ HTTP '+response.status);
@@ -51,6 +53,7 @@ async function verify(){
   const post=async(path,data)=>(await request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify(data)})).json();
   const session=await post('/auth-api/session',{});
+  if(session.revision!==sha)throw Error('Другая версия PHP');
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
   if(!Array.isArray(await post('/board.php',{op:'list'})))throw Error('Лента недоступна');
 }
