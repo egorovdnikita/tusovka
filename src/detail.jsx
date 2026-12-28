@@ -16,9 +16,9 @@ function MeetingActions({item,now,change,like,share}) {
   if(!item.listed&&!group)return null;
   return <div className="bar meeting-actions">
     {group && <Action id="open-group" aria-label={'Перейти в группу · '+group.name}
-      title={item.sample?'Демо · Откроется '+group.name:group.name}
+      title={item.sample?'Пример · Откроется '+group.name:group.name}
       startIcon={brand(group.name)} onClick={()=>window.open(group.url,'_blank','noopener,noreferrer')}>
-      {item.sample?'Демо · открыть '+group.name:'Перейти в группу'}</Action>}
+      {item.sample?'Пример · открыть '+group.name:'Перейти в группу'}</Action>}
     {item.listed&&!past&&<Button family="static" size="l" fullWidth className="interest" aria-pressed={liked}
       onClick={()=>item.sample?change('likes',id,liked?null:true):like(item)}>
       Я бы пошёл <span className="count"><Glyph name="check"/>{count}</span></Button>}
@@ -28,9 +28,8 @@ function MeetingActions({item,now,change,like,share}) {
 export function Detail({item,notify,like,now,change,reload}) {
   const testPayments=api.promotionMode==='test';
   const [story,setStory]=useState(false);
-  const notice=item.sample?'Пример · встреча и интерес вымышлены':item.snapshot?'Снимок приглашения · без связи с сервером':
-    board?(!item.listed?'Закрытая встреча · только для вас':item.mine?'Ваша встреча':'Открытая встреча'):
-    !item.listed?'Закрытая встреча · видна только в этой сессии':item.mine?'Ваша встреча · локальный сервер':'Локальная встреча';
+  const notice=item.snapshot?'Снимок приглашения · без связи с сервером':
+    item.mine&&!item.listed?'Не опубликована':'';
   return <section id="detail">
     <Hero item={item} promoted={!!activeUntil(item,now)}/>
     <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
@@ -40,7 +39,7 @@ export function Detail({item,notify,like,now,change,reload}) {
         <Glyph name="map-point"/><Glyph name="arrow-right-up"/><span>{item.place}</span>
       </button>
     </div>
-    <p className="detail-state">{notice}</p>
+    {notice&&<p className="detail-state">{notice}</p>}
     {ended(item,now)&&<p className="past">Встреча завершена</p>}
     {story && item.listed && <Story item={item} close={()=>setStory(false)}/>}
     {testPayments&&board&&item.mine&&item.listed&&item.checkout&&<Promotion {...{item,now,reload}}/>}

@@ -311,14 +311,13 @@ function App({restart,logout}) {
       {personal&&<Profile profile={profile} update={setProfile} created={created.filter(item=>item.mine)} signedIn={api.signedIn}
         {...{step,setStep,go,createMeeting,notify,now,logout,status,showExamples,toggleExamples}}/>}
       {mine && !personal && !login && <section className="mine">
-        {board?<><small>{api.moderator?'Вход модератора действует до 15 минут.':'Управляйте встречами в этом браузере до 14 дней после окончания последней встречи. При выходе или очистке данных сайта доступ пропадёт.'}</small>
-          {api.signedIn && <Button family="neutral" size="s" onClick={logout}>Выйти</Button>}</>:<small>Созданные в этой сессии. Закрытые видны только вам.</small>}
+        {board&&api.moderator&&<small>Вход модератора действует до 15 минут.</small>}
+        {board&&api.signedIn&&<Button family="neutral" size="s" onClick={logout}>Выйти</Button>}
         {board && <a href={new URL('../credits.html',import.meta.url).href}>Лицензии</a>}
         {board && api.moderator && <ReviewQueue reload={reload}/>}
         {status && <p role="alert">{status}</p>}
-        {!status && !created.some(i=>i.mine) && <p>Здесь появятся ваши встречи.</p>}
         {created.filter(i=>i.mine).map(item=><div key={item.id}>
-          <small>{item.listed?ended(item,now)?'Завершена':'В ленте':'Только для меня'} · {when(item,true)}</small>
+          <small>{ended(item,now)&&'Завершена · '}{when(item,true)}</small>
           <Meeting item={item} go={go}/>
         </div>)}
       </section>}
