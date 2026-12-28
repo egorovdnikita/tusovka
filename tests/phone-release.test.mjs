@@ -39,7 +39,17 @@ test('Собранный выпуск · профиль по коду, обме�
     PROFILE_BRIDGE_TOKEN:bridge,SMS_DAILY_LIMIT:'4',SMS_AERO_EMAIL:'test@example.com',SMS_AERO_KEY:'dummy',SMS_SENDER:'SMS Aero'};
   assert.throws(()=>config({...settings,PROFILE_BRIDGE_TOKEN:settings.AUTH_PEPPER}));
   const {file,pepper,dailyLimit}=config(settings);
-  const db=new DatabaseSync(file),sql=database();
+  const unit=read('tusovka-auth.service');
+  assert.match(unit,/StateDirectoryMode=0700/);
+  assert.match(unit,/AUTH_DB=\/var\/lib\/tusovka-auth\/profiles.sqlite/);
+  assert.doesNotMatch(unit,/AUTH_ENABLE=yes|SMS_AERO_KEY=|AUTH_PEPPER=/);
+  let db=new DatabaseSync(file);
+  const sql=database();
+  const empty=new DatabaseSync(':memory:');
+  try{
+    empty.exec(read('new-d1-only.sql'));
+    assert.equal(empty.prepare('SELECT count(*) n FROM meetings').get().n,0);
+  }finally{empty.close();}
   t.after(()=>{db.close();sql.close();});
   let code,time=Date.now();
   const {send}=smsAero({email:'test@example.com',apiKey:'dummy',sender:'SMS Aero'},async(url,{body})=>{
@@ -47,8 +57,14 @@ test('Собранный выпуск · профиль по коду, обме�
     code=body.get('text').match(/\d{6}/)[0];
     return Response.json({success:true,data:{number:phone.slice(1),status:3,id:1}});
   });
-  const service=accounts({db,pepper,dailyLimit,send,now:()=>time});
-  const server=createServer(authHandler(service,site,bridge)).listen(0,'127.0.0.1');
+  const handler=()=>authHandler(accounts({db,pepper,dailyLimit,send,now:()=>time}),site,bridge);
+  let handle=handler();
+  function restart(){
+    db.close();
+    db=new DatabaseSync(file);
+    handle=handler();
+  }
+  const server=createServer((req,res)=>handle(req,res)).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>server.close());
   function post(path,body,headers={}){
@@ -93,7 +109,13 @@ test('Собранный выпуск · профиль по коду, обме�
   const {id}=await auth('start',input);
   await auth('verify',{id,code:code==='000000'?'111111':'000000'},400);
   await auth('publication',{},403);
-  const {user}=await auth('verify',{id,code,name:'Алекс',emoji:'🐙'});
+  restart();
+  assert.equal((await auth('verify',{id,code})).user,null);
+  await auth('publication',{draft:crypto.randomUUID()},403);
+  const {user}=await auth('profile',{name:'Алекс',emoji:'🐙'});
+  restart();
+  assert.deepEqual((await auth('session')).user,user);
+  assert.equal(db.prepare('SELECT count(*) n FROM users').get().n,1);
   assert.equal(count(),0);
   const draft=crypto.randomUUID(),permit=async()=>(await auth('publication',{draft,id:user.id})).ticket;
   const ticket=await permit();
@@ -115,10 +137,20 @@ test('Собранный выпуск · профиль по коду, обме�
   assert.equal(feed[0].id,saved.id);
   for(const privateValue of [phone,bridge,ticket,user.id])assert.ok(!JSON.stringify(feed).includes(privateValue));
   const revoked=await permit();
+  const previousCookie=cookie;
   await auth('logout');
+  restart();
+  assert.deepEqual(await auth('session'),{user:null});
+  const expired=await post('/auth-api/session',{}, {Origin:site,Cookie:previousCookie});
+  assert.deepEqual(await expired.json(),{user:null});
+  await auth('publication',{draft,id:user.id},403);
+  assert.equal(count(),1);
   assert.equal((await post('/internal/redeem',{ticket:revoked},{Authorization:'Bearer '+bridge})).status,403);
   time+=49000;
   const again=await auth('start',input);
   assert.deepEqual((await auth('verify',{id:again.id,code})).user,user);
+  assert.equal(db.prepare('SELECT count(*) n FROM users').get().n,1);
+  const restored=await worker.fetch(new Request(api+'/api/board',{headers}),env);
+  assert.deepEqual(await restored.json(),feed);
   assert.equal(count(),1);
 });

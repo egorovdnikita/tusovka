@@ -1,0 +1,25 @@
+[Unit]
+Description=Тусовка — подтверждение телефона и профили
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=tusovka-auth
+StateDirectoryMode=0700
+UMask=0077
+Environment=AUTH_DB=/var/lib/tusovka-auth/profiles.sqlite
+EnvironmentFile=/etc/tusovka/auth.env
+WorkingDirectory=/srv/tusovka/service
+ExecStart=/usr/bin/node /srv/tusovka/service/auth/server.mjs
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

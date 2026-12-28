@@ -72,6 +72,10 @@ export function authHandler(service,origin,bridge){
   };
 }
 
+function provider(env){
+  return smsAero({email:env.SMS_AERO_EMAIL,apiKey:env.SMS_AERO_KEY,sender:env.SMS_SENDER});
+}
+
 export function config(env){
   const {AUTH_DB,AUTH_ORIGIN,AUTH_PEPPER,PROFILE_BRIDGE_TOKEN,SMS_DAILY_LIMIT}=env;
   const dailyLimit=Number(SMS_DAILY_LIMIT);
@@ -79,17 +83,17 @@ export function config(env){
       !Number.isSafeInteger(dailyLimit)||dailyLimit<1||Buffer.byteLength(AUTH_PEPPER||'')<32||
       !/^[A-Za-z0-9_-]{43,128}$/.test(PROFILE_BRIDGE_TOKEN||'')||AUTH_PEPPER===PROFILE_BRIDGE_TOKEN)
     throw Error('Проверьте HTTPS-домен, отдельную БД, лимит и два разных серверных секрета.');
-  const sms=smsAero({email:env.SMS_AERO_EMAIL,apiKey:env.SMS_AERO_KEY,sender:env.SMS_SENDER});
+  const sms=provider(env);
   return {file:AUTH_DB,origin:AUTH_ORIGIN,pepper:AUTH_PEPPER,bridge:PROFILE_BRIDGE_TOKEN,dailyLimit,sms};
 }
 
 if(import.meta.main){
-  const {file,origin,pepper,bridge,dailyLimit,sms}=config(process.env);
-  if(process.argv[2]==='--check'){
-    await sms.check();
-    console.log('Доступ к SMS Aero и положительный баланс подтверждены. Отправки и проверки доставки не было.');
+  if(process.argv.length===3&&process.argv[2]==='--check'){
+    await provider(process.env).check();
+    console.log('SMS Aero принял тестовый запрос, баланс положительный. Отправка, модерация и доставка не проверены.');
   }else{
     if(process.argv.length!==2||process.env.AUTH_ENABLE!=='yes')throw Error('Отправка отключена.');
+    const {file,origin,pepper,bridge,dailyLimit,sms}=config(process.env);
     process.umask(0o077);
     const service=accounts({db:new DatabaseSync(file),pepper,send:sms.send,dailyLimit});
     const handler=authHandler(service,origin,bridge);

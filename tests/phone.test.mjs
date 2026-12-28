@@ -110,6 +110,12 @@ test('SMS Aero · проверка аккаунта не отправляет к
     assert.equal(init.headers.Authorization,'Basic '+Buffer.from('fixture@example.com:dummy').toString('base64'));
     if(url.endsWith('/auth'))return Response.json({success:true,data:null});
     if(url.endsWith('/balance'))return Response.json({success:true,data:{balance:50}});
+    if(url.endsWith('/sms/testsend')){
+      assert.equal(init.body.get('number'),'79990000000');
+      assert.equal(init.body.get('sign'),options.sender);
+      assert.match(init.body.get('text'),/^Тусовка.*000000/);
+      return Response.json({success:true,data:{number:'79990000000',id:5,status:1}});
+    }
     assert.equal(url,'https://gate.smsaero.ru/v2/sms/send');
     assert.equal(init.body.get('number'),phone.slice(1));
     assert.equal(init.body.get('sign'),options.sender);
@@ -118,9 +124,9 @@ test('SMS Aero · проверка аккаунта не отправляет к
     return Response.json({success:true,data:[{id:1,number:phone.slice(1),status:0}]});
   });
   await api.check();
-  assert.deepEqual(calls.map(path=>new URL(path).pathname),['/v2/auth','/v2/balance']);
+  assert.deepEqual(calls.map(path=>new URL(path).pathname),['/v2/auth','/v2/sms/testsend','/v2/balance']);
   await api.send(phone,'012345');
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,4);
   const good={number:phone.slice(1),id:1,status:3};
   for(const data of [null,[],[good,good],{...good,number:'79000000001'},...[2,6,8,9,null].map(status=>({...good,status}))]){
     const bad=smsAero(options,async()=>Response.json({success:true,data}));
@@ -128,6 +134,18 @@ test('SMS Aero · проверка аккаунта не отправляет к
   }
   const offline=smsAero(options,async()=>{throw Error('dummy');});
   await assert.rejects(offline.send(phone,'123456'),/SMS Aero не подтвердил запрос/);
+});
+
+test('Проверка SMS Aero останавливается при модерации или пустом балансе и не отправляет СМС',async()=>{
+  for(const status of [8,1]){
+    const calls=[];
+    const api=smsAero({email:'fixture@example.com',apiKey:'dummy',sender:'SMS Aero'},async url=>{
+      calls.push(new URL(url).pathname);
+      return Response.json({success:true,data:{status,id:1,number:'79990000000',balance:0}});
+    });
+    await assert.rejects(api.check(),status===8?/модерацию/:/баланс/);
+    assert.deepEqual(calls,status===8?['/v2/auth','/v2/sms/testsend']:['/v2/auth','/v2/sms/testsend','/v2/balance']);
+  }
 });
 
 test('HTTP проверяет источник, не раскрывает токен в JSON, отзывает cookie',async t=>{
@@ -167,9 +185,11 @@ test('Обычная сборка не включает вход, тестовы
     const {files,hosting}=boardBundle(origin,phone?{phone}:undefined);
     const html=files.get('index.html').toString();
     assert.equal(html.includes('data-phone="enabled"'),phone);
+    assert.doesNotMatch(html,/data-phone="check"|data-fixture=/);
     const policy=hosting.headers[0].headers.find(h=>h.key==='Content-Security-Policy').value;
     assert.equal(policy.includes("connect-src 'self' "),phone);
     const js=[...files].find(([path])=>path.endsWith('/assets/app.js'))[1].toString();
+    assert.doesNotMatch(js,/Изменить номер ·/);
     assert.doesNotMatch(js,/900 000 00 00|Демо-номер|СМС не отправляются|SMS_API_ID|AUTH_PEPPER|sms\.ru\/sms\/send|phonePreview/);
   }
   assert.throws(()=>boardBundle('http://localhost:51000',{review:true,phone:true}));

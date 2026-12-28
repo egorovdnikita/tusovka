@@ -1,6 +1,7 @@
 // Готовим файлы, не читаем секреты и не выполняем публикацию.
 import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {dashboard} from './dashboard.mjs';
 import {freeRelease} from './free-release.mjs';
 
 export async function phoneRelease(site,api,dir,info){
@@ -29,6 +30,8 @@ ${headers}
 }
 `;
   writeFileSync(join(dir,'Caddyfile'),proxy,{flag:'wx'});
+  writeFileSync(join(dir,'new-d1-only.sql'),dashboard().get('schema.sql'),{flag:'wx'});
+  copyFileSync(new URL('./tusovka-auth.service',import.meta.url),join(dir,'tusovka-auth.service'));
   // Отдельный каталог вне public. Для запуска сервиса нужны только модули Node.js.
   for(const file of ['auth/server.mjs','auth/accounts.mjs','auth/sms.mjs','src/identity.js']){
     const path=join(dir,'service',file);
