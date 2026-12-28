@@ -39,6 +39,7 @@ jobs:
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           project_id: ${{ vars.FIREBASE_PROJECT }}
+          service_account: ${{ vars.HOSTING_ACCOUNT }}
           workload_identity_provider: ${{ vars.HOSTING_PROVIDER }}
       - name: Опубликовать текущую версию main
         working-directory: site
@@ -49,5 +50,10 @@ jobs:
             echo 'Уже есть более новый коммит. Эту версию пропускаем.'
             exit 0
           fi
-          "$RUNNER_TEMP/cli/node_modules/.bin/firebase" deploy --only hosting --project "$FIREBASE_PROJECT" --message "$GITHUB_SHA" --non-interactive
+          "$RUNNER_TEMP/cli/node_modules/.bin/firebase" deploy --only hosting --project "$FIREBASE_PROJECT" --message "$GITHUB_SHA" --non-interactive || {
+            # Публикуем только коды ответов и имена модулей, без полных логов входа.
+            awk '/\[apiv2\] \[status\]/ && $NF ~ /^[0-9][0-9][0-9]$/ {print "HTTP", $NF}' firebase-debug.log | tail -8
+            grep -oE '[a-zA-Z0-9_-]+\.js:[0-9]+:[0-9]+' firebase-debug.log | tail -12 || true
+            exit 1
+          }
           node ../deploy/verify-hosting.mjs public
