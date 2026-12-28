@@ -1,9 +1,9 @@
 import {themes,detectTheme,groupLink,examples,venues,when} from './meetings.mjs';
-import {startsAt,designs} from './promotion.mjs';
+import {startsAt,endsAt,designs} from './promotion.mjs';
 
 export const minute=60000, hour=60*minute;
 export const localISO=ms=>new Date(ms+9*hour).toISOString();
-export const ended=(item,now)=>now>=startsAt(item)+2*hour;
+export const ended=(item,now)=>now>=endsAt(item);
 export const occurrence=item=>[item.id,item.date,item.time].join('/');
 export function timing(item,now) {
   const mins=Math.ceil((startsAt(item)-now)/minute);
@@ -13,16 +13,6 @@ export function timing(item,now) {
   if(mins<60)return 'Через '+mins+' мин';
   return when(item,false,now);
 }
-export function symbol(item){
-  const title=item.title;
-  for(const [pattern,emoji] of [
-    [/страшил|ужас/iu,'👻'],[/волейбол/iu,'🏐'],[/футбол/iu,'⚽'],[/хокке/iu,'🏒'],
-    [/каток|коньк/iu,'⛸️'],[/бег|пробеж/iu,'🏃'],[/фильм|кино|сериал/iu,'🍿'],
-    [/чай/iu,'🍵'],[/гитар/iu,'🎸'],[/шахмат/iu,'♟️'],[/прогул|гулять/iu,'🌳']
-  ]) if(pattern.test(title))return emoji;
-  return {sport:'🏀',games:'🎲',anime:'🍿',coffee:'☕',music:'🎸',study:'📚',photo:'📷'}[item.theme] || '💬';
-}
-
 const placePatterns=[
   ['dorm',/общ(?:аг[аеуи]|ежити[еяи])\s*(?:№\s*)?6\s*[бb]/iu],
   ['twenty',/общ(?:аг[аеуи]|ежити[еяи])\s*(?:№\s*)?20(?!\d)/iu],
@@ -78,11 +68,11 @@ export function fromMessage(raw,now){
   const clean=group?raw.replace(/(?:https:\/\/)?(?:t\.me|chat\.whatsapp\.com)\/[^\s,!?]+/ig,'').trim():raw.trim();
   return {...details,group:group||'',title:clean.slice(0,90),description:clean.length>90?clean:''};
 }
-export function repeatDraft(item,now) {
-  const {title,description,place,group,listed,time,image,host}=item;
-  return {title,description,place,group,listed,time,image,host:item.sample?'':host,
-    coverId:item.sample && !item.community?item.id:item.coverId,date:localISO(Math.max(startsAt(item),now)+24*hour).slice(0,10)};
+// В публикацию идут только поля новой встречи, без служебных и скрытых данных.
+export function meetingSubmission({title,place,date,time,image,coverId}){
+  return {title,place,date,time,image,coverId,listed:true};
 }
+
 export function interestStats(item,likes={}) {
   const id=occurrence(item);
   if(Number.isInteger(item.interest))return {id,liked:item.liked,count:item.interest};

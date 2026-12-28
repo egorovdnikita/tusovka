@@ -1,7 +1,7 @@
 // Закрытый пилот. Публичная статика этот модуль не импортирует.
 import {promotionMode,paymentShop,promotionRequest,withPromotions,reconcilePromotions} from './payments.mjs';
 import {moderate} from './moderation.mjs';
-import {startsAt} from '../../src/promotion.mjs';
+import {endsAt} from '../../src/promotion.mjs';
 import {charge} from './quota.mjs';
 import {Invalid} from '../../src/validation.mjs';
 import {repository,protection,body,maxBytes,digest,reply,fail,missing,Failure} from './storage.mjs';
@@ -82,14 +82,14 @@ function preflight(req,methods,required='authorization'){
   res.headers.set('Access-Control-Max-Age','300');
   return res;
 }
-async function dispatch(req,env,clock,processor,paymentFetch){
+async function dispatch(req,env,clock,processor,paymentFetch,allowMeetingChanges){
   const now=clock();
   const url=new URL(req.url);
   // Отдельное явное включение общей афиши. Старый закрытый режим не меняется.
   // Одна выборка для поиска и ленты, не более 500 встреч в базе пилота.
   if(url.pathname==='/api/visitor')return startVisitor(req,env,now);
   const covers=env.PUBLIC_BOARD==='enabled'&&env.UPLOADS==='pixels';
-  const board=/^\/api\/board(?:\/([a-f0-9-]{36})(\/photo)?)?$/.exec(url.pathname);
+  const board=/^\/api\/board(?:\/([a-f0-9-]{36})(\/(?:photo|avatar))?)?$/.exec(url.pathname);
   if(board && env.PUBLIC_BOARD==='enabled'){
     if((url.search&&!board[2])||req.body)fail(400,'Афиша не принимает параметры или тело.');
     if(req.method==='OPTIONS')return preflight(req,['GET']);
@@ -100,12 +100,13 @@ async function dispatch(req,env,clock,processor,paymentFetch){
     const db=repository(env.DB,now);
     if(board[2]){
       if(!covers||!/^\?v=[1-9]\d{0,14}$/.test(url.search))missing();
+      if(board[2]==='/avatar')return db.avatar(board[1],url.search.slice(3));
       return db.photo(actor,board[1],url.search.slice(3),true);
     }
     const present=row=>({...row,photo:covers&&row.photo?'/api/board/'+row.id+'/photo?v='+row.version:''});
     if(board[1]){
       const item=await db.read(actor,board[1]);
-      if(!item.mine && (!item.listed||startsAt(item)+7200000<=now))missing();
+      if(!item.mine && (!item.listed||endsAt(item)<=now))missing();
       return reply((await withPromotions(env,[present(item)],actor,now))[0]);
     }
     return reply(await withPromotions(env,(await db.list(actor)).map(present),actor,now));
@@ -149,7 +150,9 @@ async function dispatch(req,env,clock,processor,paymentFetch){
     await charge(env.DB,grant.actor,now,'payment');
     return promotionRequest(req,env,id,grant,clock,paymentFetch);
   }
-  const methods=!id?['GET','POST']:!action?['GET','PUT','DELETE']:action==='photo'?['GET']:['POST'];
+  // Только тесты прежней модели прав включают запись по ID при создании обработчика.
+  const itemMethods=allowMeetingChanges?['GET','PUT','DELETE']:['GET'];
+  const methods=!id?['GET','POST']:!action?itemMethods:action==='photo'?['GET']:['POST'];
   const {method}=req;
   if(method==='OPTIONS')return preflight(req,methods);
   if(!methods.includes(method))fail(405,'Метод недоступен.');
@@ -180,7 +183,7 @@ async function dispatch(req,env,clock,processor,paymentFetch){
     try{input=await body(req,maxBytes);}
     catch(error){await charge(env.DB,actor,now,kind);throw error;}
   }
-  await charge(env.DB,actor,now,kind,!!input?.image||input?.pixels!==undefined);
+  await charge(env.DB,actor,now,kind,!!input?.image||input?.pixels!==undefined||input?.author?.pixels!==undefined);
   const version=req.headers.get('if-match')?.match(/^"([1-9]\d{0,14})"$/)?.[1];
   if(id&&action!=='interest'&&!version)fail(428,'Укажите текущую версию встречи.');
   if(action==='reports'){
@@ -197,25 +200,38 @@ async function dispatch(req,env,clock,processor,paymentFetch){
   if(input.coverId!==undefined)fail(400,'Обложки прототипа недоступны.');
   if(input.image&&!uploads)fail(422,'Загрузка фотографий отключена.');
   const free=visitorsEnabled(env)&&actor.startsWith('visitor:')&&promotionMode(env)==='free';
-  const saved=present(await db.save(actor,id,version,input,uploads,free));
+  let creationId;
+  if(!id&&(env.REQUIRE_PROFILE==='enabled'||env.PROFILES||input.ticket!==undefined)){
+    if(!env.PROFILES?.redeem)fail(503,'Подтверждение профиля пока недоступно.');
+    if(!input.ticket)fail(403,'Для публикации подтвердите профиль.');
+    const profile=await env.PROFILES.redeem(input.ticket);
+    if(!profile)fail(403,'Для публикации подтвердите профиль и повторите попытку.');
+    delete input.ticket;
+    creationId=profile.id;
+    input.author={name:profile.name,emoji:profile.emoji,pixels:input.author?.pixels};
+  }
+  const saved=present(await db.save(actor,id,version,input,uploads,free,creationId));
   if(paymentShop(env)&&actor.startsWith('visitor:')&&saved.listed)saved.checkout='available';
   return reply(saved,id?200:201);
 }
 
 // Для общей афиши принимаем только пиксели. Старый режим JPEG требует отдельного обработчика.
 /** @param {{processor?: Function, clock?: () => number, paymentFetch?: typeof fetch}} [options] */
-export function createWorker({processor,clock=Date.now,paymentFetch=fetch}={}){
+export function createWorker({processor,clock=Date.now,paymentFetch=fetch,allowMeetingChanges=false}={}){
   return {
     async scheduled(_event,env){await reconcilePromotions(env,clock,paymentFetch);},
     async fetch(req,env){
     const site=env?.SITE_ORIGIN;
-    if(env?.MODE!=='closed-pilot'||!env.DB||!/^https:\/\/[a-z0-9][a-z0-9-]*\.web\.app$/.test(site))
+    const validSite=env?.REQUIRE_PROFILE==='enabled'
+      ?/^https:\/\/([a-z0-9-]+\.)+[a-z]{2,}$/.test(site)
+      :/^https:\/\/[a-z0-9][a-z0-9-]*\.web\.app$/.test(site);
+    if(env?.MODE!=='closed-pilot'||!env.DB||!validSite)
       return unavailable();
     if(req.headers.get('origin')!==site||!req.url.startsWith('https://')||req.headers.has('cookie'))
       return reply({error:'Запрос не разрешён.'},403);
     let result;
     try{
-      result=await dispatch(req,env,clock,processor,paymentFetch);
+      result=await dispatch(req,env,clock,processor,paymentFetch,allowMeetingChanges);
     }catch(error){
       if(error instanceof Failure){
         result=reply({error:error.message},error.status,error.retry?{'Retry-After':String(error.retry)}:{});

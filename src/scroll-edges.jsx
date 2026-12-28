@@ -1,7 +1,7 @@
 import {useLayoutEffect} from '../vendor/ui.js';
 
 // Всплывающие окна живут в порталах за пределами основного дерева.
-const areas='#side,.options,.profile-settings,.tool-sheet,.studio,.sheet-body>.report,.face-options,#filters,textarea';
+const areas='#side,.creation-fields,.options,.profile-settings,.emoji-grid,.tool-sheet,.studio,.sheet-body>.report,.face-options,#filters,textarea';
 function update(area){
   const horizontal=area.matches('#filters,.face-options');
   const start=horizontal?area.scrollLeft:area.scrollTop;

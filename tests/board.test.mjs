@@ -1,3 +1,4 @@
+import {createWorker} from '../deploy/worker/worker.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -18,7 +19,7 @@ import {assertNoSharedCache} from './cache-policy.mjs';
 const site='https://example.web.app',origin='https://preview.example.workers.dev';
 const entry={title:'Прогулка по парку',place:'У входа',listed:true,community:'all',date:'2099-09-09',time:'15:00'};
 const pixels=Buffer.alloc(196608,73).toString('base64');
-async function fixture(t,file){
+async function fixture(t,file,handler=worker){
   const sql=database(file);
   const env={MODE:'closed-pilot',PUBLIC_BOARD:'enabled',SITE_ORIGIN:site,DB:adapter(sql)};
   const now=Date.now();
@@ -31,7 +32,7 @@ async function fixture(t,file){
     if(actor)headers.Authorization='Bearer '+actor.repeat(64);
     if(data)headers['Content-Type']='application/json';
     if(version)headers['If-Match']='"'+version+'"';
-    const r=await worker.fetch(new Request(origin+'/api/'+path,{method,headers,body:JSON.stringify(data)}),env);
+    const r=await handler.fetch(new Request(origin+'/api/'+path,{method,headers,body:JSON.stringify(data)}),env);
     assertNoSharedCache(r.headers);
     assert.equal(r.headers.get('Access-Control-Allow-Origin'),site);
     return r;
@@ -39,7 +40,7 @@ async function fixture(t,file){
   return {env,sql,call};
 }
 test('Афиша · общедоступно только чтение открытых встреч, гостю закрывается старая ссылка',async t=>{
-  const {env,call}=await fixture(t);
+  const {env,call}=await fixture(t,undefined,createWorker({allowMeetingChanges:true}));
   assert.equal((await call('meetings','a','POST',{...entry,point:[129.7,62.02]})).status,400);
   const saved=await (await call('meetings','a','POST',entry)).json();
   const url='board/'+saved.id;
@@ -87,7 +88,7 @@ test('Афиша · права модератора, скрытие версии
   assert.equal((await decide('c')).status,403);
 });
 test('Афиша · модератор не видит новое закрытое содержание в старой жалобе',async t=>{
-  const {call}=await fixture(t);
+  const {call}=await fixture(t,undefined,createWorker({allowMeetingChanges:true}));
   const item=await (await call('meetings','a','POST',entry)).json();
   const path='meetings/'+item.id;
   const {id}=await (await call(path+'/reports','b','POST',{reason:reasons[0]},1)).json();
@@ -135,7 +136,7 @@ test('Панель Cloudflare · точная сборка и пустая сх�
   assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE name GLOB 'map_*'").get().n,0);
 });
 test('Обложка · отказ по старому URL и после закрытия, удаление, проверка обоих маршрутов',async t=>{
-  const {call,env}=await fixture(t);
+  const {call,env}=await fixture(t,undefined,createWorker({allowMeetingChanges:true}));
   env.UPLOADS='pixels';
   const input={...entry,pixels};
   const r=await call('meetings','a','POST',input);
@@ -226,7 +227,7 @@ test('Локальные примеры не попадают в сборку а
 });
 
 test('Старая приватная встреча не становится публичной при изменении',async t=>{
-  const {call,env}=await fixture(t);
+  const {call,env}=await fixture(t,undefined,createWorker({allowMeetingChanges:true}));
   env.UPLOADS='pixels';
   const old={...entry,title:'Закрытая запись',listed:false};
   const saved=await (await call('meetings','a','POST',{...old,pixels})).json();

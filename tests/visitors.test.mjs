@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {faces} from '../src/identity.js';
+import {meetingSubmission} from '../src/experience.mjs';
 import assert from 'node:assert/strict';
 import {database,worker} from '../checks/worker.mjs';
 import {adapter} from './memory-d1.mjs';
@@ -60,7 +62,7 @@ test('Посетитель · отдельное включение, тольк�
   assert.equal(sql.prepare('SELECT count(*) n FROM access_grants').get().n,0);
 });
 test('Два посетителя с одного IP · закрытая запись, фото, запрет чужих прав и отзыв',async t=>{
-  const {sql,call,open,env}=setup(t);
+  const {sql,call,open,env}=setup(t,createWorker({allowMeetingChanges:true}));
   const a=await open(),b=await open();
   assert.ok(a!==b);
   const hash=await digest(a);
@@ -98,7 +100,7 @@ test('Два посетителя с одного IP · закрытая зап�
   assert.equal((await call(path,await open())).status,404);
 });
 test('Публикация · всем доступна карточка с фото, правки доступны только автору',async t=>{
-  const {call,open}=setup(t);
+  const {call,open}=setup(t,createWorker({allowMeetingChanges:true}));
   const a=await open(),b=await open();
   const match={'If-Match':'"1"'};
   const published={...item,title:'Открытая встреча',listed:true};
@@ -136,7 +138,7 @@ test('Посетитель · ограничения выдачи и истеч�
 
 test('Лимит фото · закрытие и удаление обложки не требуют новой загрузки',async t=>{
   const now=Date.now();
-  const {call,open}=setup(t,createWorker({clock:()=>now}));
+  const {call,open}=setup(t,createWorker({allowMeetingChanges:true,clock:()=>now}));
   const a=await open(),b=await open();
   const {pixels,...fields}=item;
   const keep={...fields,keepPhoto:true};
@@ -168,7 +170,7 @@ test('Лимит фото · закрытие и удаление обложки
 test('Автор · встреча на 13-й день, возврат после перерыва, перенос, отзыв и конечный срок',async t=>{
   const start=Date.UTC(2030,0,1);
   let now=start;
-  const {open,call,sql}=setup(t,createWorker({clock:()=>now}));
+  const {open,call,sql}=setup(t,createWorker({allowMeetingChanges:true,clock:()=>now}));
   const a=await open(),b=await open();
   now+=13*day;
   const create=async(token,days,title)=> {
@@ -234,7 +236,7 @@ test('Браузер · таймер дольше 24 суток, старый с
 
 test('Срок · чужая встреча, блокировка и удаление не оставляют продлённый доступ',async t=>{
   let now=Date.UTC(2030,0,1);
-  const {open,call,sql}=setup(t,createWorker({clock:()=>now}));
+  const {open,call,sql}=setup(t,createWorker({allowMeetingChanges:true,clock:()=>now}));
   const a=await open(),b=await open();
   for(const days of [20,50])assert.equal((await call('meetings',a,'POST',{...item,date:future(now,days)})).status,201);
   now+=15*day;
@@ -262,7 +264,7 @@ test('Браузер · уход во время проверки доступа
 });
 
 test('Бесплатное оформление и топ видны гостю, повторная правка не продлевает показ',async t=>{
-  const {call,open,sql}=setup(t),owner=await open();
+  const {call,open,sql}=setup(t,createWorker({allowMeetingChanges:true})),owner=await open();
   const entry={...item,pixels:undefined,listed:true,appearance:{design:'sunset',hours:24}};
   const response=await call('meetings',owner,'POST',entry);
   assert.equal(response.status,201);
@@ -303,7 +305,7 @@ test('Бесплатное оформление отключено на стен
 });
 
 test('Лимит учитывает активные встречи, в том числе при переносе старой',async t=>{
-  const {sql,open,call}=setup(t),token=await open();
+  const {sql,open,call}=setup(t,createWorker({allowMeetingChanges:true})),token=await open();
   const seed=sql.prepare("INSERT INTO meetings(id,owner,info,listed,ends,created,duplicate) VALUES(?,?,?,1,?,1,?)");
   const old={...item,date:'2020-01-01',listed:true,pixels:undefined};
   for(let i=0;i<500;i++)seed.run(crypto.randomUUID(),'old-'+i,JSON.stringify(old),1,String(i));
@@ -354,4 +356,196 @@ test('Бесплатный выпуск работает без таблицы �
   assert.equal(meeting.checkout,undefined);
   assert.equal((await call('board')).headers.get('X-Tusovka-Promotion'),'free');
   assert.equal((await call('meetings/'+meeting.id+'/promotion',token,'POST',{})).status,404);
+});
+
+test('Новая встреча не публикует скрытые поля из черновика',()=>{
+  const extra={description:'Старый текст',group:'https://t.me/example',host:'Участник',design:'frost',listed:false};
+  const fields={title:item.title,place:item.place,date:item.date,time:item.time,image:'',coverId:undefined};
+  for(const draft of [fields,{...fields,...extra}]){
+    const saved=meetingSubmission(draft);
+    assert.equal(saved.listed,true);
+    assert.equal(saved.title,item.title);
+    for(const key of ['description','host','group','appearance','design'])assert.ok(!Object.hasOwn(saved,key));
+  }
+});
+
+test('Без вложения у публикации, строки ленты и открытой встречи нет фотографии',async t=>{
+  const {open,call}=setup(t),owner=await open();
+  const {title,place,date,time,community}=item;
+  const {image,...fields}=meetingSubmission({title,place,date,time,image:''});
+  assert.equal(image,'');
+  assert.equal(fields.coverId,undefined);
+  const response=await call('meetings',owner,'POST',{...fields,community});
+  assert.equal(response.status,201);
+  const saved=await response.json();
+  const [row]=await (await call('board')).json();
+  const detail=await (await call('board/'+saved.id)).json();
+  for(const record of [saved,row,detail]){
+    assert.equal(record.id,saved.id);
+    assert.equal(record.photo,'');
+    assert.ok(!record.image&&!record.coverId);
+  }
+  assert.equal((await call('board/'+saved.id+'/photo?v='+saved.version)).status,404);
+});
+
+test('Публикация доступна, правка и удаление запрещены даже владельцу. Фото и приватность сохраняются',async t=>{
+  const {open,call,sql}=setup(t),owner=await open(),guest=await open();
+  for(const listed of [false,true]){
+    const source={...item,listed,place:listed?'Холл':'Крыльцо',group:'https://t.me/example',description:'Сохранить',host:'Участник'};
+    const response=await call('meetings',owner,'POST',source);
+    assert.equal(response.status,201);
+    const saved=await response.json(),path='meetings/'+saved.id;
+    const read=()=>sql.prepare('SELECT * FROM meetings WHERE id=?').get(saved.id);
+    const before=read();
+    assert.ok(before && saved.photo);
+    const headers={'If-Match':'"'+saved.version+'"'};
+    for(const method of ['PUT','DELETE']){
+      const preflight=await call(path,null,'OPTIONS',undefined,{
+        'Access-Control-Request-Method':method,'Access-Control-Request-Headers':'authorization, if-match'});
+      assert.equal(preflight.status,403);
+      const body=method==='PUT'?{...source,title:'Другая встреча',listed:!listed}:undefined;
+      for(const actor of [owner,guest])assert.equal((await call(path,actor,method,body,headers)).status,405);
+    }
+    assert.deepEqual(read(),before);
+    assert.deepEqual(await (await call(path,owner)).json(),saved);
+    assert.equal((await call('board/'+saved.id)).status,listed?200:404);
+    assert.equal((await call('board/'+saved.id+'/photo?v='+saved.version)).status,listed?200:404);
+    if(listed)assert.equal((await call(path+'/interest',guest,'POST',{liked:true})).status,200);
+  }
+});
+
+test('Аватар доступен читателю отдельно от обложки и только для актуальной общей встречи',async t=>{
+  const {open,call}=setup(t,createWorker({allowMeetingChanges:true})),owner=await open(),reader=await open();
+  const person={name:'Пример',emoji:'🦊'};
+  const author={...person,pixels:Buffer.alloc(96*96*3,77).toString('base64')};
+  const data={...item,listed:true,pixels:undefined};
+  const result=await call('meetings',owner,'POST',{...data,author});
+  assert.equal(result.status,201);
+  const saved=await result.json(),path='board/'+saved.id,avatar=path+'/avatar?v=';
+  for(const user of [reader,null]){
+    const [row]=await (await call('board',user)).json();
+    for(const record of [row,await (await call(path,user)).json()]){
+      assert.equal(record.mine,false);
+      assert.equal(record.photo,'');
+      assert.deepEqual(record.author,person);
+      assert.equal(record.hasAvatar,true);
+      assert.ok(!('avatarPixels' in record));
+    }
+    const image=await call(avatar+'1',user);
+    assert.equal(image.headers.get('content-type'),'image/bmp');
+    assert.equal((await image.arrayBuffer()).byteLength,54+96*96*3);
+    assert.equal((await call(path+'/photo?v=1',user)).status,404);
+  }
+  const edit=(who,version,fields)=>call('meetings/'+saved.id,who,'PUT',fields,{'If-Match':'"'+version+'"'});
+  assert.equal((await edit(reader,1,data)).status,403);
+  assert.equal((await edit(owner,1,{...data,author:person})).status,400);
+  const edited=await edit(owner,1,{...data,pixels:item.pixels});
+  assert.equal(edited.status,200);
+  assert.deepEqual((await edited.json()).author,person);
+  assert.equal((await call(avatar+'1')).status,404);
+  assert.equal((await call(avatar+'2')).status,200);
+  assert.equal((await call(path+'/photo?v=2')).status,200);
+  assert.equal((await edit(owner,2,{...data,listed:false})).status,200);
+  assert.equal((await call(avatar+'2')).status,404);
+  assert.equal((await call(avatar+'3')).status,404);
+});
+test('Эмодзи автора не требует файла. Нельзя передать ссылку, чужой ID или отметку верификации',async t=>{
+  const {open,call}=setup(t),owner=await open();
+  const author={name:'Тест',emoji:'🐙'},data={...item,listed:true,pixels:undefined};
+  for(const extra of [{id:'user'},{badge:true},{pixels:'https://example.com/avatar'},{emoji:'текст'}]){
+    assert.equal((await call('meetings',owner,'POST',{...data,author:{...author,...extra}})).status,400);
+  }
+  const response=await call('meetings',owner,'POST',{...data,author});
+  assert.equal(response.status,201);
+  const [row]=await (await call('board')).json();
+  assert.deepEqual(row.author,author);
+  assert.ok(!row.hasAvatar);
+  assert.equal((await call('board/'+row.id+'/avatar?v=1')).status,404);
+});
+
+test('Без профиля у встреч одного автора одинаковый эмодзи для всех читателей, ID владельца скрыт',async t=>{
+  const {open,call,sql}=setup(t),owner=await open(),reader=await open();
+  const data={...item,listed:true,pixels:undefined};
+  const records=[];
+  for(const title of ['Тест А','Тест Б']){
+    const response=await call('meetings',owner,'POST',{...data,title});
+    assert.equal(response.status,201);
+    records.push(await response.json());
+  }
+  const emoji=records[0].emoji;
+  assert.ok(faces.includes(emoji));
+  for(const user of [null,owner,reader]){
+    const feed=await (await call('board',user)).json();
+    assert.equal(feed.length,2);
+    for(const row of feed){
+      assert.equal(row.emoji,emoji);
+      assert.ok(!('owner' in row));
+      assert.equal((await (await call('board/'+row.id,user)).json()).emoji,emoji);
+    }
+  }
+  for(const row of sql.prepare('SELECT info FROM meetings').all())assert.ok(!('emoji' in JSON.parse(row.info)));
+});
+
+test('Публикация с профилем · гость не создаёт встречу, повтор после потери ответа не дублирует её',async t=>{
+  const {sql,call,open,env}=setup(t);
+  env.REQUIRE_PROFILE='enabled';
+  const token=await open();
+  const fields={...item,listed:true,author:{name:'Подмена',emoji:'😺'}};
+  const send=data=>call('meetings',token,'POST',data);
+  const id=crypto.randomUUID();
+  const access=new Set(['first','retry']);
+  const count=()=>sql.prepare('SELECT count(*) n FROM meetings').get().n;
+  assert.equal((await send({...fields,pixels:undefined})).status,503);
+  env.PROFILES={redeem:ticket=>access.delete(ticket)?{id,name:'Синий кит',emoji:'🐙'}:null};
+  assert.equal((await send({...fields,pixels:undefined})).status,403);
+  assert.equal(count(),0);
+  const first=await send({...fields,ticket:'first'});
+  assert.equal(first.status,201);
+  const created=await first.json();
+  assert.equal(created.id,id);
+  assert.deepEqual(created.author,{name:'Синий кит',emoji:'🐙'});
+  assert.ok(created.photo&&created.mine);
+  assert.ok(!('ticket' in created));
+  assert.equal((await send({...fields,ticket:'first',pixels:undefined})).status,403);
+  const retry=await send({...fields,ticket:'retry'});
+  assert.equal(retry.status,201);
+  assert.deepEqual(await retry.json(),created);
+  assert.equal(count(),1);
+  assert.equal(sql.prepare('SELECT version FROM meetings').get().version,1);
+  const stranger=await open();
+  access.add('other');
+  assert.equal((await call('meetings',stranger,'POST',{...fields,ticket:'other'})).status,409);
+  assert.equal(count(),1);
+});
+
+test('Лента · перенос меняет срок показа, после 30 минут в профиле остаются фото и отклики',async t=>{
+  const start=Date.parse('2030-12-31T23:50:00+09:00');
+  let now=start-day;
+  const {open,call,sql}=setup(t,createWorker({allowMeetingChanges:true,clock:()=>now}));
+  const author=await open(),reader=await open();
+  const draft={...item,date:'2030-12-31',time:'22:30',listed:true};
+  const created=await (await call('meetings',author,'POST',draft)).json();
+  const {pixels,...fields}=draft;
+  const path='meetings/'+created.id;
+  const shifted=await call(path,author,'PUT',{...fields,time:'23:50',keepPhoto:true},{'If-Match':'"1"'});
+  assert.equal(shifted.status,200);
+  assert.equal((await call(path+'/interest',reader,'POST',{liked:true})).status,200);
+  const board=async who=>(await call('board',who)).json();
+  const page=async()=>(await (await call('meetings',reader)).json()).items;
+  const before=sql.prepare('SELECT * FROM meetings').get();
+  now+=31*60000;
+  assert.equal((await board(null)).length,1);
+  now=start+30*60000-1;
+  assert.equal((await board(null))[0].id,created.id);
+  assert.equal((await page())[0].id,created.id);
+  now++;
+  assert.deepEqual(await board(null),[]);
+  assert.deepEqual(await board(reader),[]);
+  assert.deepEqual(await page(),[]);
+  const [saved]=await board(author);
+  assert.ok(saved.mine&&saved.listed&&saved.photo);
+  assert.equal(saved.interest,1);
+  assert.equal(saved.version,2);
+  assert.equal((await call(saved.photo.slice(5),author)).status,200);
+  assert.deepEqual(sql.prepare('SELECT * FROM meetings').get(),before);
 });

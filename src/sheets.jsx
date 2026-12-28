@@ -136,7 +136,7 @@ export function BottomSheet({label,close,children,centered=false}) {
       });
     });
     function touchStart(e) {
-      if(e.target.closest('.sheet-layer')!==node || e.target.closest('button,a,input,textarea,select,.sheet-grip,.options') || e.touches.length!==1)return;
+      if(e.target.closest('.sheet-layer')!==node || e.target.closest('button,a,input,textarea,select,.sheet-grip,.options,.emoji-grid') || e.touches.length!==1)return;
       if(body.querySelector('#side,.report,.studio,.tool-sheet')?.scrollTop<=0)begin(e.touches[0].clientY,'touch');
     }
     function touchMove(e){

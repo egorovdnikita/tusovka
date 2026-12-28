@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {adapter} from '../tests/memory-d1.mjs';
 import {preview} from './preview.mjs';
+import {previewArt} from './preview-art.mjs';
 import {boardBundle} from '../deploy/board.mjs';
 import {worker,database} from './worker.mjs';
 import {createWorker} from '../deploy/worker/worker.mjs';
@@ -11,11 +12,12 @@ import {paymentShop} from '../deploy/worker/payments.mjs';
 import {paymentSandbox} from './payment-sandbox.mjs';
 import {digest} from '../deploy/worker/storage.mjs';
 
-export async function boardPreview({payments=false,yookassa=false}={}){
+export async function boardPreview({payments=false,yookassa=false,phone,profiles}={}){
   if(payments&&yookassa)throw Error('Выберите один способ проверки оплаты.');
   const sql=database();
   const site='https://example.web.app';
   const env={SITE_ORIGIN:site,MODE:'closed-pilot',PUBLIC_BOARD:'enabled',UPLOADS:'pixels',VISITORS:'enabled',DB:adapter(sql)};
+  if(phone)Object.assign(env,{REQUIRE_PROFILE:'enabled',PROFILES:profiles});
   const sandbox=payments?paymentSandbox(sql):null;
   if(sandbox){
     Object.assign(env,{PAYMENTS:'yookassa-test',YOOKASSA_SHOP_ID:sandbox.shop,YOOKASSA_SECRET_KEY:'test_local'});
@@ -74,6 +76,14 @@ export async function boardPreview({payments=false,yookassa=false}={}){
   await once(bridge,'listening');
   const origin='http://localhost:'+bridge.address().port;
   const bundle=boardBundle(origin,{review:true});
+  previewArt(bundle.files);
+  if(phone){
+    bundle.phone=phone;
+    const html=bundle.files.get('index.html').toString().replace('data-deployment="review"','data-deployment="review" data-phone="check" data-fixture="+7 900 000 00 00"');
+    bundle.files.set('index.html',Buffer.from(html));
+    const csp=bundle.hosting.headers[0].headers.find(h=>h.key==='Content-Security-Policy');
+    csp.value=csp.value.replace('connect-src ',"connect-src 'self' ");
+  }
   const server=preview(0,bundle);
   await once(server,'listening');
   page='http://127.0.0.1:'+server.address().port;

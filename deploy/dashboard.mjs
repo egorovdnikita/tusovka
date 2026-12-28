@@ -7,10 +7,10 @@ import {communities} from '../src/communities.mjs';
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 const root=fileURLToPath(new URL('../',import.meta.url));
-export async function bundleWorker({freeOnly=false}={}){
+export async function bundleWorker({freeOnly=false,phone=false}={}){
   const result=await build({
     absWorkingDir:root,
-    stdin:{contents:"export {default} from './deploy/worker/worker.mjs';",resolveDir:root},
+    stdin:{contents:"export {default} from './deploy/worker/"+(phone?'phone':'worker')+".mjs';",resolveDir:root},
     bundle:true,format:'esm',platform:'neutral',target:'es2022',charset:'utf8',write:false,
     plugins:[{name:'cloudflare',setup(builder){
       if(freeOnly)builder.onLoad({filter:/\/worker\/payments\.mjs$/},()=>({

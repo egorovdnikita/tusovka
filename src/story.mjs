@@ -1,6 +1,6 @@
 import {staticDemo,api} from './api.mjs';
 import qrcode from './qrcode.mjs';
-import {invitation,symbol} from './experience.mjs';
+import {invitation} from './experience.mjs';
 import {fullDate} from './meetings.mjs';
 
 export function storyURL(item,base){
@@ -48,16 +48,17 @@ export async function drawStory(canvas,item,src,url) {
   rect(0,0,1080,1920,0,gradient);
   c.textAlign='center';
   text('Тусовки',540,164,48,680);
-  rect(56,224,968,1472,80,white);
-  c.save();rect(92,260,896,592,56,gradient);c.clip();
+  // Без фотографии поднимаем текст и уменьшаем белую карточку вокруг него.
+  const offset=img.naturalWidth?0:592;
+  c.save();
+  c.translate(0,-offset/2);
+  rect(56,224+offset,968,1472-offset,80,white);
   if(img.naturalWidth) {
+    c.save();rect(92,260,896,592,56,gradient);c.clip();
     const scale=Math.max(896/img.width,592/img.height);
     c.drawImage(img,540-img.width*scale/2,556-img.height*scale/2,img.width*scale,img.height*scale);
-  } else {
-    c.font='232px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
-    c.textBaseline='middle';c.fillText(symbol(item),540,550);
+    c.restore();
   }
-  c.restore();
   c.textAlign='left';
   let size=76,title,place;
   do{
@@ -82,5 +83,6 @@ export async function drawStory(canvas,item,src,url) {
   text(item.sample?'Пример встречи':'Локальная встреча',118,1500,48,700);
   text(staticDemo||api.board?'Откройте встречу':'QR работает на этом',118,1564,38,520,'#565354');
   text(staticDemo||api.board?'по QR-коду':'компьютере',118,1612,38,520,'#565354');
+  c.restore();
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'));
 }

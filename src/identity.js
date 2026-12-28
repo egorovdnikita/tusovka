@@ -1,9 +1,51 @@
-export const faces=['😀','🦊','🍊','⚽️','🛩️','💸','💖','🐙'];
+// У старых публикаций индекс зависит от порядка этих восьми значков.
+export const legacyFaces=['😀','🦊','🍊','⚽️','🛩️','💸','💖','🐙'];
+// Для автоматического назначения используем нейтральные картинки.
+export const faces=[...legacyFaces,...Array.from(
+  '😃😄😁😎😊🤩🥳🤗🙂🤓🤠🤖👾😺😸🐶🐱🐻🐨🐼🐰🐹🐯🦁🐸🐵🐧🐦🐥🐣🦆🦉🦜🦋🐝🐞🐢🐬🐳🦭🐠🐡🐚🦔🦦🦝🦄🐲🐘🦒🦕🦖🐾'+
+  '🌻🌸🌷🌹🌺🌼💐🌿🍀🌱🌵🌲🌴🍁🍃🍄🌍🌙🌞⭐🌟🌈✨💫🌊🪐🍎🍏🍐🍋🍌🍉🍇🍓🫐🍒🥝🍍🥭🥥🥑🌽🥕🍅🥐🥨🥞🧇🍕🍿🍣🍜🍦🍩🍪🎂🍰☕🧋'+
+  '🎧🎸🎹🎤🎺🎻🥁🎼🎵🎨🎬📷🎮🎲🧩🧸🎈🎁🎉🎀🎯🏆🏀🏐🎾🏓🏒🛹🛼🚲🚀🛸🚁⛵🚂🚗🎡🎠🗻📚💡💎🪩💛💚💙💜🧡🤍'
+)];
+export const randomFace=()=>faces[Math.floor(Math.random()*faces.length)];
+const guestKey='tusovki.guest.emoji.v1';
+let temporaryFace;
+export function guestEmoji(){
+  try{
+    const saved=localStorage.getItem(guestKey);
+    if(faces.includes(saved))return saved;
+    temporaryFace??=randomFace();
+    localStorage.setItem(guestKey,temporaryFace);
+  }catch{temporaryFace??=randomFace();}
+  return temporaryFace;
+}
+// Одна последовательность Unicode, в том числе флаги, тона кожи и составные эмодзи.
+let singleEmoji;
+try{singleEmoji=new RegExp('^(?:\\p{RGI_Emoji})$','v');}
+catch{singleEmoji=/^\p{Extended_Pictographic}\uFE0F?$/u;}
+export function validEmoji(value){
+  return typeof value==='string'&&value.length<=64&&(legacyFaces.includes(value)||singleEmoji.test(value));
+}
+// Поля встречи (включая photo) не являются полями профиля.
+export function meetingAuthor(item,localProfile){
+  if(item.sample)return {sample:true,scene:item.scene,host:item.host,emoji:item.emoji,badge:item.badge};
+  if(item.author){
+    const {name,emoji}=item.author;
+    return {name,emoji,...(item.hasAvatar?{avatarMeeting:item.id,version:item.version}:{})};
+  }
+  if(item.mine&&localProfile&&!item.host)return localProfile;
+  return {host:item.host,emoji:item.emoji};
+}
+
+export function publicationAuthor(user){
+  if(!user)return;
+  const {name,emoji}=user;
+  return {name,emoji,...(user.publicPhoto&&user.photo?{photo:user.photo}:{})};
+}
 const key='tusovki.profile.v1';
 export function identity(value){
   const name=typeof value?.name==='string'?value.name.trim().replace(/\s+/g,' ').slice(0,40):'';
   if(!name)return null;
-  const emoji=faces.includes(value.emoji)?value.emoji:faces[0];
+  const emoji=validEmoji(value.emoji)?value.emoji:guestEmoji();
   const photo=typeof value.photo==='string'&&value.photo.length<=180000&&
     /^data:image\/jpeg;base64,[a-z\d+/]+=*$/i.test(value.photo)?value.photo:'';
   return {name,emoji,photo};
@@ -32,8 +74,7 @@ export async function avatarPhoto(file){
   }finally{image.close();}
 }
 
-// Только для поля демо. Сохраняемый профиль не содержит телефон.
-export function demoDigits(value){
+export function phoneDigits(value){
   const digits=value.replace(/\D/g,'');
-  return (digits.length===11&&/^[78]/.test(digits)?digits.slice(1):digits).slice(0,10);
+  return digits.length===11&&/^[78]/.test(digits)?digits.slice(1):digits;
 }

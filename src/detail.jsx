@@ -43,7 +43,7 @@ function MeetingActions({item,now,change,like,share}) {
 export function Detail({item,notify,like,now,change,reload}) {
   const testPayments=api.promotionMode==='test';
   const [story,setStory]=useState(false);
-  const notice=item.snapshot?'Снимок приглашения · без связи с сервером':
+  const notice=!import.meta.localPreview&&item.sample&&item.scene?'Пример · Встреча, участники и время вымышлены':item.snapshot?'Снимок приглашения · без связи с сервером':
     item.mine&&!item.listed?'Не опубликована':'';
   return <section id="detail">
     <Hero item={item} promoted={!!activeUntil(item,now)}/>

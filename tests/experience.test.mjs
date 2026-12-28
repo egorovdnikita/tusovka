@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ended,timing,minute,hour,parseMessage,fromMessage,repeatDraft,readInvitation,relevance,symbol,occurrence,interestStats} from '../src/experience.mjs';
-import {startsAt} from '../src/promotion.mjs';
+import {ended,timing,minute,hour,parseMessage,fromMessage,meetingSubmission,readInvitation,relevance,occurrence,interestStats} from '../src/experience.mjs';
+import {startsAt,visibleInFeed} from '../src/promotion.mjs';
 import {groupTarget} from '../src/meetings.mjs';
 import {codeFor,storyURL} from '../src/story.mjs';
 
@@ -19,7 +19,6 @@ test('Относительное время и граница двух часо�
 test('Разбор сообщения и выбор обложки',()=>{
   const parsed=parseMessage('Кто сегодня в 19:00 пойдёт играть в волейбол возле Триумфа?',now);
   assert.deepEqual(parsed,{date:event.date,time:event.time,place:event.place,theme:event.theme});
-  assert.equal(symbol(event),'🏐');
   assert.equal(parseMessage('в 25:99',now).time,undefined);
 });
 test('Переход через полночь по якутскому времени',()=>{
@@ -28,13 +27,10 @@ test('Переход через полночь по якутскому врем�
   assert.equal(result.time,'00:15');
   assert.equal(result.place,'ГУК');
 });
-test('Повтор сохраняет поля, новая дата без чужого продвижения',()=>{
-  const repeat=repeatDraft({...event,design:'frost',promotedUntil:start,description:'Текст'},now);
-  assert.equal(repeat.date,'2026-12-27');
-  assert.equal(repeat.time,event.time);
-  assert.equal(repeat.description,'Текст');
-  assert.equal(repeat.promotedUntil,undefined);
-  assert.equal(repeat.id,undefined);
+test('Новая встреча не наследует автора, интерес и продвижение из старых полей',()=>{
+  const data=meetingSubmission({...event,author:{name:'Пример'},interest:5,design:'frost',promotedUntil:start});
+  const {title,place,date,time}=event;
+  assert.deepEqual(data,{title,place,date,time,listed:true,image:undefined,coverId:undefined});
 });
 test('Порядок встреч учитывает время, интерес и открытые темы',()=>{
   const b={...event,id:'b',time:'19:08',theme:'music'};
@@ -89,4 +85,22 @@ test('Дата встречи по Якутску учитывает смену 
   assert.equal(parseMessage('26.12 в 18:00',now).date,'2026-12-26');
   assert.equal(parseMessage('31.02',now).date,undefined);
   assert.equal(parseMessage('в 18.05',now).date,'2026-12-26');
+});
+
+test('Лента · от начала 30 минут по Якутску, публикация и владелец не сдвигают границу',()=>{
+  const meeting={...event,date:'2030-12-31',time:'23:50'};
+  const deadline=Date.parse('2031-01-01T00:20:00+09:00');
+  for(const created of [deadline-7*24*hour,deadline-31*minute]){
+    for(const mine of [false,true]){
+      const item={...meeting,created,mine};
+      assert.equal(visibleInFeed(item,deadline-3*hour),true);
+      assert.equal(visibleInFeed(item,deadline-30*minute),true);
+      assert.equal(visibleInFeed(item,deadline-1),true);
+      assert.equal(visibleInFeed(item,deadline),false);
+      assert.equal(visibleInFeed(item,deadline+1),false);
+      assert.equal(visibleInFeed({...item,listed:false},deadline-1),false);
+      assert.equal(ended(item,deadline),false);
+      assert.equal(visibleInFeed({...item,date:'2031-01-01',time:'00:05'},deadline),true);
+    }
+  }
 });

@@ -6,6 +6,14 @@ export const hoursCost = {6:49,24:99};
 export const standard = {design:'plain',hours:0};
 const hour = 3600000;
 export const startsAt = item=>Date.parse(item.date+'T'+item.time+':00+09:00');
+// Срок показа в ленте не меняет длительность встречи и срок доступа владельца.
+const meetingDuration=2*hour,feedWindow=30*60000;
+export const endsAt=item=>startsAt(item)+meetingDuration;
+export const visibleInFeed=(item,now)=>item.listed&&now<startsAt(item)+feedWindow;
+// В старых и новых записях индекс ends хранит начало + длительность.
+// Для запроса ends > ? сдвигаем границу, не переписывая записи.
+export const feedEndThreshold=now=>now+meetingDuration-feedWindow;
+
 export function activeUntil(item,now) {
   const end = Math.min(item.promotedUntil,startsAt(item));
   return item.listed && end>now ? end : 0;

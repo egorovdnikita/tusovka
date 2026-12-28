@@ -1,3 +1,4 @@
+import {enabled as phoneEnabled} from './phone.jsx';
 import {Avatar,Glyph} from './person.jsx';
 import {staticDemo} from '../src/api.mjs';
 import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef, Button} from '../vendor/ui.js';
@@ -21,7 +22,10 @@ function CommunityTitle({current,open,toggle,profile,go}) {
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
-    <button className="profile-link" type="button" aria-label="Профиль" onClick={()=>go('#mine')}><Avatar person={profile}/></button>
+    <button className="profile-link" type="button" aria-label={profile?'Профиль':'Знакомство'}
+      data-guest={!profile||undefined} onClick={()=>go('#mine')}>
+      {profile?<Avatar person={profile}/>:<Glyph name="add" size={24}/>}
+    </button>
   </div>;
 }
 
@@ -69,13 +73,13 @@ function CategoryStrip({items,topic,setTopic}) {
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
   </nav>;
 }
-export function Feed({profile,status,reload,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
+export function Feed({account,profile,status,reload,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
   const results=items.filter(item=>matches(item,topic));
   const examples=results.filter(item=>item.scene);
   const real=rankFeed(relevance(results.filter(item=>!item.scene),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} {...{go,profile}}/>
+      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} go={go} profile={phoneEnabled?account:profile}/>
       <CategoryStrip key={community.id} {...{items,topic,setTopic}}/>
       {status&&<div className="feed-status" role="status">
         <span>{status}</span>
@@ -85,6 +89,7 @@ export function Feed({profile,status,reload,community,choosing,toggleCommunity,i
     </header>
     <section id="list" aria-label="Публичные встречи">
       {real.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
+      {!import.meta.localPreview&&examples.length>0&&<p className="example-heading">Примеры · Встречи, участники и время вымышлены</p>}
       {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
     </section>
     {board && !status && !items.length && !topic ? <section id="empty">

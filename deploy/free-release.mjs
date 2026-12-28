@@ -36,9 +36,9 @@ export function addSiteInfo(files,info){
   files.set('requisites.html',Buffer.from(documents));
 }
 
-export async function freeRelease(origin,dir,info){
-  const {files,hosting}=boardBundle(origin);
-  const worker=await bundleWorker({freeOnly:true});
+export async function freeRelease(origin,dir,info,{phone=false}={}){
+  const {files,hosting}=boardBundle(origin,{phone});
+  const worker=await bundleWorker({freeOnly:true,phone});
   const index=files.get('index.html').toString();
   const version=index.match(/v\/[a-f0-9]{20}\//)?.[0];
   if(!version||!files.has(version+'assets/app.js'))throw Error('Не найдена версия интерфейса.');

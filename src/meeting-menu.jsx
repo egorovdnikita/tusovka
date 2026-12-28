@@ -14,11 +14,11 @@ function Complaint({sample,dismiss,submit}) {
       {reasons.map(text=>
         <label key={text}><input type="radio" name="reason" checked={reason===text} onChange={()=>setReason(text)}/>{text}</label>)}
     </fieldset>
-    <p className="notice">{sample?'Пример скроется только в этом браузере.':'Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.'}</p>
-    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть пример':'Отправить и скрыть'}</Action>
+    {!(import.meta.localPreview&&sample)&&<p className="notice">{sample?'Пример скроется только в этом браузере.':'Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.'}</p>}
+    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?(import.meta.localPreview?'Скрыть встречу':'Скрыть пример'):'Отправить и скрыть'}</Action>
   </section>;
 }
-export function MeetingMenu({item,edit,remove,report,mobile,repeat,notify}) {
+export function MeetingMenu({item,report,mobile,notify}) {
   const [step,setStep]=useState('');
   const root=useRef(),box=useRef(),keyboard=useRef(false);
   function dismiss(){
@@ -70,10 +70,6 @@ export function MeetingMenu({item,edit,remove,report,mobile,repeat,notify}) {
               dismiss();
               copyText(location.origin+location.pathname+'#meeting-'+item.id,staticDemo||board?'Ссылка скопирована':'Ссылка для этого компьютера скопирована',notify);
             }}>Скопировать ссылку</Button>}
-          {item.listed && !item.snapshot && <Button family="neutral" size="s" className="flag-item" startIcon={icon('repeat',18)}
-            onClick={()=>{dismiss();repeat(item);}}>Повторить встречу</Button>}
-          {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();edit(item);}}>Изменить встречу</Button>}
-          {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();remove(item);}}>Удалить встречу</Button>}
           {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={icon('flag',18)}
             onClick={()=>setStep('report')}>Пожаловаться</Button>}
         </> :

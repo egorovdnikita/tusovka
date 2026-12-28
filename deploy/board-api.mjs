@@ -1,7 +1,7 @@
 // Отдельная сборка. Адрес устанавливает сборщик, не строка запроса или localStorage.
 import {openPilotSession} from './client.mjs';
 import {watchRefresh} from './refresh.mjs';
-import {thumbnail,photoData,coverSource} from './thumbnail.mjs';
+import {thumbnail,coverSource,avatarPixels} from './thumbnail.mjs';
 import {validate} from './validation.mjs';
 import {origin,send as transport,invitation} from './connection.mjs';
 let promotionMode='off';
@@ -20,15 +20,14 @@ async function send(request){
   }
 }
 export const staticDemo=false;
-export async function editableImage(item){
-  if(!item.photo)return '';
-  return photoData(await cover(item,AbortSignal.timeout(12000)));
-}
 async function cover(draft,signal){
   const item=coverSource(draft);
-  if(!/^[a-f0-9-]{36}$/.test(item.id)||!Number.isSafeInteger(item.version))throw Error('Неверное фото.');
   if(!item.listed)return session().photo(item);
-  const response=await send(new Request(origin+'/api/board/'+item.id+'/photo?v='+item.version,{
+  return boardImage(item,signal,'photo');
+}
+async function boardImage(item,signal,kind){
+  if(!/^[a-f0-9-]{36}$/.test(item.id)||!Number.isSafeInteger(item.version))throw Error('Неверное фото.');
+  const response=await send(new Request(origin+'/api/board/'+item.id+'/'+kind+'?v='+item.version,{
     credentials:'omit',mode:'cors',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
     signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])
   }));
@@ -140,6 +139,7 @@ function watch(id,options){
 }
 export const api={
   board:true,thumbnail,cover,moderation,
+  avatar:(item,signal)=>boardImage(item,signal,'avatar'),
   get promotionMode(){return promotionMode;},
   onClear(fn){clearView=fn;},
   get moderator(){return member?.moderator===true;},
@@ -158,23 +158,26 @@ export const api={
   logout:()=>session().logout(),
   watch:options=>watch(null,options),
   watchDetail:watch,
-  async save(input,original){
-    const {image,appearance,...other}=input;
+  async save(input,ticket){
+    const {image,appearance,author,...other}=input;
     const fields=validate(other);
+    if(ticket)fields.ticket=ticket;
+    if(author&&fields.listed){
+      fields.author={name:author.name,emoji:author.emoji};
+      if(author.photo)fields.author.pixels=await avatarPixels(author.photo);
+    }
     if(appearance)fields.appearance=appearance;
     delete fields.theme;
     delete fields.image;
-    if(image===null&&original?.photo)fields.keepPhoto=true;
-    else if(image){
+    if(image){
       const prefix='data:image/bmp;base64,';
       if(!image.startsWith(prefix))throw Error('Выберите фото заново.');
       // Передаём только пиксели, 54 байта заголовка занимают 72 символа.
       fields.pixels=image.slice(prefix.length+72);
     }
-    return (original?session():await visitor(true)).save(fields,original);
+    return (await visitor(true)).save(fields);
   },
   promotion:(item,choice)=>session().promotion(item,choice),
-  remove:item=>session().remove(item),
   interest:async(item,liked)=>(await visitor(true)).interest(item,liked),
   report:async(item,reason)=>(await visitor(true)).report(item,reason)
 };

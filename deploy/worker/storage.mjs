@@ -1,6 +1,7 @@
-import {decodePixels} from '../../src/thumbnail.mjs';
+import {legacyFaces,validEmoji} from '../../src/identity.js';
+import {decodePixels,avatarSide} from '../../src/thumbnail.mjs';
 import {freeAppearance,validate,Invalid,reasons,boardLastDate} from '../../src/validation.mjs';
-import {startsAt} from '../../src/promotion.mjs';
+import {endsAt,feedEndThreshold} from '../../src/promotion.mjs';
 import {jpeg} from '../../server/jpeg.mjs';
 
 const maxPhoto=256*1024;
@@ -74,39 +75,48 @@ export function repository(db,now,grant){
     if(!result.meta.changes)await ensureActive();
     return result.meta.changes;
   };
-  const select=`SELECT id,info,photo IS NOT NULL AS hasPhoto,version,owner=? AS mine,
+  const select=`SELECT id,owner,json_remove(info,'$.avatarPixels') AS info,
+    json_type(info,'$.avatarPixels') IS NOT NULL AS hasAvatar,
+    photo IS NOT NULL AS hasPhoto,version,owner=? AS mine,
     (SELECT count(*) FROM likes WHERE meeting=m.id) AS interest,
     EXISTS(SELECT 1 FROM likes WHERE meeting=m.id AND sid=?) AS liked
     FROM meetings m WHERE blocked=0 AND (listed=1 OR owner=?)`;
-  function present(row){
+  async function present(row){
     if(!row)missing();
     const {id,info,version,interest,mine,liked,hasPhoto}=row;
     // У старых встреч в JSON могли сохраниться координаты.
     const {point,...fields}=JSON.parse(info);
-    return {...fields,id,version,interest,mine:!!mine,liked:!!liked,
+    // Ранее созданные встречи одного автора получают общий значок без записи в БД.
+    // Идентификатор владельца остаётся на сервере.
+    if(!fields.author&&!fields.emoji){
+      const code=await digest('avatar:'+row.owner);
+      fields.emoji=legacyFaces[parseInt(code.slice(0,8),16)%legacyFaces.length];
+    }
+    return {...fields,...(row.hasAvatar?{hasAvatar:true}:{}),id,version,interest,mine:!!mine,liked:!!liked,
       photo:hasPhoto?'/api/meetings/'+id+'/photo?v='+version:''};
   }
   const read=async (sid,id)=>present(await first(select+' AND id=?',sid,sid,sid,id));
   async function list(sid){
-    const data=await bind(select+' AND (ends>? OR owner=?) ORDER BY created DESC',sid,sid,sid,now,sid).all();
+    const data=await bind(select+' AND (ends>? OR owner=?) ORDER BY created DESC',sid,sid,sid,feedEndThreshold(now),sid).all();
     if(!data.success)throw Error('D1');
-    return data.results.map(present);
+    return Promise.all(data.results.map(present));
   }
   // Курсор — идентификатор последней доступной карточки. Скрытый курсор
   // нельзя использовать для выяснения времени создания чужой встречи.
   async function page(sid,before){
-    const args=[sid,sid,sid,now,sid];
+    const threshold=feedEndThreshold(now);
+    const args=[sid,sid,sid,threshold,sid];
     let query=select+' AND (ends>? OR owner=?)';
     if(before){
       const row=await first(`SELECT created FROM meetings WHERE id=? AND blocked=0
-        AND ((listed=1 AND ends>?) OR owner=?)`,before,now,sid);
+        AND ((listed=1 AND ends>?) OR owner=?)`,before,threshold,sid);
       if(!row)missing();
       query+=' AND (created,id)<(?,?)';
       args.push(row.created,before);
     }
     const result=await bind(query+' ORDER BY created DESC,id DESC LIMIT 21',...args).all();
     if(!result.success)throw Error('D1');
-    const items=result.results.slice(0,20).map(present);
+    const items=await Promise.all(result.results.slice(0,20).map(present));
     return {items,next:result.results.length>20?items.at(-1).id:null};
   }
   async function photo(sid,id,version,cover=false){
@@ -116,21 +126,39 @@ export function repository(db,now,grant){
     if(cover?(bytes.length!==196662||bytes[0]!==66||bytes[1]!==77):bytes[0]!==255)missing();
     return new Response(bytes,{headers:{...protection,'Content-Type':cover?'image/bmp':'image/jpeg'}});
   }
+  async function avatar(id,version){
+    const row=await first(`SELECT json_extract(info,'$.avatarPixels') AS pixels FROM meetings
+      WHERE id=? AND version=? AND listed=1 AND blocked=0 AND ends>?`,id,version,now);
+    if(!row?.pixels)missing();
+    return new Response(decodePixels(row.pixels,avatarSide),{headers:{...protection,'Content-Type':'image/bmp'}});
+  }
   async function owner(sid,id,version){
     const old=await read(sid,id);
     if(!old.mine)fail(403,'Изменять встречу может только автор.');
     if(String(old.version)!==version)conflict();
     return old;
   }
-  async function save(sid,id,version,input,uploads,free=false){
+  async function save(sid,id,version,input,uploads,free=false,creationId){
     const current=id?await owner(sid,id,version):null;
-    const {pixels,keepPhoto,appearance,...data}=input;
+    const {pixels,keepPhoto,appearance,author,...data}=input;
     if(appearance!==undefined&&!free)fail(400,'Оформление при сохранении недоступно.');
     if(keepPhoto!==undefined && (keepPhoto!==true||!current?.photo||pixels!==undefined||data.image))
       fail(400,'Проверьте действие с обложкой.');
     if(!uploads&&current?.photo&&!keepPhoto)fail(409,'Изменение встречи с фото временно отключено.');
     if(pixels!==undefined&&uploads!=='pixels')fail(422,'Загрузка обложек отключена.');
     const {image,...fields}=validate(data,now);
+    // Имя и аватар — только оформление. Владелец определяется исключительно по сессии.
+    if(author!==undefined){
+      if(current||!fields.listed||!author||typeof author.name!=='string'||!author.name.trim()||
+        author.name.length>40||/[\p{Cc}\p{Cf}]/u.test(author.name)||!validEmoji(author.emoji)||
+        Object.keys(author).some(k=>!['name','emoji','pixels'].includes(k)))fail(400,'Проверьте автора встречи.');
+      fields.author={name:author.name.trim(),emoji:author.emoji};
+      if(author.pixels!==undefined){
+        if(uploads!=='pixels')fail(422,'Загрузка фото отключена.');
+        try{decodePixels(author.pixels,avatarSide);}catch{fail(400,'Проверьте аватар.');}
+        fields.avatarPixels=author.pixels;
+      }
+    }else if(current?.author)fields.author=current.author;
     if(current&&!current.listed&&fields.listed)fail(409,'Нельзя опубликовать ранее закрытую встречу.');
     Object.assign(fields,freeAppearance(fields,appearance,now,current));
     if(grant?.actor.startsWith('visitor:')&&fields.date>boardLastDate(now))
@@ -151,23 +179,28 @@ export function repository(db,now,grant){
       bytes=jpeg('data:image/jpeg;base64,'+btoa(binary),maxPhoto);
     }
     const blob=bytes?bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length):null;
-    const end=startsAt(fields)+7200000;
+    const end=endsAt(fields);
     const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
     const duplicate=await digest(JSON.stringify([norm(fields.title),norm(fields.place),end]));
     const values=[JSON.stringify(fields),...(keepPhoto?[]:[blob]),+fields.listed,end,duplicate];
     if(id){
-      const updates=await change(`UPDATE OR IGNORE meetings SET info=?,${keepPhoto?'':'photo=?,'}listed=?,ends=?,duplicate=?,version=version+1
+      const updates=await change(`UPDATE OR IGNORE meetings SET
+        info=json_patch(?,json_object('avatarPixels',json_extract(info,'$.avatarPixels'))),${keepPhoto?'':'photo=?,'}listed=?,ends=?,duplicate=?,version=version+1
         WHERE id=? AND owner=? AND blocked=0 AND version=?
         AND (ends>? OR ((SELECT count(*) FROM meetings WHERE ends>? AND blocked=0)<500
           AND (SELECT count(*) FROM meetings WHERE owner=? AND ends>? AND blocked=0)<50))`,
         ...values,id,sid,Number(version),now,now,sid,now);
       if(!updates)fail(409,'Конфликт версии или повтор встречи.');
     }else{
-      id=crypto.randomUUID();
+      id=creationId||crypto.randomUUID();
       const inserted=await change(`INSERT OR IGNORE INTO meetings(info,photo,listed,ends,duplicate,id,owner,created)
         SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM meetings WHERE ends>? AND blocked=0)<500
         AND (SELECT count(*) FROM meetings WHERE owner=? AND ends>? AND blocked=0)<50`,...values,id,sid,now,now,sid,now);
-      if(!inserted)fail(409,'Такая встреча уже существует или исчерпан лимит пилота.');
+      if(!inserted){
+        // Вставка атомарна. Повтор не меняет фото и не присваивает чужую встречу.
+        if(!creationId||!await first('SELECT 1 FROM meetings WHERE id=? AND owner=? AND blocked=0 AND duplicate=?',id,sid,duplicate))
+          fail(409,'Такая встреча уже существует или исчерпан лимит пилота.');
+      }
     }
     return read(sid,id);
   }
@@ -177,7 +210,7 @@ export function repository(db,now,grant){
   }
   async function like(sid,id,liked){
     const item=await read(sid,id);
-    if(!item.listed||startsAt(item)+7200000<=now||typeof liked!=='boolean')fail(400,'Нельзя изменить отметку.');
+    if(!item.listed||endsAt(item)<=now||typeof liked!=='boolean')fail(400,'Нельзя изменить отметку.');
     if(liked)await change(`INSERT OR IGNORE INTO likes(meeting,sid)
       SELECT id,? FROM meetings WHERE id=? AND listed=1 AND blocked=0 AND ends>?`,sid,id,now);
     else await change('DELETE FROM likes WHERE meeting=? AND sid=?',id,sid);
@@ -197,5 +230,5 @@ export function repository(db,now,grant){
     if(!receipt.results.length)await ensureActive();
     return receipt.results[0]||conflict();
   }
-  return {list,page,photo,read,save,remove,like,report};
+  return {list,page,photo,avatar,read,save,remove,like,report};
 }

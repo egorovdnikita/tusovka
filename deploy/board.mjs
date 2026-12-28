@@ -5,7 +5,8 @@ import {versionPath,workerAddress} from './configure.mjs';
 import {bundle,hosting} from './prepare.mjs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
-export function boardBundle(origin,{review=false}={}){
+export function boardBundle(origin,{review=false,phone=false}={}){
+  if(typeof phone!=='boolean'||phone&&review)throw Error('Стенд и подключённый вход несовместимы.');
   if(review?!/^http:\/\/localhost:\d+$/.test(origin):!workerAddress(origin))
     throw Error('Укажите только HTTPS origin отдельного Worker.');
   const demo=bundle({review});
@@ -23,16 +24,17 @@ export function boardBundle(origin,{review=false}={}){
   assets.set('src/refresh.mjs',Buffer.from(read('../src/refresh.mjs')));
   const version=versionPath(assets);
   const html=demo.get('index.html').toString().replaceAll(/v\/[a-f0-9]{20}\//g,version)
-    .replace('data-deployment="static"','data-deployment="'+(review?'review':'board')+'"');
+    .replace('data-deployment="static"','data-deployment="'+(review?'review':'board')+'"'+(phone?' data-phone="enabled"':''));
   const config=structuredClone(hosting);
   config.public='public';
   const csp=config.headers[0].headers.find(h=>h.key==='Content-Security-Policy');
   csp.value=csp.value.replace("connect-src 'none'",'connect-src '+origin);
   if(!csp.value.includes('connect-src '+origin+';'))throw Error('Не удалось ограничить адрес API.');
+  if(phone)csp.value=csp.value.replace('connect-src ',"connect-src 'self' ");
   return {files:new Map([['index.html',Buffer.from(html)],...[...assets].map(([name,bytes])=>[version+name,bytes])]),hosting:config};
 }
-export function buildBoard(origin,dir,check=false){
-  const {files,hosting}=boardBundle(origin);
+export function buildBoard(origin,dir,check=false,{phone=false}={}){
+  const {files,hosting}=boardBundle(origin,{phone});
   const paths=new Map([['firebase.json',Buffer.from(JSON.stringify({hosting},null,2)+'\n')]]);
   for(const [file,data] of files)paths.set('public/'+file,data);
   if(!check){
