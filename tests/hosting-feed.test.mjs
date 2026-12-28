@@ -26,3 +26,16 @@ test('Витрина показывает девять локальных вст
 test('Выпуск не принимает подмену оформления или реквизитов',()=>{
   assert.throws(()=>hostingBundle(origin,Buffer.from(''),Buffer.from('')),/изменились/);
 });
+
+test('До запуска приложения и во время первого запроса нет видимых подписей загрузки',()=>{
+  const {files}=boardBundle(origin,{showSamples:true});
+  const html=files.get('index.html').toString();
+  const version=html.match(/v\/[a-f0-9]{20}\//)[0];
+  const app=files.get(version+'assets/app.js').toString();
+  assert.match(html,/<span class="box-button__spinner screen-loader" role="status" aria-label="Загрузка"><\/span>/);
+  assert.match(app,/box-button__spinner screen-loader/);
+  assert.doesNotMatch(html+app,/Загружаем афишу|Загрузка…|Проверяем доступ…|откройте сайт через локальный сервер/);
+  assert.match(app,/Нет сети\. Ждём подключения\./);
+  assert.match(app,/Повторить/);
+  assert.match(files.get(version+'style.css').toString(),/\.screen-loader\s*\{[^}]*position:fixed;inset:0;margin:auto/);
+});

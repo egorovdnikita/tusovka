@@ -83,7 +83,7 @@ export function Feed({account,profile,status,reload,community,choosing,toggleCom
       <CategoryStrip key={community.id} {...{items,topic,setTopic}}/>
       {status&&<div className="feed-status" role="status">
         <span>{status}</span>
-        {status!=='Загрузка…'&&<button type="button" onClick={reload}>Повторить</button>}
+        <button type="button" onClick={reload}>Повторить</button>
       </div>}
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>

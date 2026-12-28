@@ -31,7 +31,6 @@ export function bundle({review=false,showSamples=false}={}){
   const prefix='v/'+fingerprint(resources)+'/';
   const html=read('index.html').toString()
     .replace('<html lang="ru"','<html lang="ru" data-deployment="static"')
-    .replace('Для запуска откройте сайт через локальный сервер из README.md.','Загружаем афишу…')
     .replace(/"(style\.css|assets\/app\.(?:css|js))"/g,(_,file)=>'"'+prefix+file+'"');
   if(!html.includes('data-deployment="static"')||html.split(prefix).length!==4)
     throw Error('Изменён формат index.html. Проверьте ссылки на ресурсы.');

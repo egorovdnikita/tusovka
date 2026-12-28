@@ -18,6 +18,9 @@ export const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={n
 export function CategoryIcon({theme}) {
   return <span className={'category '+theme}><Icon name={themeIcons[theme]} size={16}/></span>;
 }
+export function Loader(){
+  return <span className="box-button__spinner screen-loader" role="status" aria-label="Загрузка"/>;
+}
 export function Action({children,...props}) {
   return <Button className="action" family="static" size="l" fullWidth {...props}>{children}</Button>;
 }

@@ -13,7 +13,7 @@ import {communities, cityExamples, loadCommunity, inCommunity} from '../src/comm
 import {occurrence, ended, fromMessage, readInvitation} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
 import {examples, when} from '../src/meetings.mjs';
-import {board, compact, Action} from './ui.jsx';
+import {board, compact, Action, Loader} from './ui.jsx';
 import {LikesContext, Meeting} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu} from './meeting-menu.jsx';
@@ -72,7 +72,7 @@ function App({restart,logout}) {
     const telegram=window.Telegram?.WebApp;
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
-  const {created,status,reload,accept,updateDetail,forget,revision}=useMeetings();
+  const {created,loading,status,reload,accept,updateDetail,forget,revision}=useMeetings();
   const [fixtures]=useState(()=>import.meta.showSamples?samples(Date.now()):[]);
   const [prefs,setPrefs]=useState(()=>board?{likes:fixtures.length?{[occurrence(fixtures[3])]:true}:{},views:{}}:loadPrefs());
   const account=usePhone();
@@ -373,7 +373,7 @@ function App({restart,logout}) {
     } else {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
-      if (hash && hash!=='#map' && !status) notify('Встреча недоступна или удалена');
+      if (hash && hash!=='#map' && !loading && !status) notify('Встреча недоступна или удалена');
     }
   },[hash,mobile,open,step]);
   function content(dismiss,exit=after=>after()){
@@ -401,13 +401,15 @@ function App({restart,logout}) {
       </section>}
       {choosing && <CommunityList current={community} select={place=>exit(()=>selectCommunity(place))}/>}
       {editing && !joining && !login && <Editor backRef={editorBack} key={editorHash} hidden={choosing} publish={publish} seed={seed}/>}
-      {checking && <section className="mine">
-        <p role="status">{detailMessage||'Проверяем доступ…'}</p>
-        {detailMessage && <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>}
-      </section>}
+      {checking && (detailMessage ? <section className="mine">
+        <p role="status">{detailMessage}</p>
+        <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>
+      </section> : <Loader/>)}
       {active && <Detail reload={reload} key={active.id+':'+active.version} change={change} item={active} notify={notify} like={like} now={now}/>}
     </aside>;
   }
+  // Готовую ленту и открытые формы не перекрываем при обновлении в фоне.
+  if(loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')))return <Loader/>;
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>

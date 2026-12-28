@@ -4,7 +4,8 @@ import {useEffect, useRef, useState} from '../vendor/ui.js';
 // Одна подписка на ленту. Ответы прежней сессии не меняют новую ленту.
 export function useMeetings(){
   const [created,setCreated]=useState([]);
-  const [status,setStatus]=useState(staticDemo?'':'Загрузка…');
+  // null — ждём ответ, пустая строка — запрос завершён без ошибки.
+  const [status,setStatus]=useState(staticDemo?'':null);
   const watcher=useRef(null), generation=useRef(0);
   function reload(){watcher.current?.refresh();}
   useEffect(()=>{
@@ -21,7 +22,7 @@ export function useMeetings(){
         });
         setStatus('');
       },
-      onClear(offline){generation.current++;setCreated([]);setStatus(offline?'Нет сети. Ждём подключения.':'Загрузка…');},
+      onClear(offline){generation.current++;setCreated([]);setStatus(offline?'Нет сети. Ждём подключения.':null);},
       onError(error){setStatus(error.message);}
     });
     return ()=>watcher.current.stop();
@@ -43,5 +44,5 @@ export function useMeetings(){
     watcher.current?.invalidate();
     setCreated(list=>list.filter(item=>item.id!==id));
   }
-  return {created,status,reload,accept,updateDetail,forget,revision:()=>generation.current};
+  return {created,loading:status===null,status:status??'',reload,accept,updateDetail,forget,revision:()=>generation.current};
 }
