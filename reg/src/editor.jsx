@@ -172,6 +172,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
           value={placeName} onChange={changePlace} enterKeyHint="next"/>}
         {review&&schedule}
       </fieldset>}
+      {review&&emailEnabled&&<p className="legal-note">Встречу, имя и аватар увидят все. Не указывай личные адреса и чужие данные. <a href="/requisites.html#rules" target="_blank" rel="noopener noreferrer">Правила</a> · <a href="/requisites.html#distribution" target="_blank" rel="noopener noreferrer">Формы согласий</a></p>}
     </div>
     <div className={'bar create-actions'+(review?'':' creation-entry')}>
       {error&&<p className="form-error" role="alert">{error}</p>}

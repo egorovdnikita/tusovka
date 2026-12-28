@@ -52,11 +52,12 @@ async function verify(){
   }
   const post=async(path,data)=>(await request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify(data)})).json();
-  const session=await post('/auth-api/session',{});
+  const session=await post('/auth-api/session',{checkBoard:true});
   if(session.revision!==sha)throw Error('Другая версия PHP');
   if(session.documentsReady!==true)throw Error('Редакции документов на сайте не совпадают со сборкой');
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
-  if(!Array.isArray(await post('/board.php',{op:'list'})))throw Error('Лента недоступна');
+  // Проверяем ленту на сервере. Содержимое встреч не нужно передавать в GitHub.
+  if(session.boardReady!==true)throw Error('Лента недоступна');
 }
 if(!await current()){
   console.log('В main уже есть более новый коммит. Пропускаем этот выпуск.');

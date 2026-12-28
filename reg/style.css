@@ -1075,3 +1075,24 @@ body main #seller {scroll-margin-top:36px}
   body main:has(.documents) section {background:var(--surface)}
   body main:has(.documents) :is(p,li) {color:var(--main)}
 }
+
+/* Ссылки на документы доступны до создания профиля. */
+.legal-note {
+  flex:none;
+  color:var(--muted);
+  font:500 14px/20px var(--rounded);
+  text-align:center;
+  text-wrap:pretty;
+  margin:0;
+  padding:4px 12px;
+}
+.legal-note a {
+  color:inherit;
+  text-decoration:underline;
+  text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);
+  text-underline-offset:3px;
+}
+.legal-note a:hover {text-decoration-color:currentColor}
+.legal-note a:focus-visible {outline:2px solid var(--main);outline-offset:3px}
+.feed-documents {display:flex;justify-content:center;flex-wrap:wrap;gap:12px 18px;padding:24px 20px 40px}
+.feed-documents a:last-child {max-width:40ch}

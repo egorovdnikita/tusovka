@@ -8,7 +8,7 @@ const licenses=read(web+'credits.html');
 assert.match(read(web+'index.html'),/<link rel="help" href="\/requisites\.html">/);
 assert.doesNotMatch(template,/\d{12}|[\w.-]+@[\w.-]+\.[a-z]+|v\/[a-f0-9]{20}\//i);
 for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.includes(field));
-for(const id of ['seller','tariffs','agreement','privacy']){
+for(const id of ['seller','tariffs','agreement','privacy','rules','processing','removal','complaints','recommendations']){
   assert.ok(licenses.includes('href="/requisites.html#'+id+'"'));
   assert.ok(template.includes('href="#'+id+'"'));
 }
@@ -20,4 +20,18 @@ for(const page of [template,licenses]){
 }
 assert.equal(JSON.parse(read('deploy/firebase-redirect.example.json')).hosting.redirects
   .find(rule=>rule.source==='/requisites.html').destination,'https://example.com/requisites.html');
-console.log('Проверены ссылки на документы и лицензии');
+for(const id of ['processing','distribution','image']){
+  assert.ok(template.includes('<section id="'+id+'" class="blank">'));
+}
+assert.doesNotMatch(template,/<(?:form|input|textarea|script)\b/i);
+assert.match(template,/https:\/\/__REG_HOST__\/#meeting-/);
+for(const file of ['editor','profile','feed']){
+  const source=read('reg/src/'+file+'.jsx');
+  for(const [,id] of source.matchAll(/(?:requisites\.html#|<DocumentLink id=")([a-z]+)/g)){
+    assert.equal(template.split('id="'+id+'"').length,2,file+': '+id);
+  }
+}
+const publish=read('reg/publish.mjs');
+assert.doesNotMatch(publish,/post\(['"]\/board\.php/);
+assert.match(publish,/session\.boardReady/);
+console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');

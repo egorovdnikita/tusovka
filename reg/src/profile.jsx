@@ -121,6 +121,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
   </form>;
   return <form className="profile-form" onSubmit={submit}>
     <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
+    {login&&enabled&&<p className="legal-note">На почту придёт код входа. Сетевой адрес помогает ограничить частые запросы. <DocumentLink id="privacy">Подробнее</DocumentLink></p>}
     {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
       inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
       required maxLength={254} disabled={busy} value={address} onChange={e=>{
@@ -139,7 +140,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
       </label>
       <label>
         <input type="checkbox" name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}/>
-        <span>Соглашаюсь с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink></span>
+        <span>Подтверждаю ознакомление с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink></span>
       </label>
     </div>:login&&<div className="registration-links">
       <DocumentLink id="agreement">Пользовательское соглашение</DocumentLink>

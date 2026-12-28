@@ -99,5 +99,10 @@ export function Feed({account,profile,status,reload,community,choosing,toggleCom
       <Action onClick={reset}>Все категории</Action>
     </section>}
     {hiddenCount>0 && <button type="button" className="text-btn" onClick={restore}>Вернуть скрытые встречи · {hiddenCount}</button>}
+    <footer className="legal-note feed-documents">
+      <a href="/requisites.html">Правила и документы</a>
+      <a href="/requisites.html#complaints">Сообщить о нарушении</a>
+      <a href="/requisites.html#recommendations">На информационном ресурсе применяются рекомендательные технологии</a>
+    </footer>
   </main>;
 }

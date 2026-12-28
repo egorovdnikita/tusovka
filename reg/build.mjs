@@ -53,7 +53,12 @@ const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/
     <a href="/requisites.html#seller">Реквизиты</a> ·
     <a href="/requisites.html#tariffs">Услуги</a> ·
     <a href="/requisites.html#agreement">Пользовательское соглашение</a> ·
-    <a href="/requisites.html#privacy">Политика конфиденциальности</a>
+    <a href="/requisites.html#privacy">Политика конфиденциальности</a> ·
+    <a href="/requisites.html#rules">Правила сообщества</a> ·
+    <a href="/requisites.html#processing">Формы согласий</a> ·
+    <a href="/requisites.html#removal">Удаление данных</a> ·
+    <a href="/requisites.html#complaints">Жалобы</a> ·
+    <a href="/requisites.html#recommendations">Рекомендации</a>
   </nav>`);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
