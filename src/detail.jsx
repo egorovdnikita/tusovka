@@ -10,6 +10,17 @@ import {LikesContext, Hero} from './cards.jsx';
 import {Story} from './sharing.jsx';
 import {Promotion} from './checkout.jsx';
 import locationLogo from './icons/location-logo.svg';
+import instagram from './icons/instagram-share.svg';
+import telegram from './icons/telegram-share.svg';
+import whatsapp from './icons/whatsapp-share.svg';
+
+function ShareIcons(){
+  return <span className="share-icons" aria-hidden="true">
+    <span><img src={instagram} alt=""/></span>
+    <span><img src={telegram} alt=""/></span>
+    <span className="whatsapp"><img src={whatsapp} alt=""/></span>
+  </span>;
+}
 
 function MeetingActions({item,now,change,like,share}) {
   const group=item.scene?null:groupTarget(item);
@@ -24,7 +35,9 @@ function MeetingActions({item,now,change,like,share}) {
     {item.listed&&!past&&<Button family="static" size="l" fullWidth className="interest" aria-pressed={liked}
       onClick={()=>item.sample?change('likes',id,liked?null:true):like(item)}>
       Я бы пошёл <span className="count"><CheckMark variant="interest"/>{count}</span></Button>}
-    {item.listed&&<Button family="neutral" size="l" fullWidth className="story-entry" onClick={share}>Поделиться</Button>}
+    {item.listed&&<Button family="neutral" size="l" fullWidth className="story-entry" onClick={share} aria-haspopup="dialog">
+      Поделиться<ShareIcons/>
+    </Button>}
   </div>;
 }
 export function Detail({item,notify,like,now,change,reload}) {

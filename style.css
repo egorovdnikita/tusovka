@@ -583,7 +583,17 @@ body:has(.studio) {overflow:hidden}
   --box-ctl-content:var(--main);--box-ctl-fill:white;--box-ctl-border:transparent;
   background:white;color:var(--main);box-shadow:0 2px 6px #0000000a,0 1px 2px #00000008;
 }
-#detail .story-entry {align-self:center;padding-inline:22px;margin:0 auto 20px}
+#detail .story-entry {padding-inline:16px}
+.story-entry .box-button__label {display:inline-flex;align-items:center;justify-content:center;gap:8px;overflow:visible}
+.share-icons {display:flex;align-items:center;flex:none;width:64px;height:24px}
+.share-icons>span {
+  flex:none;width:24px;height:24px;border-radius:50%;overflow:hidden;position:relative;
+  display:grid;place-content:center;box-shadow:0 0 0 2px var(--surface)
+}
+.share-icons>span+span {margin-left:-4px}
+.share-icons img {width:28px;height:28px;max-width:none}
+.share-icons .whatsapp {background:linear-gradient(#60d66a,#20b038)}
+.share-icons .whatsapp img {width:14.56px;height:14.56px}
 #detail .interest .box-button__text {flex:0 1 auto}
 #detail .interest-heart {display:flex;color:var(--color-neutral-400);transition:color .16s ease}
 #detail .interest[aria-pressed=true] .interest-heart {color:var(--color-red-500);animation:like-pop .32s ease-out}
@@ -872,7 +882,7 @@ body>main:has(#agreement)::after {inset:auto 0 0;transform:scaleY(-1)}
 #detail .meeting-actions .box-button {width:100%;height:56px;min-height:56px;box-shadow:none;flex:none;margin:0;border:0;letter-spacing:-.01em;font:600 16px/19px var(--rounded)}
 #detail .meeting-actions .interest {background:var(--main);--box-ctl-content:var(--contrast);color:var(--contrast)}
 #detail .meeting-actions .interest[aria-pressed=true] {background:#008b64;--box-ctl-content:white;color:white}
-#detail .meeting-actions .story-entry {background:var(--surface);color:var(--main);--box-ctl-content:var(--main)}
+#detail .meeting-actions .story-entry {background:var(--surface);color:var(--main);--box-ctl-fill:var(--surface);--box-ctl-content:var(--main)}
 #detail .interest .box-button__label,.count {display:flex;align-items:center;gap:4px}
 [aria-pressed=true] .count {color:white}
 #form {min-height:calc(100% - var(--head));gap:8px}
