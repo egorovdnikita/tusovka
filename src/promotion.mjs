@@ -41,7 +41,7 @@ export function applyChoice(item,choice,now) {
   return {...item,design,promotedUntil:until,promotedAt:until ? activeUntil(item,now)?item.promotedAt:now : 0,
     hasDesign:Boolean(item.hasDesign||price)};
 }
-// Сначала отбираем встречи по поиску и категории. Затем распределяем
+// Сначала отбираем встречи по категории. Затем распределяем
 // закрепления по ленте, сохраняя обычный порядок остальных карточек.
 export function rankFeed(matches,now) {
   const pinned=[],normal=[];

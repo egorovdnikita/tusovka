@@ -103,11 +103,8 @@ export function rankThemes(items) {
 
   return ['', ...ranked.map(s => s.theme)];
 }
-const searchText = value => value.toLowerCase().replaceAll('ё','е').replace(/[‑‐]/g,'-');
-export function matches(item, topic, query) {
-  if (!item.listed || (topic && topic!==item.theme)) return false;
-  const text = searchText([item.title,item.place,themes[item.theme],item.description,item.host].join(' '));
-  return searchText(query.trim()).split(/\s+/).every(word=>text.includes(word));
+export function matches(item,topic) {
+  return !!item.listed && (!topic || topic===item.theme);
 }
 export async function resizePhoto(file,limit=1024*1024) {
   const url = URL.createObjectURL(file);

@@ -115,7 +115,6 @@ function App({restart,logout}) {
   const [hash,setHash] = useState(location.hash);
   const [mobile,setMobile] = useState(compact.matches);
   const [topic,setTopic] = useState('');
-  const [query,setQuery] = useState('');
   const [toast,setToast] = useState('');
   const timer = useRef(), panel = useRef(), previous = useRef();
   const [reports,setReports]=useState(()=>{
@@ -241,7 +240,7 @@ function App({restart,logout}) {
     }
   }
   function reset() {
-    setTopic('');setQuery('');
+    setTopic('');
     scrollFeedToTop();
   }
   async function like(item) {
@@ -335,7 +334,7 @@ function App({restart,logout}) {
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
-      <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{query,setQuery,topic,setTopic,reset,restore}}/>
+      <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{topic,setTopic,reset,restore}}/>
       <nav id="dock" hidden={open&&(mobile||personal||editing)} aria-label="Основная навигация">
         {writing?<form className="quick-title" onSubmit={event=>{
           event.preventDefault();

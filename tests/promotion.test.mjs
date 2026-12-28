@@ -34,7 +34,7 @@ test('Закрытая встреча не продвигается и не по
   assert.equal(result.promotedUntil,0);
   assert.equal(result.design,'aurora');
   assert.equal(quote(privateItem,choice,now).price,29);
-  assert.equal(matches(result,'',''),false);
+  assert.equal(matches(result,''),false);
   assert.deepEqual(offers(privateItem,now),[]);
 });
 test('Время Якутска ограничивает срок, при скором начале нет тарифа на сутки',()=>{

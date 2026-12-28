@@ -1,11 +1,11 @@
 import {Avatar,Glyph} from './person.jsx';
 import {staticDemo} from '../src/api.mjs';
-import {createElement, useState, Fragment as ReactFragment, useLayoutEffect, useRef, Button} from '../vendor/ui.js';
+import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef, Button} from '../vendor/ui.js';
 import {communities} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
 import {rankThemes, matches, themes} from '../src/meetings.mjs';
-import {board, previewBoard, icon, CategoryIcon, Action} from './ui.jsx';
+import {board, icon, CategoryIcon, Action} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 
 function CommunityMark({place}) {
@@ -14,15 +14,13 @@ function CommunityMark({place}) {
     : <span className="place-mark" data-school={place.id}>{icon(place.icon||'square-academic-cap',20)}</span>;
 }
 
-function CommunityTitle({current,open,toggle,profile,go,search,showSearch,mockOnly}) {
+function CommunityTitle({current,open,toggle,profile,go}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
     <h1 className="sr-only">Тусовки</h1>
     <button type="button" className="select-community" title={current.name} aria-haspopup="dialog"
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
-    {mockOnly&&<span className="demo-flag">Демо</span>}
-    <button className="show-search" type="button" aria-label="Поиск встреч" aria-expanded={search} onClick={()=>showSearch(!search)}>{icon('magnifier',20)}</button>
     <button className="profile-link" type="button" aria-label="Профиль" onClick={()=>go('#mine')}><Avatar person={profile}/></button>
   </div>;
 }
@@ -80,42 +78,29 @@ function CategoryStrip({items,topic,setTopic}) {
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
   </nav>;
 }
-export function Feed({profile,status,reload,createMeeting,community,choosing,toggleCommunity,items,active,go,inert,query,setQuery,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
-  const [search,showSearch]=useState(false);
-  const results = items.filter(item=>matches(item,topic,query));
+export function Feed({profile,status,reload,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
+  const results=items.filter(item=>matches(item,topic));
   const examples=results.filter(item=>item.scene);
   const real=rankFeed(relevance(results.filter(item=>!item.scene),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} mockOnly={!!examples.length&&!real.length} open={choosing} toggle={toggleCommunity} {...{go,profile,search}} showSearch={on=>{showSearch(on);if(!on)setQuery('');}}/>
-      {search&&<div className="search">
-        {icon('magnifier',22)}
-        <input autoFocus id="query" type="search" placeholder="Поиск встреч" aria-label="Поиск встреч"
-          maxLength={100} value={query} onChange={e=>setQuery(e.target.value)}
-          onKeyDown={e=>{if(e.key==='Escape'){setQuery('');showSearch(false);}}}/>
-      </div>}
+      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} {...{go,profile}}/>
       <CategoryStrip key={community.id} {...{items,topic,setTopic}}/>
-      <div className="feed-status" hidden={!search&&!status&&!staticDemo} role="status">
-        <span>{staticDemo?'Демо · встречи вымышлены':status || (board?previewBoard?'Проверка · локально':'Афиша Якутска':'Локальный сервер')}</span>
-        {staticDemo && <a href={new URL('../credits.html',import.meta.url).href}>Лицензии</a>}
-        {!staticDemo && status && status!=='Загрузка…' && <button type="button" onClick={reload}>Повторить</button>}
-        {!staticDemo && !status && <button type="button" onClick={()=>go('#mine')}>Мои встречи</button>}
-        {!staticDemo && !status && <button type="button" className="reload-feed" onClick={reload}>Обновить</button>}
-      </div>
+      {status&&<div className="feed-status" role="status">
+        <span>{status}</span>
+        {status!=='Загрузка…'&&<button type="button" onClick={reload}>Повторить</button>}
+      </div>}
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
     <section id="list" aria-label="Публичные встречи">
       {real.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
-      {examples.length>0&&real.length>0&&<h2 className="mock-label">Примеры встреч</h2>}
       {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
     </section>
-    {!!examples.length&&!real.length&&<p className="mock-label">Демо · встречи вымышлены</p>}
-    {board && !status && !items.length && !topic && !query ? <section id="empty">
+    {board && !status && !items.length && !topic ? <section id="empty">
       <h2>Пока нет встреч</h2><p>Создайте первую встречу или выберите другую ленту.</p>
-      <Action onClick={createMeeting}>Создать встречу</Action>
     </section> : !results.length && !status && <section id="empty">
-      <h2>Встреч не нашлось</h2><p>Выберите другую категорию или измените запрос.</p>
-      <Action onClick={reset}>Сбросить фильтры</Action>
+      <h2>Встреч не нашлось</h2><p>Выберите другую категорию.</p>
+      <Action onClick={reset}>Все категории</Action>
     </section>}
     {hiddenCount>0 && <button type="button" className="text-btn" onClick={restore}>Вернуть скрытые встречи · {hiddenCount}</button>}
   </main>;

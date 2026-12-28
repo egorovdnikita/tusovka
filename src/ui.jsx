@@ -14,7 +14,7 @@ export const compact = matchMedia('(max-width:979px)');
 export function designOf(item) {
   return Object.hasOwn(designs,item.design)?item.design:'plain';
 }
-export const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={['magnifier','alt-arrow-right'].includes(name)?'linear':'bold'}/>;
+export const icon = (name,size=20) => <Icon name={name} size={size} iconStyle={name==='alt-arrow-right'?'linear':'bold'}/>;
 export function CategoryIcon({theme}) {
   return <span className={'category '+theme}><Icon name={themeIcons[theme]} size={16}/></span>;
 }
