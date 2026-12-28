@@ -11,13 +11,14 @@ test('В бесплатный выпуск попадает только гот�
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const out=join(root,'release'),origin='https://preview.example.workers.dev';
   const put=(file,text)=>writeFileSync(join(root,file),text);
-  put('footer.html','<footer><a href="/requisites.html">Услуги</a></footer>');
-  put('footer.css','<style>#site-info{display:flex}</style>');
+  put('footer.css','<style>\n.person-avatar[data-scene="stories"]{background:red}\n.place-mark[data-school="college"]{background-image:url(data:image/png;base64,AA==)}.place-mark[data-school="college"] svg{visibility:hidden}\n</style>');
   put('private.txt','Не переносить');
   const template='<link href="v/'+'a'.repeat(20)+'/style.css">';
   put('requisites.html',template+'__NAME__');
   await assert.rejects(freeRelease(origin,out,root),/реквизитов/);
   put('requisites.html',template+'Пример');
+  await assert.rejects(freeRelease(origin,out,root),/реквизитов/);
+  put('requisites.html',template+'<main><header></header><h2 id="seller">Пример</h2><section id="tariffs"></section><section id="agreement"></section></main>');
   assert.equal(await freeRelease(origin,out,root),29);
   const site=join(out,'site/public');
   assert.deepEqual(readdirSync(site).sort(),['index.html','requisites.html','v']);
@@ -31,8 +32,19 @@ test('В бесплатный выпуск попадает только гот�
   assert.ok(Object.keys(linked.metafile.inputs).every(name=>name.startsWith(version)));
   assert.doesNotMatch(linked.outputFiles[0].text,/localhost:|api\.example\.com|data-test-payments/);
   assert.ok(read('requisites.html').includes(version+'style.css'));
-  // Подвал должен прокручиваться с лентой, иначе он останется за границей мобильного окна.
-  assert.match(read('index.html'),/<div id="page-scroll">\s*<div id="root">[^<]*<\/div>\s*<footer>.*href="\/requisites.html".*<\/footer>\s*<\/div>/);
+  assert.match(read('index.html'),/<link rel="help" href="\/requisites.html">/);
+  assert.doesNotMatch(read('index.html'),/<footer|data-scene|mock-cover/);
+  assert.match(read('index.html'),/data-school="college"\] svg\{visibility:hidden\}/);
+  const documents=read('requisites.html');
+  for(const id of ['licenses','seller','tariffs','agreement']){
+    assert.ok(documents.includes('href="#'+id+'"'));
+    assert.ok(documents.includes('id="'+id+'"'));
+  }
+  assert.ok(documents.includes(version+'assets/Box-UI-LICENSE.txt'));
+  assert.doesNotMatch(linked.outputFiles[0].text,/Страшилки в 502|Леха Терминатор|Уно на кухне|целый пакет карасей/);
+  const plain=join(root,'plain');
+  await freeRelease(origin,plain);
+  assert.doesNotMatch(readFileSync(join(plain,'site/public/index.html'),'utf8'),/requisites\.html/);
   assert.doesNotMatch(readFileSync(join(out,'worker.js'),'utf8'),/promotion_orders|yookassa/i);
   await assert.rejects(freeRelease(origin,out,root),{code:'EEXIST'});
 });
