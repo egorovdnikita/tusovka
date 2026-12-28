@@ -10,6 +10,6 @@ node reg/build.mjs
 node reg/tests/documents.mjs
 node reg/tests/monitor.mjs
 for f in reg/php/*.php reg/receiver.php .data/reg/web/live.php; do php -l "$f" >/dev/null; done
-for t in board rate receiver consent personal moderation security backup; do
-    php -d disable_functions=mail,exec,system,shell_exec,passthru,proc_open,popen "reg/tests/$t.php"
+for t in board rate receiver consent personal moderation security backup remote-backup; do
+    php -d disable_functions=mail,curl_exec,exec,system,shell_exec,passthru,proc_open,popen "reg/tests/$t.php"
 done

@@ -68,7 +68,7 @@ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>',
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
 put('credits.html',credits.replace('</main>',notices+'</main>'));
 const header='<?php\ndeclare(strict_types=1);';
-const lib=['Security','Accounts','Moderation','Board','storage','dispatch','Backup'].map(name=>{
+const lib=['Security','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);

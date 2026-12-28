@@ -38,3 +38,11 @@ node_modules/
 # Приватная конфигурация REG.RU
 /auth/reg/config.php
 /tusovka-private/
+
+# Приватные настройки и архивы резервного копирования
+object-storage.json
+object-storage.pending
+email.key
+*.tvs
+*.sqlite
+*.sqlite-*

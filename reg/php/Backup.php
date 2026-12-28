@@ -25,7 +25,8 @@ final class Backup {
             if (!preg_match('/^[0-9]{10}$/D',$when)||!ctype_digit($size)) return false;
             $archive=$dir.'/'.$when.'.tvs';
             return $when<=$now && $now-$when<30*3600 && self::privateFile($archive)
-                && (int)$size>0 && filesize($archive)===(int)$size;
+                && (int)$size>0 && filesize($archive)===(int)$size
+                && RemoteBackup::ready($base,$when.' '.$size);
         } catch (Throwable) { return false; }
     }
 
@@ -134,7 +135,8 @@ final class Backup {
         $pending=$dir.'/encrypted.tmp';
         $test=$dir.'/check.tmp';
         $status=$dir.'/verified.tmp';
-        $temps=[$snapshot,$pending,$test,$status];
+        $temps=[$snapshot,$pending,$test,$status,$dir.'/uploaded.tmp'];
+        $localReady=false;
         try {
             foreach ($temps as $tmp) {
                 self::ensure(!is_link($tmp));
@@ -167,8 +169,10 @@ final class Backup {
                 self::ensure(self::privateFile("$dir/$name")&&unlink("$dir/$name"));
             }
             if (file_exists($dir.'/failed')) self::ensure(unlink($dir.'/failed'));
+            $localReady=true;
+            RemoteBackup::upload($base,$record);
         } catch (Throwable $e) {
-            if ($command==='backup' && !file_exists($dir.'/failed')) {
+            if ($command==='backup' && !$localReady && !file_exists($dir.'/failed')) {
                 $marker=@fopen($dir.'/failed','xb');
                 if ($marker) fclose($marker);
             }
