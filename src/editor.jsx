@@ -1,4 +1,5 @@
 import {Glyph} from './person.jsx';
+import {enabled as phoneEnabled} from './phone.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {staticDemo} from '../src/api.mjs';
 import {boardLastDate} from '../src/validation.mjs';
@@ -32,6 +33,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
   useCreationViewport();
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
+  const draftOnly=board&&!phoneEnabled;
   const [pendingPhoto,setPendingPhoto]=useState(false);
   const list=useRef();
   const [title,setTitle]=useState(seed.title||'');
@@ -173,6 +175,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
     </div>
     <div className={'bar create-actions'+(review?'':' creation-entry')}>
       {error&&<p className="form-error" role="alert">{error}</p>}
+      {draftOnly&&review&&!error&&<small role="status">Для публикации нужен подтверждённый профиль. Пока можно сохранить черновик в этой вкладке.</small>}
       {staticDemo&&<small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
       {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?source:''} removePhoto={clearPhoto}
         nextLabel={stage==='title'?'Указать место':stage==='place'?'Выбрать дату и время':'Проверить встречу'}
@@ -183,7 +186,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
             required maxLength={120} enterKeyHint="next" aria-label="Где встречаемся?" placeholder="Где встречаемся?"/>:schedule}
       </EntryRow>}
       {review&&(ready||staticDemo)&&<Action type="submit" disabled={busy||staticDemo} startIcon={<Glyph name="check" size={24}/>}>
-        {staticDemo?'Сохранение недоступно':busy?'Обработка…':'Опубликовать'}
+        {staticDemo?'Сохранение недоступно':busy?'Обработка…':draftOnly?'Сохранить черновик':'Опубликовать'}
       </Action>}
     </div>
   </form>;

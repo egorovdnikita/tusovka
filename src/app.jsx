@@ -246,7 +246,7 @@ function App({restart,logout}) {
   }
   function go(next) {
     if(joining)stopJoining();
-    if(next==='#mine')setStep(account.user||localProfile?'view':account.expires?'account':'phone');
+    if(next==='#mine')setStep(account.user||localProfile?'view':!phoneEnabled?'edit':account.expires?'account':'phone');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
     const editor=next==='#communities' && editing ? editorHash : undefined;
@@ -284,7 +284,13 @@ function App({restart,logout}) {
     const draft=publicationDraft(data,seed?.draftId);
     setSaved(draft);
     setSeed(draft);
-    if(!rememberPublication(draft))notify('Черновик сохранён до обновления страницы.',5000);
+    const stored=rememberPublication(draft);
+    if(!phoneEnabled){
+      leavePanel();
+      notify(stored?'Черновик сохранён в этой вкладке':'Черновик сохранён до обновления страницы',4000);
+      return;
+    }
+    if(!stored)notify('Черновик сохранён до обновления страницы.',5000);
     if(account.user)return sendDraft(draft,account.user);
     intent.current=draft;
     setJoining(true);

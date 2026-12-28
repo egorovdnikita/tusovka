@@ -32,7 +32,10 @@ test('В бесплатный выпуск попадает только гот�
   assert.ok(Object.keys(linked.metafile.inputs).every(name=>name.startsWith(version)));
   assert.doesNotMatch(linked.outputFiles[0].text,/localhost:|api\.example\.com|data-test-payments/);
   const app=read(version+'assets/app.js');
-  assert.match(app,/Опубликовать/);
+  assert.match(app,/Сохранить черновик/);
+  assert.doesNotMatch(read('index.html'),/data-phone=|data-fixture=|data-deployment="review"/);
+  assert.doesNotMatch(app,/Демо-номер|Тестовый участник|СМС не отправляются/);
+  assert.match(read(version+'src/api.mjs'),/if\(!ticket\)throw Error/);
   assert.doesNotMatch(app,/Подробности и оформление|Оформить встречу|Ссылка на группу · необязательно|Заполнить из Telegram|event-extra|highlight-action/);
   assert.ok(read('requisites.html').includes(version+'style.css'));
   assert.match(read('index.html'),/<link rel="help" href="\/requisites.html">/);

@@ -159,6 +159,7 @@ export const api={
   watch:options=>watch(null,options),
   watchDetail:watch,
   async save(input,ticket){
+    if(!ticket)throw Error('Для публикации подтвердите профиль.');
     const {image,appearance,author,...other}=input;
     const fields=validate(other);
     if(ticket)fields.ticket=ticket;
