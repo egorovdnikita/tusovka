@@ -86,17 +86,9 @@ test('Два посетителя с одного IP · закрытая зап�
   assert.equal((await call(path,b,'PUT',item,match)).status,404);
   assert.equal((await call(path,b,'DELETE',undefined,match)).status,404);
   assert.equal((await call(path+'/reports',b,'POST',{reason:reasons[0]},match)).status,404);
-  assert.equal((await call(path,a,'PUT',{...item,listed:true},match)).status,200);
-  const other=await (await call(board,b)).json();
-  assert.equal(other.mine,false);
-  assert.equal('owner' in other,false);
-  assert.equal((await call(other.photo.slice(5),b)).status,200);
-  const v2={'If-Match':'"2"'};
-  assert.equal((await call(path,b,'PUT',item,v2)).status,403);
-  assert.equal((await call(path,b,'DELETE',undefined,v2)).status,403);
-  assert.equal((await call(path,a,'PUT',item,v2)).status,200);
-  assert.equal((await call(other.photo.slice(5),b)).status,404);
+  assert.equal((await call(path,a,'PUT',{...item,listed:true},match)).status,409);
   assert.equal((await call(board,b)).status,404);
+  assert.equal((await call(photo.slice(5),b)).status,404);
   env.VISITORS='off';
   assert.equal((await call(path,a)).status,503);
   env.VISITORS='enabled';
@@ -105,6 +97,26 @@ test('Два посетителя с одного IP · закрытая зап�
   assert.equal((await call(path,a)).status,401);
   assert.equal((await call(path,await open())).status,404);
 });
+test('Публикация · всем доступна карточка с фото, правки доступны только автору',async t=>{
+  const {call,open}=setup(t);
+  const a=await open(),b=await open();
+  const match={'If-Match':'"1"'};
+  const published={...item,title:'Открытая встреча',listed:true};
+  const post=await call('meetings',a,'POST',published);
+  assert.equal(post.status,201);
+  const shared=(await post.json()).id;
+  const publicPath='meetings/'+shared;
+  const other=await (await call('board/'+shared,b)).json();
+  assert.equal(other.mine,false);
+  assert.equal('owner' in other,false);
+  assert.equal((await call(other.photo.slice(5),b)).status,200);
+  assert.equal((await call(publicPath,b,'PUT',item,match)).status,403);
+  assert.equal((await call(publicPath,b,'DELETE',undefined,match)).status,403);
+  assert.equal((await call(publicPath,a,'PUT',{...published,listed:false},match)).status,200);
+  assert.equal((await call(other.photo.slice(5),b)).status,404);
+  assert.equal((await call('board/'+shared,b)).status,404);
+});
+
 test('Посетитель · ограничения выдачи и истечение через 14 дней без собственных встреч',async t=>{
   let now=Date.UTC(2026,11,27);
   const {open,call,issue,sql}=setup(t,createWorker({clock:()=>now}));
@@ -178,7 +190,7 @@ test('Автор · встреча на 13-й день, возврат посл�
     assert.equal((await call(first.photo.slice(5),who)).status,404);
   }
   const {pixels,...fields}=item;
-  const edit={...fields,keepPhoto:true,date:future(now,90),listed:true};
+  const edit={...fields,keepPhoto:true,date:future(now,90),listed:false};
   const match={'If-Match':'"1"'};
   assert.equal((await call(path,b,'PUT',edit,match)).status,404);
   assert.equal((await call(path,a,'PUT',{...edit,date:future(now,91)},match)).status,400);
@@ -187,7 +199,7 @@ test('Автор · встреча на 13-й день, возврат посл�
   const duration=104*day+10*3600000;
   assert.equal((await session()).remainingMs,duration);
   assert.equal((await call('review',a)).status,403);
-  assert.equal((await call(path,b,'DELETE',undefined,{'If-Match':'"2"'})).status,403);
+  assert.equal((await call(path,b,'DELETE',undefined,{'If-Match':'"2"'})).status,404);
   assert.equal((await call('session',b,'DELETE')).status,204);
   assert.equal((await call('session',b)).status,401);
   now+=duration-1;

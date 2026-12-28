@@ -131,6 +131,7 @@ export function repository(db,now,grant){
     if(!uploads&&current?.photo&&!keepPhoto)fail(409,'Изменение встречи с фото временно отключено.');
     if(pixels!==undefined&&uploads!=='pixels')fail(422,'Загрузка обложек отключена.');
     const {image,...fields}=validate(data,now);
+    if(current&&!current.listed&&fields.listed)fail(409,'Нельзя опубликовать ранее закрытую встречу.');
     Object.assign(fields,freeAppearance(fields,appearance,now,current));
     if(grant?.actor.startsWith('visitor:')&&fields.date>boardLastDate(now))
       fail(400,'Выберите дату в пределах 90 дней.');
