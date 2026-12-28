@@ -264,7 +264,7 @@ function App({restart,logout}) {
     if(item.listed)reset();
     tick(Date.now());
     if(location.hash==='#create'||location.hash.startsWith('#draft='))go('#meeting-'+item.id);
-    notify(original?'Изменения сохранены':item.listed?(board?'Встреча добавлена в общую ленту':'Опубликовано на локальном сервере'):'Встреча сохранена для вас');
+    notify(original?'Изменения сохранены':'Встреча опубликована');
   }
   useEffect(()=>{
     const resize = ()=>setMobile(compact.matches);

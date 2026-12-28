@@ -37,7 +37,8 @@ export function Editor({publish,now,hidden,seed={}}) {
   }));
   const formRef=useRef();
   const [placeName,setPlaceName] = useState(seed.place||'');
-  const [listed,setListed] = useState(!!seed.listed);
+  // Правки существующей записи никогда не меняют её видимость.
+  const listed=seed.original?seed.original.listed===true:true;
   // null оставляет обложку на сервере, пустая строка удаляет её.
   const [photo,setPhoto] = useState(board&&seed.original?.photo?null:seed.image||'');
   const keepPhoto=photo===null;
@@ -148,11 +149,6 @@ export function Editor({publish,now,hidden,seed={}}) {
         onClick={()=>setShowStudio(true)}>{free?styleLabel||'Оформить встречу':'Предпросмотр оформления'}</Action>
       {board&&<small>Фото 256 × 256. Загружайте только свои снимки. Встречу можно запланировать на 90 дней вперёд.</small>}
     </fieldset>
-    <label className="toggle">
-      <span>{staticDemo?'Предпросмотр в общей ленте':'Показать в общей ленте'}</span>
-      <input name="listed" type="checkbox" role="switch" checked={listed} onChange={e=>{setListed(e.target.checked);}}/>
-    </label>
-    <small>{staticDemo?'Переключатель меняет только предпросмотр.':board?(listed?'Сведения о встрече увидят все посетители. Не публикуйте личные данные.':'Закрытая встреча видна только в этом браузере.'):listed?'Встреча появится в ленте на этом компьютере.':'Только для этой сессии. Доступ исчезнет после очистки cookie или через 30 дней с начала сессии.'} Время по Якутску.</small>
     <div className="bar create-actions">
       {error && <p className="form-error" role="alert">{error}</p>}
       {staticDemo && <small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
