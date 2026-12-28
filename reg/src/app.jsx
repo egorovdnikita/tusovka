@@ -388,7 +388,7 @@ function App({restart,logout}) {
       {mine && !personal && !login && <section className="mine">
         {board&&api.moderator&&<small>Вход модератора действует до 15 минут.</small>}
         {board&&api.signedIn&&<Button family="neutral" size="s" onClick={logout}>Выйти</Button>}
-        {board && <a href={new URL('../credits.html',import.meta.url).href}>Лицензии</a>}
+        {board && <a href={new URL('../requisites.html',import.meta.url).href}>Лицензии</a>}
         {board && api.moderator && <ReviewQueue reload={reload}/>}
         {status && <p role="alert">{status}</p>}
         {created.filter(i=>i.mine).map(item=><div key={item.id}>

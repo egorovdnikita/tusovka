@@ -161,7 +161,7 @@ export function ProfileMenu({onLogout,notify}){
       <Glyph name="menu-dots" size={24}/>
     </button>
     {open&&<nav className="profile-settings" id="profile-settings" aria-label="Профиль и документы">
-      <a href={info||new URL('../credits.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
+      <a href={info||new URL('../requisites.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
       {onLogout&&<button type="button" disabled={busy} onClick={signOut}>
         <Glyph name="logout" size={24}/>Выйти из профиля
       </button>}

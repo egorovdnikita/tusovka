@@ -3,7 +3,7 @@
     "redirects": [
       {
         "source": "/requisites.html",
-        "destination": "https://example.com/credits.html",
+        "destination": "https://example.com/requisites.html",
         "type": 301
       },
       {

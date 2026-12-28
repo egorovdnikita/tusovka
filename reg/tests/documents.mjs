@@ -1,0 +1,23 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+
+const read=file=>readFileSync(file,'utf8');
+const web='.data/reg/web/';
+const template=read('reg/documents.html');
+const licenses=read(web+'credits.html');
+assert.match(read(web+'index.html'),/<link rel="help" href="\/requisites\.html">/);
+assert.doesNotMatch(template,/\d{12}|[\w.-]+@[\w.-]+\.[a-z]+|v\/[a-f0-9]{20}\//i);
+for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.includes(field));
+for(const id of ['seller','tariffs','agreement']){
+  assert.ok(licenses.includes('href="/requisites.html#'+id+'"'));
+  assert.ok(template.includes('href="#'+id+'"'));
+}
+for(const page of [template,licenses]){
+  for(const [,path,id] of page.matchAll(/href="([^"#]*)#([^"]+)"/g)){
+    const target=path==='/credits.html'?licenses:path==='/requisites.html'?template:page;
+    assert.equal(target.split('id="'+id+'"').length,2,'Проверить ссылку '+path+'#'+id);
+  }
+}
+assert.equal(JSON.parse(read('deploy/firebase-redirect.example.json')).hosting.redirects
+  .find(rule=>rule.source==='/requisites.html').destination,'https://example.com/requisites.html');
+console.log('Проверены ссылки на документы и лицензии');

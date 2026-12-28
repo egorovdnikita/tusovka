@@ -38,7 +38,13 @@ put(prefix+'.js',js);
 put(prefix+'.css',css);
 const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix);
 put('index.html',html);
-const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/g,'href="#$1"');
+const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/g,'href="#$1"')
+  .replace('<h1>Лицензии</h1>',`<h1>Лицензии</h1>
+  <nav aria-label="Документы">
+    <a href="/requisites.html#seller">Реквизиты</a> ·
+    <a href="/requisites.html#tariffs">Услуги</a> ·
+    <a href="/requisites.html#agreement">Пользовательское соглашение</a>
+  </nav>`);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
 put('credits.html',credits.replace('</main>',notices+'</main>'));

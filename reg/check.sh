@@ -7,6 +7,7 @@ TEST_PATH=$(cd "$TEST_PATH" && pwd -P)
 export TEST_PATH
 trap 'case "$TEST_PATH" in */tusovka-live.????????) rm -r -- "$TEST_PATH";; esac' EXIT
 node reg/build.mjs
+node reg/tests/documents.mjs
 for f in reg/php/*.php reg/receiver.php .data/reg/web/live.php; do php -l "$f" >/dev/null; done
 for t in board rate receiver; do
     php -d disable_functions=mail,exec,system,shell_exec,passthru,proc_open,popen "reg/tests/$t.php"
