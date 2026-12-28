@@ -70,7 +70,7 @@ export function MeetingMenu({item,edit,remove,report,mobile,repeat,notify}) {
               dismiss();
               copyText(location.origin+location.pathname+'#meeting-'+item.id,staticDemo||board?'Ссылка скопирована':'Ссылка для этого компьютера скопирована',notify);
             }}>Скопировать ссылку</Button>}
-          {!item.snapshot && <Button family="neutral" size="s" className="flag-item" startIcon={icon('repeat',18)}
+          {item.listed && !item.snapshot && <Button family="neutral" size="s" className="flag-item" startIcon={icon('repeat',18)}
             onClick={()=>{dismiss();repeat(item);}}>Повторить встречу</Button>}
           {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();edit(item);}}>Изменить встречу</Button>}
           {item.mine && <Button family="neutral" size="s" className="flag-item" onClick={()=>{dismiss();remove(item);}}>Удалить встречу</Button>}
