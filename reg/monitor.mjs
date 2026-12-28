@@ -36,7 +36,7 @@ export async function monitor(origin,request=fetch){
   }
 }
 
-if(import.meta.url===pathToFileURL(process.argv[1]).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   for(let attempt=1;attempt<=3;attempt++){
     try {
       await monitor(process.env.REG_ORIGIN);

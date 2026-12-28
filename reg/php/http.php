@@ -38,6 +38,7 @@ function runMaintenance(array $args):int {
         $cause=match(true) {
             !extension_loaded('sodium')=>'sodium',
             !extension_loaded('pdo_sqlite')=>'pdo_sqlite',
+            !method_exists('SQLite3','backup')=>'sqlite3',
             $e instanceof PDOException=>'sqlite',
             default=>'storage'
         };

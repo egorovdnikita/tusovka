@@ -45,11 +45,18 @@ final class Backup {
     }
 
     private static function snapshot(string $base,string $file):void {
-        $source=openLive($base,false);
+        openLive($base,false); // Проверка пути, прав, журналов и версии схемы.
         self::ensure(!file_exists($file)&&!is_link($file));
-        // SQLite читает согласованное состояние, в том числе при работающем журнале WAL.
-        $source->prepare('VACUUM INTO ?')->execute([$file]);
-        unset($source);
+        // Online Backup API работает и в SQLite 3.26 на хостинге. Сам источник открыт только для чтения.
+        $source=new SQLite3($base.'/tusovka-v1.sqlite',SQLITE3_OPEN_READONLY);
+        $target=new SQLite3($file,SQLITE3_OPEN_READWRITE|SQLITE3_OPEN_CREATE);
+        try {
+            $source->busyTimeout(5000);
+            self::ensure($source->backup($target));
+        } finally {
+            $target->close();
+            $source->close();
+        }
         $copy=self::database($file);
         foreach (self::transientTables($copy) as $table) {
             $copy->exec("DELETE FROM $table");
