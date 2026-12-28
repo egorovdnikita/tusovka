@@ -32,6 +32,7 @@ export function CommunityList({current,select}) {
     {communities.map((place,i)=><ReactFragment key={place.id}>
       {place.section && communities[i-1]?.section!==place.section && <h3>{place.section}</h3>}
       <button type="button" aria-pressed={current.id===place.id} data-community={place.id}
+        title={current.id===place.id&&!staticDemo?'Обновить ленту':undefined}
         onClick={()=>select(place)}>
         <CommunityMark place={place}/>
         <span>{place.name}{place.about && <small>{place.about}</small>}</span>

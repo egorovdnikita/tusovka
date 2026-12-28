@@ -72,7 +72,7 @@ function App({restart,logout}) {
   const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
   function selectCommunity(place){
     close();
-    if(community.id===place.id)return;
+    if(community.id===place.id){reload();return;}
     setCommunity(place);reset();
     if(board)return;
     try{localStorage.setItem('tusovki-community',place.id);}catch{}
