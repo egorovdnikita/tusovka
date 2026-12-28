@@ -14,29 +14,36 @@ function reject(int $status,string $error,int $retry=0):never {
     echo json_encode(['error'=>$error,'retryAfter'=>$retry]);
     exit;
 }
-function liveStorage(string $home):array {
+function privateStorage(string $home):array {
     umask(0077);
     $base=$home.'/tusovka-live-v1';
-    if (!file_exists($base) && !is_link($base) && !@mkdir($base,0700) && !is_dir($base)) throw new RuntimeException();
     if (!is_dir($base)||is_link($base)||realpath($base)!==$base||(fileperms($base)&0077)!==0) throw new RuntimeException();
     if (ini_set('open_basedir',$base)===false || ini_get('open_basedir')!==$base) throw new RuntimeException();
     $file=$base.'/email.key';
-    $db=$base.'/tusovka-v1.sqlite';
-    if (is_link($file)||is_link($db)) throw new RuntimeException();
-    if (!file_exists($file)) {
-        if (file_exists($db)) throw new RuntimeException();
-        $out=@fopen($file,'xb');
-        if (!$out) throw new RuntimeException();
-        try {
-            if (!flock($out,LOCK_EX)||fwrite($out,random_bytes(32))!==32||!fflush($out)) throw new RuntimeException();
-        } finally { fclose($out); }
-    }
     clearstatcache(true,$file);
     if (is_link($file)||!is_file($file)||realpath($file)!==$file||stat($file)['nlink']!==1||
         (fileperms($file)&0077)!==0||filesize($file)!==32) throw new RuntimeException();
     $pepper=file_get_contents($file);
     if (!is_string($pepper)||strlen($pepper)!==32) throw new RuntimeException();
-    return [openLive($base),$pepper];
+    return [$base,$pepper];
+}
+function runMaintenance(array $args):int {
+    try {
+        if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
+        [$base,$secret]=privateStorage(dirname(__DIR__,2));
+        Backup::run($base,$secret,$args[1]??'',$args[2]??'');
+        return 0;
+    } catch (Throwable $e) {
+        // Не выводим исключение, пути, содержимое базы или аргументы команды.
+        $cause=match(true) {
+            !extension_loaded('sodium')=>'sodium',
+            !extension_loaded('pdo_sqlite')=>'pdo_sqlite',
+            $e instanceof PDOException=>'sqlite',
+            default=>'storage'
+        };
+        fwrite(STDERR,"Backup failed: $cause\n");
+        return 1;
+    }
 }
 function runLive():void {
     $route=validateRequest($_SERVER);
@@ -68,7 +75,8 @@ function runLive():void {
         // Вход и изменение существующих профилей должны работать и во время замены документов.
         if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy']);
     }
-    [$db,$pepper]=liveStorage($home);
+    [$base,$pepper]=privateStorage($home);
+    $db=openLive($base,false);
     $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting)=>deliver($mode,$address,$code,$deleting),$operator);
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
@@ -77,6 +85,7 @@ function runLive():void {
         if ($token==='' && $data===['checkBoard'=>true]) {
             // Та же выборка, что при открытии ленты, без выдачи карточек проверке выпуска.
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
+            $out['backupReady']=Backup::ready($base,time());
         }
     }
     // Редактирование уже созданного профиля не переустанавливает cookie в другой вкладке.

@@ -1,0 +1,174 @@
+<?php
+declare(strict_types=1);
+
+// Архив и пробное восстановление доступны только обработчику командной строки.
+final class Backup {
+    private const CHUNK=65536;
+    private const KEEP=7;
+    private const EPHEMERAL=['tvs_email_sessions','tvs_email_challenges','tvs_email_sends'];
+
+    private static function ensure(bool $ok):void {
+        if (!$ok) throw new RuntimeException('Проверка резервной копии не пройдена');
+    }
+
+    private static function privateFile(string $path):bool {
+        return !is_link($path) && is_file($path) && stat($path)['nlink']===1 && (fileperms($path)&0077)===0;
+    }
+
+    public static function ready(string $base,int $now):bool {
+        try {
+            $dir=$base.'/backups';
+            $status=$dir.'/verified';
+            if (is_link($dir)||!is_dir($dir)||(fileperms($dir)&0077)||!self::privateFile($status)
+                ||filesize($status)>128||file_exists($dir.'/failed')) return false;
+            [$when,$size]=explode(' ',(string)file_get_contents($status))+['',''];
+            if (!preg_match('/^[0-9]{10}$/D',$when)||!ctype_digit($size)) return false;
+            $archive=$dir.'/'.$when.'.tvs';
+            return $when<=$now && $now-$when<30*3600 && self::privateFile($archive)
+                && (int)$size>0 && filesize($archive)===(int)$size;
+        } catch (Throwable) { return false; }
+    }
+
+    private static function database(string $file):PDO {
+        self::ensure(self::privateFile($file)&&filesize($file)>0);
+        $db=new PDO('sqlite:'.$file,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $db->exec('PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; PRAGMA secure_delete=ON; PRAGMA journal_mode=MEMORY');
+        self::ensure((int)$db->query('PRAGMA user_version')->fetchColumn()===1);
+        return $db;
+    }
+
+    private static function transientTables(PDO $db):array {
+        $tables=self::EPHEMERAL;
+        if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_request_limits'")->fetchColumn())
+            $tables[]='tvs_request_limits';
+        return $tables;
+    }
+
+    private static function snapshot(string $base,string $file):void {
+        $source=openLive($base,false);
+        self::ensure(!file_exists($file)&&!is_link($file));
+        // SQLite читает согласованное состояние, в том числе при работающем журнале WAL.
+        $source->prepare('VACUUM INTO ?')->execute([$file]);
+        unset($source);
+        $copy=self::database($file);
+        foreach (self::transientTables($copy) as $table) {
+            $copy->exec("DELETE FROM $table");
+        }
+        $copy->exec('VACUUM');
+    }
+
+    private static function inspect(string $path,string $secret):void {
+        $db=self::database($path);
+        $db->exec('PRAGMA query_only=ON');
+        self::ensure($db->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN)===['ok']);
+        self::ensure($db->query('PRAGMA foreign_key_check')->fetch()===false);
+        $db->query('SELECT id,email_hash,name,emoji FROM tvs_email_users LIMIT 0');
+        $db->query('SELECT id,reason,member_id,meeting_id FROM tvs_board_reports LIMIT 0');
+        foreach (self::transientTables($db) as $table) {
+            self::ensure(!$db->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn());
+        }
+        $accounts=new Accounts($db,$secret,1,static function(){throw new RuntimeException();});
+        self::ensure(is_array((new Board($db,$accounts))->handle(['op'=>'list'],'')));
+    }
+
+    private static function write($out,string $bytes):void {
+        self::ensure(fwrite($out,$bytes)===strlen($bytes));
+    }
+
+    // Потоковое шифрование с отдельным контекстом. Действующий секрет остаётся на сервере.
+    private static function transfer(string $from,string $to,string $secret,bool $encrypt):void {
+        self::ensure(self::privateFile($from));
+        $key=hash_hkdf('sha256',$secret,32,'backup-v1');
+        $in=fopen($from,'rb');
+        $out=fopen($to,'xb');
+        self::ensure($in!==false&&$out!==false);
+        $final=SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL;
+        try {
+            if ($encrypt) {
+                [$state,$header]=sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
+                self::write($out,$header);
+                while (!feof($in)) {
+                    $bytes=fread($in,self::CHUNK);
+                    self::ensure($bytes!==false);
+                    if ($bytes==='') break;
+                    self::write($out,sodium_crypto_secretstream_xchacha20poly1305_push($state,$bytes));
+                }
+                self::write($out,sodium_crypto_secretstream_xchacha20poly1305_push($state,'','',$final));
+            } else {
+                $header=fread($in,SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);
+                $state=sodium_crypto_secretstream_xchacha20poly1305_init_pull($header,$key);
+                $extra=SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES;
+                $left=filesize($from)-strlen($header)-$extra;
+                self::ensure($left>$extra);
+                while ($left>0) {
+                    $size=min($left,self::CHUNK+$extra);
+                    $packet=sodium_crypto_secretstream_xchacha20poly1305_pull($state,fread($in,$size));
+                    self::ensure($packet!==false && $packet[1]===0);
+                    self::write($out,$packet[0]);
+                    $left-=$size;
+                }
+                self::ensure(sodium_crypto_secretstream_xchacha20poly1305_pull($state,fread($in,$extra))===['',$final]);
+            }
+            self::ensure(fflush($out)&&fsync($out));
+        } finally { fclose($in); fclose($out); }
+    }
+
+    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null):void {
+        self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','restore-copy'],true));
+        self::ensure($command==='backup' ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
+        umask(0077);
+        $dir=$base.'/backups';
+        if (!file_exists($dir)) self::ensure(mkdir($dir,0700));
+        self::ensure(realpath($dir)===$dir && is_dir($dir) && (fileperms($dir)&0077)===0);
+        $lock=fopen($dir,'r');
+        self::ensure($lock!==false && flock($lock,LOCK_EX|LOCK_NB));
+        $now??=time();
+        $snapshot=$dir.'/snapshot.tmp';
+        $pending=$dir.'/encrypted.tmp';
+        $test=$dir.'/check.tmp';
+        $status=$dir.'/verified.tmp';
+        $temps=[$snapshot,$pending,$test,$status];
+        try {
+            foreach ($temps as $tmp) {
+                self::ensure(!is_link($tmp));
+                if (file_exists($tmp)) self::ensure(self::privateFile($tmp)&&unlink($tmp));
+            }
+            if ($command!=='backup') {
+                self::transfer("$dir/$stamp.tvs",$test,$secret,false);
+                self::inspect($test,$secret);
+                if ($command==='restore-copy') {
+                    $target="$dir/restored-$stamp.sqlite";
+                    self::ensure(!file_exists($target)&&!is_link($target)&&rename($test,$target));
+                }
+                return;
+            }
+            $archive="$dir/$now.tvs";
+            self::ensure(!file_exists($archive)&&!is_link($archive));
+            self::snapshot($base,$snapshot);
+            self::transfer($snapshot,$pending,$secret,true);
+            $digest=hash_file('sha256',$snapshot);
+            self::ensure(is_string($digest)&&unlink($snapshot));
+            self::transfer($pending,$test,$secret,false);
+            self::ensure(hash_equals($digest,hash_file('sha256',$test)));
+            self::inspect($test,$secret);
+            self::ensure(rename($pending,$archive));
+            $record=$now.' '.filesize($archive);
+            self::ensure(file_put_contents($status,$record)===strlen($record)&&rename($status,$dir.'/verified'));
+            $archives=array_filter(scandir($dir,SCANDIR_SORT_DESCENDING),
+                static fn($name)=>preg_match('/^[0-9]{10}\.tvs$/D',$name));
+            foreach (array_slice($archives,self::KEEP) as $name) {
+                self::ensure(self::privateFile("$dir/$name")&&unlink("$dir/$name"));
+            }
+            if (file_exists($dir.'/failed')) self::ensure(unlink($dir.'/failed'));
+        } catch (Throwable $e) {
+            if ($command==='backup' && !file_exists($dir.'/failed')) {
+                $marker=@fopen($dir.'/failed','xb');
+                if ($marker) fclose($marker);
+            }
+            throw $e;
+        } finally {
+            foreach ($temps as $tmp) if (self::privateFile($tmp)) unlink($tmp);
+            fclose($lock);
+        }
+    }
+}
