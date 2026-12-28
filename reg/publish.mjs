@@ -54,6 +54,7 @@ async function verify(){
     body:JSON.stringify(data)})).json();
   const session=await post('/auth-api/session',{});
   if(session.revision!==sha)throw Error('Другая версия PHP');
+  if(session.documentsReady!==true)throw Error('Редакции документов на сайте не совпадают со сборкой');
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
   if(!Array.isArray(await post('/board.php',{op:'list'})))throw Error('Лента недоступна');
 }

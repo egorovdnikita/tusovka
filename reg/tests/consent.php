@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../../.data/reg/core.php';
+if(PHP_SAPI!=='cli'||function_exists('mail'))exit(20);
+function ensure(bool $ok):void {
+    if(!$ok)throw new RuntimeException('Проверка регистрации не пройдена');
+}
+function needConsent(Closure $action):void {
+    try {$action();} catch(ApiError $e){
+        ensure($e->getCode()===422&&$e->getMessage()==='consent');
+        return;
+    }
+    throw new RuntimeException('Удалось создать профиль без подтверждения документов');
+}
+$page=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера','owner@example.com',str_repeat('0',12)],
+    file_get_contents(__DIR__.'/../documents.html'));
+ensure(Accounts::documentsMatch($page));
+ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
+ensure(!Accounts::documentsMatch(str_replace('Пользовательское соглашение','Другая редакция',$page)));
+ensure(!Accounts::documentsMatch(str_replace('Политика конфиденциальности','Устаревшая редакция',$page)));
+$db=new PDO('sqlite::memory:');
+$db->exec('PRAGMA foreign_keys=ON');
+$db->exec(file_get_contents(__DIR__.'/../php/profile.sql'));
+$db->exec(file_get_contents(__DIR__.'/../php/schema.sql'));
+$code='';
+$a=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value)use(&$code){$code=$value;});
+$start=static function($address)use($a,&$code){
+    $c=$a->start(['email'=>$address.'@example.com'],'192.0.2.2');
+    return ['id'=>$c['id'],'code'=>$code];
+};
+$both=['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$details=['name'=>'Тест','emoji'=>'🐱'];
+$invalid=[[],['agreement'=>Accounts::AGREEMENT],['privacy'=>Accounts::PRIVACY],
+    ['privacy'=>false]+$both,['agreement'=>'old']+$both,['privacy'=>true]+$both,['agreement'=>[]]+$both];
+foreach($both as $hash)ensure(preg_match('/^[a-f0-9]{64}$/D',$hash)===1);
+ensure($both['agreement']!==$both['privacy']);
+// Моделируем старую учётную запись и сессию без записи о согласии.
+$legacy=$start('existing');
+$db->exec("INSERT INTO tvs_email_users SELECT email_hash,'existing','Автор','🐙' FROM tvs_email_challenges");
+$s=$a->verify($legacy,'');
+ensure(!$s['created']&&$s['user']['id']==='existing');
+$first=$start('direct')+$details;
+foreach($invalid as $bad)needConsent(fn()=>$a->verify($first+$bad,''));
+ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===1);
+$before=time();
+$one=$a->verify($first+$both,'');
+ensure($one['created']&&$one['user']['name']==='Тест');
+$pending=$a->verify($start('later'),'');
+ensure(!$pending['created']&&!$pending['user']);
+foreach($invalid as $bad)needConsent(fn()=>$a->profile($pending['token'],$details+$bad));
+ensure(!$a->current($pending['token'])['user']);
+$two=$a->profile($pending['token'],$details+$both);
+ensure($two['user']['id']!==$one['user']['id']);
+$records=$db->query('SELECT * FROM tvs_registration_consents')->fetchAll(PDO::FETCH_ASSOC);
+ensure(count($records)===2);
+foreach($records as $row){
+    ensure(in_array($row['user_id'],[$one['user']['id'],$two['user']['id']],true));
+    ensure($row['privacy_version']===Accounts::PRIVACY&&$row['agreement_version']===Accounts::AGREEMENT);
+    ensure($row['accepted_at']>=$before&&$row['accepted_at']<=time());
+}
+$a->profile($s['token'],['id'=>'existing','name'=>'Обновлённый профиль','emoji'=>'🐱']);
+$db->exec('UPDATE tvs_email_sends SET sent=sent-61');
+$again=$a->verify($start('direct'),'');
+ensure(!$again['created']&&$again['user']['id']===$one['user']['id']);
+ensure($records===$db->query('SELECT * FROM tvs_registration_consents')->fetchAll(PDO::FETCH_ASSOC));
+ensure((int)$db->query('PRAGMA user_version')->fetchColumn()===1);
+$db->exec("CREATE TRIGGER fail_record BEFORE INSERT ON tvs_registration_consents BEGIN SELECT RAISE(ABORT,'fixture'); END");
+$failed=$start('rollback')+$details+$both;
+try{$a->verify($failed,'');throw new RuntimeException('Ожидался откат');}catch(PDOException $e){ensure(str_contains($e->getMessage(),'fixture'));}
+ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===3);
+echo "Обе регистрации, отказ без отметок, версия, прежний профиль, повторный вход и откат проверены\n";

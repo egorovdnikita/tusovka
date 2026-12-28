@@ -8,6 +8,21 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
+    public const AGREEMENT = '__AGREEMENT_VERSION__';
+    public const PRIVACY = '__PRIVACY_VERSION__';
+
+    // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
+    public static function documentsMatch(string $html): bool {
+        if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
+            !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
+        foreach (['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY] as $id=>$version) {
+            if (!preg_match('~<section id="'.$id.'".*?</section>~s',$html,$section)) return false;
+            $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$section[0]);
+            if (hash('sha256',$text)!==$version) return false;
+        }
+        return true;
+    }
+
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send
     ) {
@@ -108,8 +123,19 @@ final class Accounts {
     }
 
     private function create(string $emailHash,array $data): array {
+        if (($data['agreement'] ?? null)!==self::AGREEMENT || ($data['privacy'] ?? null)!==self::PRIVACY)
+            throw new ApiError(422,'consent');
         [$name,$emoji] = $this->details($data);
-        $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,bin2hex(random_bytes(32)),$name,$emoji);
+        $id=bin2hex(random_bytes(32));
+        // Оба пути регистрации вызывают create внутри общей транзакции.
+        // Расширение не меняет схему старых записей и совместимо с откатом PHP.
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_registration_consents (
+            user_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+            agreement_version TEXT NOT NULL, privacy_version TEXT NOT NULL, accepted_at INTEGER NOT NULL
+        )');
+        $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
+        $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
+            VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
         return $this->user($emailHash);
     }
 
@@ -118,7 +144,7 @@ final class Accounts {
         $code = $data['code'] ?? null;
         if (!is_string($id) || !preg_match('/^[a-f0-9]{64}$/D',$id) ||
             !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
-        if (array_diff(array_keys($data),['id','code','name','emoji'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','code','name','emoji','agreement','privacy'])) throw new ApiError(400,'format');
         if (($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous) {
             $row = $this->query('SELECT email_hash,proof,tries,expires FROM tvs_email_challenges
@@ -155,7 +181,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data): array {
-        if (array_diff(array_keys($data),['id','name','emoji'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');

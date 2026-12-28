@@ -11,9 +11,18 @@ const host=new URL(origin).hostname;
 const revision=process.env.GITHUB_SHA??'local';
 if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_ACTIONS))
   throw Error('Не удалось определить версию выпуска');
-const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
-  .replaceAll('__REG_REVISION__',revision);
 const sha=value=>createHash('sha256').update(value).digest('hex');
+const template=readFileSync('reg/documents.html','utf8');
+function version(id){
+  const start=template.indexOf('<section id="'+id+'"');
+  const end=template.indexOf('</section>',start);
+  if(start===-1||end===-1)throw Error('Не найден документ '+id);
+  return sha(template.slice(start,end+10));
+}
+const agreement=version('agreement'),privacy=version('privacy');
+const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
+  .replaceAll('__REG_REVISION__',revision)
+  .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy);
 const out='.data/reg';
 rmSync(out,{force:true,recursive:true});
 mkdirSync(out+'/web',{recursive:true});
@@ -43,7 +52,8 @@ const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/
   <nav aria-label="Документы">
     <a href="/requisites.html#seller">Реквизиты</a> ·
     <a href="/requisites.html#tariffs">Услуги</a> ·
-    <a href="/requisites.html#agreement">Пользовательское соглашение</a>
+    <a href="/requisites.html#agreement">Пользовательское соглашение</a> ·
+    <a href="/requisites.html#privacy">Политика конфиденциальности</a>
   </nav>`);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');

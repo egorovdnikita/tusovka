@@ -9,17 +9,25 @@ import {CreateButton,useCreationViewport} from './create-button.jsx';
 import {Meeting} from './cards.jsx';
 import {ended} from '../src/experience.mjs';
 
+function DocumentLink({id,children}){
+  return <a href={'/requisites.html#'+id} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
 function ProfileForm({initial,finish,account,setStep,step}){
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
   const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
   const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
   const [address,setAddress]=useState('');
   const email=normalizeEmail(address);
+  const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
+  function clearConsent(){setAgreement(false);setPrivacy(false);}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,inform]=useState(''),input=useRef();
   const active=useRef(0),running=useRef(false);
   const local=step==='edit',login=step==='email',confirm=step==='code';
+  const registration=!local&&!initial&&(step==='account'||!!name.trim());
+  const missingConsent=registration&&(!agreement||!privacy);
   useCreationViewport(confirm);
   // Уход с шага отменяет продолжение, даже если ответ проверки ещё в пути.
   useLayoutEffect(()=>{
@@ -72,6 +80,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
   }
   function submit(e){
     e.preventDefault();
+    if(missingConsent)return;
     if(login){
       if(!enabled||!email)return;
       if(challenge&&seconds&&challenge.email===email){
@@ -84,6 +93,10 @@ function ProfileForm({initial,finish,account,setStep,step}){
     run(async current=>{
       if(local)return finish(saveProfile({name,emoji,photo}));
       const details={name:name.trim(),emoji};
+      if(registration){
+        details.agreement='__AGREEMENT_VERSION__';
+        details.privacy='__PRIVACY_VERSION__';
+      }
       const {warning,pending,user}=confirm
         ?await account.change('verify',{id:challenge.id,code,...details},photo,publicPhoto)
         :await account.change('profile',{id:initial?.id,...details},photo,publicPhoto);
@@ -111,14 +124,31 @@ function ProfileForm({initial,finish,account,setStep,step}){
     {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
       inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
       required maxLength={254} disabled={busy} value={address} onChange={e=>{
+        if(normalizeEmail(e.target.value)!==email)clearConsent();
         setAddress(e.target.value);inform('');setChallenge(null);setUntil(0);tick(0);
       }} onBlur={()=>{if(address&&!email)inform('Проверьте адрес почты.');}}/>}
     <FloatingField name="nickname" label={initial?'Меня зовут':login?'Имя для нового профиля':'Как тебя зовут?'} autoComplete="nickname"
-      maxLength={40} required={!login} disabled={busy} value={name} onChange={e=>setName(e.target.value)}/>
+      maxLength={40} required={!login} disabled={busy} value={name} onChange={e=>{
+        if(!e.target.value.trim())clearConsent();
+        setName(e.target.value);
+      }}/>
+    {registration?<div className="registration-documents" role="group" aria-label="Документы для регистрации">
+      <label>
+        <input type="checkbox" name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}/>
+        <span>Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink></span>
+      </label>
+      <label>
+        <input type="checkbox" name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}/>
+        <span>Соглашаюсь с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink></span>
+      </label>
+    </div>:login&&<div className="registration-links">
+      <DocumentLink id="agreement">Пользовательское соглашение</DocumentLink>
+      <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>
+    </div>}
     {notice&&<p className="profile-note" role="status">{notice}</p>}
     {!local&&photo&&!publicPhoto&&!notice&&<p className="profile-note">Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.</p>}
     <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
-      disabled={busy||(login?(!enabled||!email||waiting):!name.trim())}
+      disabled={busy||missingConsent||(login?(!enabled||!email||waiting):!name.trim())}
       endIcon={<Glyph name="arrow-right" size={24}/>}>{busy?'Подождите…':waiting?again:login&&!(seconds&&challenge)?'Получить код':'Продолжить'}</Button>
   </form>;
 }

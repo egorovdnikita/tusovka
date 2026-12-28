@@ -8,7 +8,7 @@ const licenses=read(web+'credits.html');
 assert.match(read(web+'index.html'),/<link rel="help" href="\/requisites\.html">/);
 assert.doesNotMatch(template,/\d{12}|[\w.-]+@[\w.-]+\.[a-z]+|v\/[a-f0-9]{20}\//i);
 for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.includes(field));
-for(const id of ['seller','tariffs','agreement']){
+for(const id of ['seller','tariffs','agreement','privacy']){
   assert.ok(licenses.includes('href="/requisites.html#'+id+'"'));
   assert.ok(template.includes('href="#'+id+'"'));
 }
