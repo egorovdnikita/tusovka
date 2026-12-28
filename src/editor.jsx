@@ -17,7 +17,7 @@ function ScheduleField({type,label,value,onChange,...props}) {
     <input name={type} id={'event-'+type} type={type} required value={value}
       onClick={e=>{if(e.detail && e.currentTarget.showPicker)try{e.currentTarget.showPicker();}catch{}}}
       onChange={e=>onChange(e.target.value)} {...props}/>
-    <label htmlFor={'event-'+type}>{label}</label>
+    <label htmlFor={'event-'+type}>{value?label:isDate?'Выбери дату':'Выбери время'}</label>
     <span className="schedule-value" aria-hidden="true">{isDate?value.split('-').reverse().join('.'):value}</span>
   </div>;
 }
@@ -48,8 +48,9 @@ export function Editor({publish,now,hidden,seed={}}) {
   const [error,setError] = useState('');
   const fileInput = useRef();
   const [next] = useState(()=>new Date(Date.parse(yakutskNow()+'Z')+7200000).toISOString());
-  const [date,setDate]=useState(seed.date||next.slice(0,10));
-  const [time,setTime]=useState(seed.time||next.slice(11,13)+':00');
+  const [date,setDate]=useState(seed.date||'');
+  const [time,setTime]=useState(seed.time||'');
+  const ready=!!(title.trim()&&placeName.trim()&&date&&time);
   const draft={photo:keepPhoto?seed.original.photo:undefined,savedCover:keepPhoto?seed.original:undefined,
     description,coverId,theme:detectTheme(title,description),title:title.trim()||'Название встречи',image:photo,place:placeName.trim()||'Место встречи',listed,
     date:date||next.slice(0,10),time:time||next.slice(11,13)+':00'};
@@ -62,8 +63,8 @@ export function Editor({publish,now,hidden,seed={}}) {
     setTitle(text);
     const found=parseMessage(text);
     const free=key=>!manual.current.has(key);
-    if(free('time'))setTime(found.time||next.slice(11,13)+':00');
-    if(free('date'))setDate(found.date||next.slice(0,10));
+    if(free('time'))setTime(found.time||'');
+    if(free('date'))setDate(found.date||'');
     if(free('place'))setPlaceName(found.place||'');
   }
   function importMessage(message){
@@ -152,7 +153,9 @@ export function Editor({publish,now,hidden,seed={}}) {
     <div className="bar create-actions">
       {error && <p className="form-error" role="alert">{error}</p>}
       {staticDemo && <small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
-      <Action type="submit" disabled={busy||staticDemo}>{staticDemo?'Сохранение недоступно':busy?'Обработка…':seed.original?'Сохранить изменения':listed?'Опубликовать':'Сохранить для себя'}</Action>
+      {(ready||staticDemo)&&<Action type="submit" disabled={busy||staticDemo} startIcon={<Glyph name="check" size={24}/>}>
+        {staticDemo?'Сохранение недоступно':busy?'Обработка…':seed.original?'Сохранить изменения':'Опубликовать'}
+      </Action>}
     </div>
     {bot && <BotComposer close={()=>showBot(false)} apply={importMessage}/>}
     {showStudio && <Studio item={draft} previous={seed.original} initial={appearance} apply={free?setChoice:null} now={now} close={()=>setShowStudio(false)}/>}
