@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {identity,demoDigits,loadProfile,saveProfile,clearProfile} from '../src/identity.js';
+import {matches} from '../src/meetings.mjs';
 import {samples,presentExamples} from '../src/samples.js';
 import {timing,interestStats} from '../src/experience.mjs';
 
@@ -16,6 +17,14 @@ test('Примеры живут отдельно от встреч сервер�
   assert.equal(presentExamples(real,false,demo),real);
   assert.equal(presentExamples(real,true,demo).length,real.length+demo.length);
   assert.equal(real.length,1);
+});
+
+test('В ленте остаются только открытые встречи выбранной категории',()=>{
+  const item={listed:true,theme:'study'};
+  assert.equal(matches(item,''),true);
+  assert.equal(matches(item,'study'),true);
+  assert.equal(matches(item,'music'),false);
+  assert.equal(matches({...item,listed:false},'study'),false);
 });
 
 test('Локальный профиль сохраняет только имя, эмодзи и фото',t=>{
