@@ -8,6 +8,8 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const origin = process.env.REG_ORIGIN;
 if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')) throw Error('Нужен REG_ORIGIN вида https://example.com');
 const host=new URL(origin).hostname;
+const moderatorPin=process.env.REG_MODERATOR_SHA256||'';
+if(moderatorPin&&!/^[a-f0-9]{64}$/.test(moderatorPin))throw Error('Проверьте настройку модератора');
 const revision=process.env.GITHUB_SHA??'local';
 if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_ACTIONS))
   throw Error('Не удалось определить версию выпуска');
@@ -64,13 +66,13 @@ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>',
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
 put('credits.html',credits.replace('</main>',notices+'</main>'));
 const header='<?php\ndeclare(strict_types=1);';
-const lib=['Accounts','Board','storage','dispatch'].map(name=>{
+const lib=['Accounts','Moderation','Board','storage','dispatch'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 writeFileSync(out+'/core.php',header+'\n'+lib);
-const server=read('reg/php/http.php').replace('__INDEX_SHA__',sha(html))+lib+`
+const server=read('reg/php/http.php').replace('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`
 try { runLive(); }
 catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter); }
 catch (Throwable) { reject(503,'unavailable'); }

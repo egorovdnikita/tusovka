@@ -1,0 +1,144 @@
+import {api} from './api.mjs';
+import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef,Button} from '../vendor/ui.js';
+import {Cover} from './cards.jsx';
+import {Avatar} from './person.jsx';
+
+const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
+const stamp=value=>date.format(value*1000);
+const labels={keep:'Встречу оставили',hide:'Встречу сняли',closed:'Показ уже завершён'};
+const actions={keep:'Оставить',hide:'Снять с показа',closed:'Закрыть жалобу'};
+const warnings={
+  keep:'Эта жалоба закроется. Встреча останется в ленте. Другие жалобы будут рассмотрены отдельно.',
+  hide:'Встреча и её фото перестанут открываться у всех. Все открытые жалобы на встречу закроются. Вернуть её в ленту нельзя.',
+  closed:'Все открытые жалобы на эту встречу закроются. Встреча уже недоступна.'
+};
+
+function Confirm({row,decision,cancel,save,busy}){
+  const ref=useRef();
+  useLayoutEffect(()=>{
+    const dialog=ref.current;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  return <dialog ref={ref} className="stop-dialog" aria-labelledby="decision-title"
+    onCancel={event=>{event.preventDefault();if(!busy)cancel();}}>
+    <h3 id="decision-title">Жалоба №{row.id}</h3>
+    {row.title&&<strong>{row.title}</strong>}
+    <p>{warnings[decision]}</p>
+    <Button family="neutral" className="soft-pill" disabled={busy} onClick={cancel}>Отмена</Button>
+    <Button family="neutral" className={'soft-pill'+(decision==='hide'?' caution':'')} disabled={busy} onClick={save}>
+      {busy?'Сохраняем…':actions[decision]}
+    </Button>
+  </dialog>;
+}
+
+function Report({row,choose}){
+  const item={id:row.meeting,photo:row.photo,version:1};
+  return <article className="case-card">
+    <div className="case-meta"><span>Жалоба №{row.id}</span><time>{stamp(row.created)}</time></div>
+    <h3>{row.reason}</h3>
+    {row.author&&<div className="case-author">
+      <Avatar person={{...row.author,avatarMeeting:row.avatar?row.meeting:null,version:1}}/>
+      <span>{row.author.name}</span>
+    </div>}
+    {row.photo&&<Cover item={item}/>}
+    {row.active?<strong>{row.title}</strong>:<p>Встреча больше не показывается</p>}
+    {row.place&&<p>{row.place} · {stamp(row.starts)}</p>}
+    {choose?<div className="case-actions">
+      {(row.active?['keep','hide']:['closed']).map(action=><Button key={action} family="neutral" size="s"
+        className={'soft-pill'+(action==='hide'?' caution':'')} onClick={()=>choose({row,decision:action})}>{actions[action]}</Button>)}
+    </div>:<div className="case-meta"><b>{labels[row.verdict]||'На рассмотрении'}</b>
+      {row.decided&&<time>{stamp(row.decided)}</time>}</div>}
+  </article>;
+}
+
+function Cases({user,mine,onHidden,notify}){
+  const [history,setHistory]=useState(false),[pages,setPages]=useState([0]);
+  const [result,setResult]=useState(null),[error,fail]=useState(''),[saving,setSaving]=useState(false);
+  const [choice,choose]=useState(null),[version,refresh]=useState(0);
+  const current=useRef(false),locked=useRef(false);
+  const reload=()=>refresh(n=>n+1);
+  useLayoutEffect(()=>{
+    current.current=true;
+    const controller=new AbortController();
+    setResult(null);fail('');choose(null);
+    async function read(){
+      try{
+        const data=await api.reports(user.id,mine,history,pages.at(-1),controller.signal);
+        if(controller.signal.aborted||document.hidden)return;
+        if(!data.items.length&&pages.length>1){setPages(p=>p.slice(0,-1));return;}
+        setResult(data);
+      }catch(e){
+        if(!controller.signal.aborted)fail(e.status?e.message:'Не удалось загрузить жалобы.');
+      }
+    }
+    function hide(){
+      controller.abort();setResult(null);choose(null);
+    }
+    function visible(){if(document.hidden)hide();else reload();}
+    document.addEventListener('visibilitychange',visible);
+    window.addEventListener('pagehide',hide);
+    if(!document.hidden)read();
+    return ()=>{
+      current.current=false;
+      controller.abort();
+      document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('pagehide',hide);
+    };
+  },[pages,history,version,mine,user.id]);
+  useEffect(()=>{
+    if(!result||choice||saving)return;
+    const timer=setTimeout(reload,60000);
+    return ()=>clearTimeout(timer);
+  },[result,choice,saving]);
+  function change(next){
+    setHistory(next);
+    setPages([0]);
+    document.getElementById('side').scrollTop=0;
+  }
+  async function save(){
+    if(locked.current)return;
+    locked.current=true;
+    setSaving(true);
+    const {row,decision}=choice;
+    try{
+      const receipt=await api.decide(user.id,row,decision);
+      if(receipt.hidden)onHidden(row.meeting);
+      if(current.current){
+        notify(receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
+        reload();
+      }
+    }catch(e){
+      if(current.current){
+        setResult(null);
+        fail(e.status?e.message:'Ответ не получен. Проверь историю перед повтором.');
+      }
+    }finally{
+      locked.current=false;
+      if(current.current){setSaving(false);choose(null);}
+    }
+  }
+  return <section className="case-list">
+    <div className="case-tools">
+      {!mine&&[false,true].map(value=><button key={String(value)} type="button" aria-pressed={history===value}
+        disabled={saving} onClick={()=>change(value)}>{value?'История':'Открытые'}</button>)}
+      <button type="button" disabled={saving} onClick={reload}>Обновить</button>
+    </div>
+    {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
+      !result.items.length?<p role="status">{mine?'Ты ещё не отправлял жалоб':history?'Решений пока нет':'Нет открытых жалоб'}</p>:
+      result.items.map(row=><Report key={row.id} row={row} choose={mine||history||saving?null:choose}/>)}
+    {(pages.length>1||result?.next)&&<div className="case-tools">
+      {pages.length>1&&<button type="button" disabled={saving} onClick={()=>{setPages(p=>p.slice(0,-1));document.getElementById('side').scrollTop=0;}}>Назад</button>}
+      {result?.next&&<button type="button" disabled={saving} onClick={()=>{setPages([...pages,result.next]);document.getElementById('side').scrollTop=0;}}>Дальше</button>}
+    </div>}
+    {mine&&<a href="/requisites.html#complaints" target="_blank" rel="noopener noreferrer">Как обжаловать решение</a>}
+    {choice&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
+  </section>;
+}
+
+export function ReviewQueue({user,mine,login,...props}){
+  if(!user)return <section className="personal-data"><p>Войди в профиль, чтобы открыть раздел.</p>
+    <Button family="neutral" className="soft-pill" onClick={login}>Войти в профиль</Button></section>;
+  if(!mine&&!user.moderator)return <section className="personal-data"><p>Нет доступа к модерации.</p></section>;
+  return <Cases {...{user,mine}} {...props}/>;
+}

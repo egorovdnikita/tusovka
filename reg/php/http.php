@@ -59,18 +59,23 @@ function runLive():void {
     $removal=$route==='/board.php' && ($data['op']??null)==='requestRemoval';
     if (($route==='/auth-api/start'||$removal) && (!$ready||!$active)) reject(503,'paused');
     if (!$active && !($route==='/auth-api/session'||($route==='/board.php'&&($data['op']??null)==='list'))) reject(503,'paused');
-    if (in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true)) {
+    $operator='';
+    $auth=in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true);
+    $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);
+    if ($auth||$review) {
         $path=$web.'/requisites.html';
-        $documentsReady=is_file($path)&&!is_link($path)&&Accounts::documentsMatch((string)file_get_contents($path));
+        $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
+        $documentsReady=Accounts::documentsMatch($html);
+        if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
-        if (!$documentsReady) unset($data['agreement'],$data['privacy']);
+        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy']);
     }
     [$db,$pepper]=liveStorage($home);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting)=>deliver($mode,$address,$code,$deleting));
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting)=>deliver($mode,$address,$code,$deleting),$operator);
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
     if ($route==='/auth-api/session') {
-        $out+=['mailReady'=>$ready,'documentsReady'=>$documentsReady,'active'=>$active,'revision'=>'__REG_REVISION__'];
+        $out+=['mailReady'=>$ready,'moderationReady'=>$operator!=='','documentsReady'=>$documentsReady,'active'=>$active,'revision'=>'__REG_REVISION__'];
         if ($token==='' && $data===['checkBoard'=>true]) {
             // Та же выборка, что при открытии ленты, без выдачи карточек проверке выпуска.
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));

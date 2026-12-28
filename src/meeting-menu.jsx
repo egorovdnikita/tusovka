@@ -6,21 +6,23 @@ import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {BottomSheet} from './sheets.jsx';
 
-function Complaint({sample,dismiss,submit}) {
+function Complaint({sample,dismiss,submit,onLogin}) {
   const [reason,setReason]=useState('');
   return <section className="report">
     <div className="report-heading"><h3>Что случилось?</h3>
       <RoundButton name="close" label="Закрыть жалобу" onClick={dismiss}/>
     </div>
+    {onLogin?<><p className="notice">Для жалобы в приложении войди в профиль. Без входа можно <a href="/requisites.html#complaints" target="_blank" rel="noopener noreferrer">написать оператору</a>.</p>
+      <Action onClick={onLogin}>Войти в профиль</Action></>:<>
     <fieldset aria-label="Причина жалобы">
       {reasons.map(text=>
         <label key={text}><input type="radio" name="reason" checked={reason===text} onChange={()=>setReason(text)}/>{text}</label>)}
     </fieldset>
-    {!sample&&<p className="notice">Жалоба попадёт в очередь. Дежурного модератора нет. Встреча скроется для вас.</p>}
-    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть встречу':'Отправить и скрыть'}</Action>
+    {!sample&&<p className="notice">Жалоба попадёт в очередь. Результат появится в профиле в разделе «Мои жалобы». Встреча скроется для вас до перезагрузки.</p>}
+    <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть встречу':'Отправить и скрыть'}</Action></>}
   </section>;
 }
-export function MeetingMenu({item,report,mobile,notify,onStop}) {
+export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}) {
   const [step,setStep]=useState('');
   const root=useRef(),box=useRef(),keyboard=useRef(false);
   const pending=useRef();
@@ -78,7 +80,7 @@ export function MeetingMenu({item,report,mobile,notify,onStop}) {
       onClick={e=>{keyboard.current=e.detail===0;step?dismiss():setStep('menu');}}/>
     {step==='report' && mobile ?
       <BottomSheet label="Жалоба на встречу" close={dismiss}>
-        {(hide,exit)=><Complaint sample={item.sample} dismiss={hide} submit={reason=>exit(()=>report(item.id,reason))}/>}
+        {(hide,exit)=><Complaint onLogin={onLogin?()=>exit(onLogin):undefined} sample={item.sample} dismiss={hide} submit={reason=>exit(()=>report(item.id,reason))}/>}
       </BottomSheet> :
     step && <div id="meeting-options" ref={box} key={step} className={step==='menu'?'options action-menu':'options report-menu'} role="group" aria-label={step==='menu'?'Действия':'Жалоба на встречу'}>
       {step==='menu' ?
@@ -95,7 +97,7 @@ export function MeetingMenu({item,report,mobile,notify,onStop}) {
           {item.listed && !item.mine && <Button family="neutral" size="s" className="flag-item" startIcon={<Glyph name="danger-triangle" size={24}/>}
             onClick={()=>setStep('report')}>Пожаловаться</Button>}
         </> :
-        <Complaint sample={item.sample} dismiss={dismiss} submit={reason=>report(item.id,reason)}/>}
+        <Complaint onLogin={onLogin} sample={item.sample} dismiss={dismiss} submit={reason=>report(item.id,reason)}/>}
     </div>}
   </div>;
 }

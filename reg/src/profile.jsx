@@ -161,7 +161,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
   </form>;
 }
 
-export function ProfileMenu({onLogout,onData,notify}){
+export function ProfileMenu({onLogout,onData,onReview,onReports,notify}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
   const root=useRef(),trigger=useRef(),signingOut=useRef(false);
   async function signOut(){
@@ -199,6 +199,8 @@ export function ProfileMenu({onLogout,onData,notify}){
       <Glyph name="menu-dots" size={24}/>
     </button>
     {open&&<nav className="profile-settings" id="profile-settings" aria-label="Профиль и документы">
+      {onReview&&<button type="button" disabled={busy} onClick={onReview}><Glyph name="danger-triangle" size={24}/>Модерация</button>}
+      {onReports&&<button type="button" disabled={busy} onClick={onReports}><Glyph name="check" size={24}/>Мои жалобы</button>}
       {onData&&<button type="button" disabled={busy} onClick={onData}><Glyph name="user-rounded" size={24}/>Мои данные</button>}
       <a href={info||new URL('../requisites.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
       {onLogout&&<button type="button" disabled={busy} onClick={signOut}>

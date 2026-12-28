@@ -23,8 +23,17 @@ final class Accounts {
         return true;
     }
 
+    // Без закреплённого контакта оператора прав модератора нет.
+    public static function operator(string $html,string $pin):string {
+        if (!preg_match('/^[a-f0-9]{64}$/D',$pin) ||
+            !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$match))
+            return '';
+        $address=strtolower(trim($match[1]));
+        return hash_equals($pin,hash('sha256',$address))?$address:'';
+    }
+
     public function __construct(
-        private PDO $db, private string $pepper, private int $limit, private Closure $send
+        private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator=''
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -165,7 +174,10 @@ final class Accounts {
     }
 
     private function user(string $emailHash): ?array {
-        return $this->query('SELECT id,name,emoji FROM tvs_email_users WHERE email_hash=?',$emailHash)->fetch(PDO::FETCH_ASSOC) ?: null;
+        $user=$this->query('SELECT id,name,emoji FROM tvs_email_users WHERE email_hash=?',$emailHash)->fetch(PDO::FETCH_ASSOC);
+        if (!$user) return null;
+        if ($this->operator!==''&&hash_equals($this->digest('email',$this->operator),$emailHash)) $user['moderator']=true;
+        return $user;
     }
 
     private function create(string $emailHash,array $data): array {

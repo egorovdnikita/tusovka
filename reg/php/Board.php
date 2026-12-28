@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Имя и эмодзи берутся из профиля.
 final class Board {
+    use Moderation;
     public function __construct(private PDO $db, private Accounts $accounts) {}
     private function query(string $sql, ...$args): PDOStatement {
         $q=$this->db->prepare($sql);
@@ -116,6 +117,10 @@ final class Board {
             $where.=' AND id=?';
             $args[]=$id;
         }
+        return $this->stopShowing($where,$args);
+    }
+
+    private function stopShowing(string $where,array $args):array {
         $this->query("INSERT INTO tvs_board_stops SELECT id,starts,? FROM tvs_board_meetings WHERE $where",time(),...$args);
         return ['stopped'=>$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount()];
     }
@@ -136,7 +141,7 @@ final class Board {
 
     public function handle(array $a,string $token):array {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest'],true))
+        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest','queue','decide','myReports'],true))
             return $this->perform($a,$token);
         $this->db->exec('BEGIN IMMEDIATE');
         try {
@@ -152,6 +157,13 @@ final class Board {
         $op=$a['op']??null;
         $user=$this->accounts->current($token)['user'];
         $viewer=$user['id']??'';
+        if (in_array($op,['queue','decide','myReports'],true)) {
+            if (!$viewer) throw new ApiError(401,'profile');
+            if ($op!=='myReports'&&empty($user['moderator'])) throw new ApiError(403,'forbidden');
+            if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            $this->reviewSchema();
+            return $op==='decide'?$this->decide($a,$viewer):$this->reports($a,$viewer);
+        }
         if ($op==='list' && count($a)!==1) throw new ApiError(400,'fields');
         if ($op==='list') return $this->get($viewer);
         if (in_array($op,['stop','stopAll','export'],true)) {
@@ -179,8 +191,8 @@ final class Board {
             return $this->get($viewer,$id);
         }
         if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'],true)) {
-            $this->query('INSERT INTO tvs_board_reports(meeting_id,member_id,reason,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING',$id,$viewer,$a['reason'],time());
-            return ['id'=>(int)$this->query('SELECT id FROM tvs_board_reports WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn()];
+            $this->fields($a,['op','id','reason']);
+            return $this->fileReport($id,$viewer,$a['reason']);
         }
         throw new ApiError(400,'fields');
     }

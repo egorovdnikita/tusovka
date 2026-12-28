@@ -7,7 +7,9 @@ const messages={
   account:'Профиль изменился. Проверь черновик и повтори публикацию.',
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
-  missing:'Встреча недоступна.',
+  missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
+  stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
+  reportLimit:'Слишком много жалоб за час. Попробуй позже или напиши оператору.',
   email:'Проверь адрес почты.',address:'Укажи почту этого профиля.',
   code:'Код не подошёл. Проверь его и введи ещё раз.',
   expired:'Код истёк или попытки закончились. Запроси новый код.',
@@ -34,6 +36,9 @@ async function picture(kind,size,item,signal){
 }
 export const api={
   board:true,thumbnail,moderation:false,
+  reports:(profileId,mine,history,cursor,signal)=>mine?
+    call('myReports',{profileId,cursor},signal):call('queue',{profileId,history,cursor},signal),
+  decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>id?call('stop',{profileId,id}):call('stopAll',{profileId}),
   copy:profileId=>call('export',{profileId}),
   requestRemoval:(profileId,email)=>call('requestRemoval',{profileId,email}),

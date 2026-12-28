@@ -55,6 +55,7 @@ async function verify(){
   const session=await post('/auth-api/session',{checkBoard:true});
   if(session.revision!==sha)throw Error('Другая версия PHP');
   if(session.documentsReady!==true)throw Error('Редакции документов на сайте не совпадают со сборкой');
+  if(env.REG_MODERATOR_SHA256&&session.moderationReady!==true)throw Error('Не подтверждена настройка модератора');
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
   // Проверяем ленту на сервере. Содержимое встреч не нужно передавать в GitHub.
   if(session.boardReady!==true)throw Error('Лента недоступна');

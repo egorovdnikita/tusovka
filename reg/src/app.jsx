@@ -8,19 +8,19 @@ import {publicationDraft,restorePublication,rememberPublication,forgetPublicatio
 import {loadProfile,meetingAuthor,publicationAuthor} from './identity.js';
 import {samples,presentExamples} from './samples.js';
 import {useMeetings} from './use-meetings.jsx';
-import {api, staticDemo} from '../src/api.mjs';
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider, Button} from '../vendor/ui.js';
+import {api} from '../src/api.mjs';
+import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider} from '../vendor/ui.js';
 import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
-import {occurrence, ended, fromMessage, readInvitation} from '../src/experience.mjs';
+import {occurrence, fromMessage, readInvitation} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
-import {examples, when} from '../src/meetings.mjs';
+import {examples} from '../src/meetings.mjs';
 import {board, compact, Action, Loader} from './ui.jsx';
-import {LikesContext, Meeting} from './cards.jsx';
+import {LikesContext} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu} from './meeting-menu.jsx';
 import {Editor} from './editor.jsx';
 import {Detail} from './detail.jsx';
-import {ReviewQueue, Access} from './moderation.jsx';
+import {ReviewQueue} from './moderation.jsx';
 
 const demoItems=examples;
 const createdNotice='Создано';
@@ -37,7 +37,7 @@ function incomingDraft(){
   if(board||!location.hash.startsWith('#draft='))return;
   try{return fromMessage(decodeURIComponent(location.hash.slice(7)).slice(0,500));}catch{}
 }
-function App({restart,logout}) {
+function App() {
   useScrollEdges();
   useEffect(()=>{
     const markKeyboard=event=>{
@@ -160,7 +160,8 @@ function App({restart,logout}) {
       // сразу, иначе предупреждение о пропавшей встрече заменяет номер жалобы.
       setHash('');
       close();
-      notify((receipt?'Жалоба №'+receipt.id+' в очереди. ':'')+
+      const status=receipt?.verdict?'рассмотрена':receipt?.duplicate?'уже в очереди':'в очереди';
+      notify((receipt?'Жалоба №'+receipt.id+' '+status+'. ':'')+
         (persisted?'Встреча скрыта':'Встреча скрыта до перезагрузки'),5000);
     } catch(error){notify(error.message,5000);}
   }
@@ -170,7 +171,7 @@ function App({restart,logout}) {
   }
   const choosing = hash==='#communities';
   const personal=(hash==='#mine'||joining)&&!api.moderation;
-  const mine=!staticDemo&&(hash==='#mine'||(board&&api.moderation&&hash==='#moderation'));
+  const review=hash==='#moderation'||hash==='#reports';
   // При выборе вуза из формы сохраняем в ней даже загруженное фото.
   const editorHash = choosing ? history.state?.editor : hash;
   const editing = editorHash==='#create'||editorHash?.startsWith('#draft=')&&!!seed;
@@ -221,9 +222,8 @@ function App({restart,logout}) {
     const key=active.theme;
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
-  const open = !!active || !!checking || editing || choosing || mine || personal;
+  const open = !!active || !!checking || editing || choosing || review || personal;
   const showCreated=toast===createdNotice&&!open;
-  const login=board&&api.moderation&&!api.signedIn&&(mine||editing);
   const [stopping,setStopping]=useState(null);
   useEffect(()=>{setStopping(null);},[account.user?.id]);
   function onStop(item){
@@ -248,7 +248,7 @@ function App({restart,logout}) {
     notify('Профиль удалён');
   }
   const profileTitle=step==='data'&&account.user?'Мои данные':step==='code'?'Код из письма':step==='email'?'Знакомство':step==='account'?account.user?'Изменить профиль':'Знакомство':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
-  const panelTitle = personal?profileTitle:login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
+  const panelTitle = personal?profileTitle:review?(hash==='#reports'?'Мои жалобы':'Модерация'):checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
   function notify(message,ms=2600) {
     clearTimeout(timer.current);
     setToast(message);
@@ -400,28 +400,19 @@ function App({restart,logout}) {
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
-        {personal&&step==='view'&&<ProfileMenu onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
+        {personal&&step==='view'&&<ProfileMenu onReview={account.user?.moderator?()=>go('#moderation'):undefined}
+          onReports={account.user?()=>go('#reports'):undefined} onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
         {active&&<div className="person-title"><Avatar person={author}/><Author person={author}/></div>}
-        {active ? active.listed && <MeetingMenu onStop={account.user&&active.mine?()=>onStop(active):undefined} notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
+        {active ? active.listed && <MeetingMenu onLogin={account.user?undefined:()=>go('#mine')} onStop={account.user&&active.mine?()=>onStop(active):undefined} notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
         <button type="button" id="close" aria-label={personal&&step==='code'?'Вернуться к вводу почты':'Закрыть'} onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
       </div>
-      {login && <Access restart={restart}/>}
       {personal&&<Profile onStop={()=>onStop(null)} onRemoved={onRemoved} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
         {...{step,setStep,go,newDraft,notify,now,status}}/>}
-      {mine && !personal && !login && <section className="mine">
-        {board&&api.moderator&&<small>Вход модератора действует до 15 минут.</small>}
-        {board&&api.signedIn&&<Button family="neutral" size="s" onClick={logout}>Выйти</Button>}
-        {board && <a href={new URL('../requisites.html',import.meta.url).href}>Лицензии</a>}
-        {board && api.moderator && <ReviewQueue reload={reload}/>}
-        {status && <p role="alert">{status}</p>}
-        {created.filter(i=>i.mine).map(item=><div key={item.id}>
-          <small>{ended(item,now)&&'Завершена · '}{when(item,true)}</small>
-          <Meeting item={item} go={go}/>
-        </div>)}
-      </section>}
+      {review&&(account.checking?<Loader/>:<ReviewQueue key={hash+account.user?.id} user={account.user}
+        mine={hash==='#reports'} login={()=>go('#mine')} onHidden={id=>{forget(id);reload();}} notify={notify}/>)}
       {choosing && <CommunityList current={community} select={place=>exit(()=>selectCommunity(place))}/>}
-      {editing && !joining && !login && <Editor backRef={editorBack} key={editorHash} hidden={choosing} publish={publish} seed={seed}/>}
+      {editing && !joining && <Editor backRef={editorBack} key={editorHash} hidden={choosing} publish={publish} seed={seed}/>}
       {checking && (detailMessage ? <section className="mine">
         <p role="status">{detailMessage}</p>
         <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>
