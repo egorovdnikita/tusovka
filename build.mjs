@@ -3,11 +3,14 @@ import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 // JSX собирается вместе. Модули API и данные подменяются для каждого режима отдельно.
-export function compileApp(){
+export function compileApp({review=false}={}){
   const {outputFiles}=buildSync({
     absWorkingDir:fileURLToPath(new URL('.',import.meta.url)),
     entryPoints:['src/app.jsx'],bundle:true,write:false,
     platform:'browser',format:'esm',target:'es2022',charset:'utf8',
+    // Условие вычисляется до сборки. В обычный JS данные предпросмотра не попадут.
+    define:{'import.meta.localPreview':String(review)},
+    loader:{'.svg':'dataurl'},
     jsxFactory:'createElement',jsxFragment:'Fragment',
     external:['*.mjs','*/vendor/ui.js']
   });

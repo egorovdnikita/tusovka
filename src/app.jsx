@@ -53,8 +53,8 @@ function App({restart,logout}) {
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
   },[]);
   const {created,status,reload,accept,updateDetail,forget,revision}=useMeetings();
-  const [fixtures]=useState(()=>samples(Date.now()));
-  const [prefs,setPrefs]=useState(()=>board?{likes:{[occurrence(fixtures[3])]:true},views:{}}:loadPrefs());
+  const [fixtures]=useState(()=>import.meta.localPreview?samples(Date.now()):[]);
+  const [prefs,setPrefs]=useState(()=>board?{likes:fixtures.length?{[occurrence(fixtures[3])]:true}:{},views:{}}:loadPrefs());
   const [profile,setProfile]=useState(loadProfile);
   useEffect(()=>{
     const sync=()=>setProfile(loadProfile());

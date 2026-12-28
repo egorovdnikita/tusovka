@@ -6,9 +6,9 @@ import {bundle,hosting} from './prepare.mjs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 export function boardBundle(origin,{review=false}={}){
-  if(!workerAddress(origin) &&
-     !(review&&/^http:\/\/localhost:\d+$/.test(origin)))throw Error('Укажите только HTTPS origin отдельного Worker.');
-  const demo=bundle();
+  if(review?!/^http:\/\/localhost:\d+$/.test(origin):!workerAddress(origin))
+    throw Error('Укажите только HTTPS origin отдельного Worker.');
+  const demo=bundle({review});
   const assets=new Map();
   for(const [name,content] of demo)if(name.startsWith('v/'))assets.set(name.replace(/^v\/[0-9a-f]{20}\//,''),content);
   // Тестовый мост не входит в артефакт настоящего сайта.
