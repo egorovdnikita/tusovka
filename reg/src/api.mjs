@@ -4,7 +4,8 @@ import {detectTheme} from './meetings.mjs';
 export const staticDemo=false;
 const messages={
   profile:'Войди в профиль, чтобы продолжить.',
-  account:'Профиль изменился. Проверь черновик и повтори публикацию.',
+  slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
+  account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
@@ -40,6 +41,7 @@ export const api={
     call('myReports',{profileId,cursor},signal):call('queue',{profileId,history,cursor},signal),
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>id?call('stop',{profileId,id}):call('stopAll',{profileId}),
+  logoutOthers:profileId=>call('logoutOthers',{profileId}),
   copy:profileId=>call('export',{profileId}),
   requestRemoval:(profileId,email)=>call('requestRemoval',{profileId,email}),
   removeProfile:(profileId,id,code)=>call('removeProfile',{profileId,id,code}),
@@ -57,6 +59,6 @@ export const api={
     if(author?.photo)data.avatar=await avatarPixels(author.photo);
     return enrich(await call('save',data));
   },
-  interest:async({id},liked)=>enrich(await call('interest',{id,liked})),
-  report:({id},reason)=>call('report',{id,reason})
+  interest:async({id},liked,profileId)=>enrich(await call('interest',{id,liked,profileId})),
+  report:({id},reason,profileId)=>call('report',{id,reason,profileId})
 };

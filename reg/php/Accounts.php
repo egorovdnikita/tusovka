@@ -8,6 +8,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
+    use RequestLimits;
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
 
@@ -191,6 +192,10 @@ final class Accounts {
             user_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
             agreement_version TEXT NOT NULL, privacy_version TEXT NOT NULL, accepted_at INTEGER NOT NULL
         )');
+        // Пока профиля нет, у адреса могут быть только незавершённые входы.
+        // При создании ни один их старый идентификатор не должен стать сессией профиля.
+        $this->query('DELETE FROM tvs_email_sessions WHERE email_hash=?',$emailHash);
+        $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
         $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
             VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
@@ -217,14 +222,18 @@ final class Accounts {
             $user = $this->user($row['email_hash']);
             $created = !$user && ($data['name'] ?? '')!=='';
             if ($created) $user = $this->create($row['email_hash'],$data);
-            $token = bin2hex(random_bytes(32));
-            $expires = time()+($user ? 604800 : 300);
             $this->logout($previous);
-            $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest('session',$token),$row['email_hash'],$expires);
-            return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
+            return $this->issueSession($row['email_hash'],$user,$created);
         });
         if (is_string($result)) throw new ApiError($result==='expired' ? 410 : 400,$result);
         return $result;
+    }
+
+    private function issueSession(string $hash,?array $user,bool $created):array {
+        $token=bin2hex(random_bytes(32));
+        $expires=time()+($user?604800:300);
+        $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest('session',$token),$hash,$expires);
+        return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
     }
 
     private function session(string $token): ?array {
@@ -249,10 +258,21 @@ final class Accounts {
                 [$name,$emoji] = $this->details($data,$user['emoji']);
                 $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$row['email_hash']);
             } else {
-                $this->create($row['email_hash'],$data);
-                $this->query('UPDATE tvs_email_sessions SET expires=? WHERE digest=?',time()+604800,$this->digest('session',$token));
+                $created=$this->create($row['email_hash'],$data);
+                return $this->issueSession($row['email_hash'],$created,true);
             }
             return $this->current($token);
+        });
+    }
+
+    public function logoutOthers(string $token,array $data):array {
+        if (array_diff(array_keys($data),['op','profileId'])) throw new ApiError(400,'fields');
+        return $this->atomic(function() use ($token,$data) {
+            $hash=$this->ownerHash($token,$data['profileId']??null);
+            $this->query('DELETE FROM tvs_email_sessions WHERE email_hash=? AND digest<>?',
+                $hash,$this->digest('session',$token));
+            $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$hash);
+            return ['revoked'=>true];
         });
     }
 

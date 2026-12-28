@@ -57,6 +57,7 @@ function deliver(string $mode,string $address,string $code,bool $deleting=false)
     sendDirect($message."\n".str_replace("\r\n","\n",$body));
 }
 function dispatch(Accounts $a,Board $board,string $route,array $data,string $token,string $ip):array {
+    $a->limitRequests($route,$data,$token,$ip);
     return match ($route) {
         '/auth-api/start'=>$a->start($data,$ip),
         '/auth-api/verify'=>$a->verify($data,$token),
@@ -64,6 +65,7 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/auth-api/profile'=>$a->profile($token,$data),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
+            'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),
             'removeProfile'=>$a->remove($data,$token,$board),
             default=>$board->handle($data,$token)

@@ -176,6 +176,7 @@ final class Board {
         }
         $id=$a['id']??null;
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
+        if (in_array($op,['get','avatar','cover'],true)) $this->fields($a,['op','id']);
         if ($op==='get') return $this->get($viewer,$id);
         if ($op==='cover'||$op==='avatar') {
             $field=$op==='cover'?'cover':'avatar';
@@ -184,6 +185,9 @@ final class Board {
             return ['pixels'=>base64_encode($bytes)];
         }
         if (!$viewer) throw new ApiError(401,'profile');
+        if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
+        if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+        $this->fields($a,['op','id','profileId',$op==='interest'?'liked':'reason']);
         $this->get($viewer,$id);
         if ($op==='interest' && is_bool($a['liked']??null)) {
             $this->query($a['liked']?'INSERT INTO tvs_board_reactions VALUES(?,?) ON CONFLICT DO NOTHING':
@@ -191,7 +195,6 @@ final class Board {
             return $this->get($viewer,$id);
         }
         if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'],true)) {
-            $this->fields($a,['op','id','reason']);
             return $this->fileReport($id,$viewer,$a['reason']);
         }
         throw new ApiError(400,'fields');

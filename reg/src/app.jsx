@@ -64,7 +64,10 @@ function App() {
   useEffect(()=>{
     if(account.checking)return;
     const next=account.user?.id||null;
-    if(viewer.current!==undefined&&viewer.current!==next)reload();
+    if(viewer.current!==undefined&&viewer.current!==next){
+      reload();
+      setReports({});
+    }
     viewer.current=next;
   },[account.checking,account.user?.id]);
   const [profile,setProfile]=useState(loadProfile);
@@ -154,7 +157,7 @@ function App() {
   async function report(id,reason) {
     try {
       const item=items.find(i=>i.id===id);
-      const receipt=item.sample?null:await api.report(item,reason);
+      const receipt=item.sample?null:await api.report(item,reason,account.user?.id);
       const persisted=remember({...reports,[id]:true});
       // history.back() асинхронен. Убираем адрес скрытой карточки из состояния
       // сразу, иначе предупреждение о пропавшей встрече заменяет номер жалобы.
@@ -288,7 +291,7 @@ function App() {
   }
   async function like(item) {
     const started=revision();
-    try {accept(await api.interest(item,!item.liked),started);}
+    try {accept(await api.interest(item,!item.liked,account.user?.id),started);}
     catch(error){notify(error.message);reload();}
   }
   async function publish(fields) {

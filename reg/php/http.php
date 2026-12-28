@@ -4,6 +4,10 @@ ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+header('Cross-Origin-Resource-Policy: same-origin');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+if (($_SERVER['HTTPS']??'')==='on') header('Strict-Transport-Security: max-age=86400');
 function reject(int $status,string $error,int $retry=0):never {
     http_response_code($status);
     if ($retry>0) header('Retry-After: '.$retry);
@@ -35,17 +39,11 @@ function liveStorage(string $home):array {
     return [openLive($base),$pepper];
 }
 function runLive():void {
-    if (($_SERVER['HTTPS']??'')!=='on'||($_SERVER['HTTP_HOST']??'')!=='__REG_HOST__'||
-        ($_SERVER['HTTP_ORIGIN']??'')!=='https://__REG_HOST__') reject(403,'origin');
-    if (($_SERVER['REQUEST_METHOD']??'')!=='POST') reject(405,'method');
-    $route=$_SERVER['REQUEST_URI']??'';
-    if (!in_array($route,['/board.php','/auth-api/start','/auth-api/verify','/auth-api/session','/auth-api/profile','/auth-api/logout'],true)) reject(404,'missing');
-    if (!preg_match('~^application/json(?:;|$)~i',$_SERVER['CONTENT_TYPE']??'')) reject(415,'format');
+    $route=validateRequest($_SERVER);
     $size=$route==='/board.php'?310000:2048;
     $raw=file_get_contents('php://input',false,null,0,$size+1);
     if ($raw===false||strlen($raw)>$size) reject(413,'format');
-    $data=json_decode($raw,true,8);
-    if (!is_array($data)||!str_starts_with(ltrim($raw),'{')) reject(400,'format');
+    $data=parseRequest($route,$raw);
     $home=dirname(__DIR__,2);
     $web=$home.'/www/__REG_HOST__';
     if (__DIR__!==$web||rtrim($_SERVER['DOCUMENT_ROOT']??'','/')!==$web||
@@ -81,8 +79,9 @@ function runLive():void {
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
         }
     }
-    if (($out['removed']??false)===true||isset($out['token'])||in_array($route,['/auth-api/logout','/auth-api/profile'],true)) {
-        $value=$out['token']??(isset($out['expires'])?$token:'');
+    // Редактирование уже созданного профиля не переустанавливает cookie в другой вкладке.
+    if (($out['removed']??false)===true||isset($out['token'])||$route==='/auth-api/logout') {
+        $value=$out['token']??'';
         setcookie(SESSION_NAME,$value,['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict',
             'expires'=>isset($out['expires'])?intdiv($out['expires'],1000):1]);
         unset($out['token']);

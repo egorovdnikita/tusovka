@@ -21,7 +21,8 @@ $login=function($name)use($a,&$box,$ip){
     return $a->verify(compact('id','code','name')+['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $x=$login('first');$y=$login('second');
-$call=fn($data,$user)=>dispatch($a,$b,'/board.php',$data,$user['token']??'',$ip);
+$call=fn($data,$user)=>dispatch($a,$b,'/board.php',
+    in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'',$ip);
 $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
 $save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'all','listed'=>true,
@@ -51,7 +52,9 @@ $call(['op'=>'report','id'=>$third,'reason'=>'Другое'],$x);
 $before=$call($export,$x);
 check($call($stop,$x)['stopped']===1&&$call($stop,$x)['stopped']===0);
 foreach(['get','cover','avatar','report','interest'] as $op)
-    denied(404,fn()=>$call(['op'=>$op,'id'=>$first,'liked'=>true,'reason'=>'Другое'],$y));
+    denied(404,fn()=>$call(['op'=>$op,'id'=>$first]+match($op){
+        'interest'=>['liked'=>true],'report'=>['reason'=>'Другое'],default=>[]
+    },$y));
 denied(404,fn()=>$call($draft,$x));
 check($call($all,$x)['stopped']===1&&$call($all,$x)['stopped']===0);
 check(array_column($call(['op'=>'list'],null),'id')===[$third]);

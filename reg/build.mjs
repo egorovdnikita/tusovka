@@ -47,7 +47,9 @@ const css=read('assets/app.css')+'\n'+read('reg/style.css').replace(/url\((asset
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);
 put(prefix+'.css',css);
-const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix);
+const integrity=bytes=>'sha384-'+createHash('sha384').update(bytes).digest('base64');
+const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix)
+  .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
 const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/g,'href="#$1"')
   .replace('<h1>Лицензии</h1>',`<h1>Лицензии</h1>
@@ -66,7 +68,7 @@ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>',
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
 put('credits.html',credits.replace('</main>',notices+'</main>'));
 const header='<?php\ndeclare(strict_types=1);';
-const lib=['Accounts','Moderation','Board','storage','dispatch'].map(name=>{
+const lib=['Security','Accounts','Moderation','Board','storage','dispatch'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);

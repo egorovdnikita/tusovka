@@ -24,7 +24,8 @@ $login=function($name)use($a,&$letter){
 };
 $mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('second');
 check($a->current($mod['token'])['user']['moderator']&&!isset($one['user']['moderator']));
-$call=fn($data,$user)=>dispatch($a,$b,'/board.php',$data,$user['token']??'','192.0.2.3');
+$call=fn($data,$user)=>dispatch($a,$b,'/board.php',
+    in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'','192.0.2.3');
 $save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','community'=>'all','listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'profileId'=>$owner['user']['id'],'avatar'=>base64_encode(str_repeat('a',96*96*3)),

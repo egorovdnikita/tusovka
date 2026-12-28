@@ -13,7 +13,7 @@ function openLive(string $base):PDO {
     $db=new PDO('sqlite:'.$path,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     clearstatcache(true,$path);
     if ((fileperms($path)&0077)!==0) throw new RuntimeException();
-    $db->exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY');
+    $db->exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF');
     if ((int)$db->query('PRAGMA user_version')->fetchColumn()===0) {
         $db->exec('BEGIN IMMEDIATE');
         try {

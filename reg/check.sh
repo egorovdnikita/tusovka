@@ -9,6 +9,6 @@ trap 'case "$TEST_PATH" in */tusovka-live.????????) rm -r -- "$TEST_PATH";; esac
 node reg/build.mjs
 node reg/tests/documents.mjs
 for f in reg/php/*.php reg/receiver.php .data/reg/web/live.php; do php -l "$f" >/dev/null; done
-for t in board rate receiver consent personal moderation; do
+for t in board rate receiver consent personal moderation security; do
     php -d disable_functions=mail,exec,system,shell_exec,passthru,proc_open,popen "reg/tests/$t.php"
 done

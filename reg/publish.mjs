@@ -50,8 +50,15 @@ async function verify(){
     const response=await request(url);
     if(hash(Buffer.from(await response.arrayBuffer()))!==hash(bytes))throw Error('Не совпадает '+name);
   }
-  const post=async(path,data)=>(await request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
-    body:JSON.stringify(data)})).json();
+  const post=async(path,data)=>{
+    const response=await request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+      body:JSON.stringify(data)});
+    if(!response.headers.get('cache-control')?.includes('no-store')||
+       response.headers.get('cross-origin-resource-policy')!=='same-origin'||
+       !response.headers.get('strict-transport-security')?.includes('max-age='))
+      throw Error('Отсутствуют защитные заголовки API');
+    return response.json();
+  };
   const session=await post('/auth-api/session',{checkBoard:true});
   if(session.revision!==sha)throw Error('Другая версия PHP');
   if(session.documentsReady!==true)throw Error('Редакции документов на сайте не совпадают со сборкой');

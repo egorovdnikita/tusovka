@@ -42,6 +42,31 @@ function download(copy){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
+function OtherSessions({user}){
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[notice,inform]=useState('');
+  async function revoke(){
+    if(busy)return;
+    setBusy(true);
+    try{
+      await api.logoutOthers(user.id);
+      setConfirm(false);
+      inform('Другие сеансы завершены. Здесь ты остаёшься в профиле.');
+    }catch(e){inform(message(e));}
+    finally{setBusy(false);}
+  }
+  return <div>
+    <h3>Другие устройства</h3>
+    {confirm?<><p>Выйти из профиля во всех других браузерах и на других устройствах? Старые коды из писем перестанут действовать. Здесь вход сохранится.</p>
+      <Button type="button" family="neutral" className="soft-pill" disabled={busy}
+        onClick={()=>{setConfirm(false);inform('');}}>Отмена</Button>
+      <Button type="button" family="neutral" className="soft-pill caution" disabled={busy} onClick={revoke}>
+        {busy?'Завершаем…':'Завершить другие сеансы'}
+      </Button></>:<Button type="button" family="neutral" className="soft-pill"
+        onClick={()=>{inform('');setConfirm(true);}}>Выйти на других устройствах</Button>}
+    {notice&&<p role="status">{notice}</p>}
+  </div>;
+}
+
 export function PersonalData({user,onStop,onRemoved}){
   const [mode,setMode]=useState('view'),[email,setEmail]=useState(''),[code,setCode]=useState('');
   const [challenge,setChallenge]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -93,6 +118,7 @@ export function PersonalData({user,onStop,onRemoved}){
         <p>Можно снять все встречи сразу или одну через меню «…» в её карточке. Профиль останется.</p>
         <Button family="neutral" className="soft-pill" disabled={busy} onClick={onStop}>Снять все встречи</Button>
       </div>
+      <OtherSessions user={user}/>
       <div>
         <h3>Управление профилем</h3>
         <p><a href="/requisites.html#removal" target="_blank" rel="noopener noreferrer">Как отозвать согласие или направить запрос</a></p>

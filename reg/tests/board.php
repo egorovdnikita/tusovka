@@ -9,6 +9,8 @@ function deny(int $status,Closure $call):void {
 $base=getenv('TEST_PATH');
 check(PHP_SAPI==='cli'&&!function_exists('mail')&&str_starts_with(basename($base),'tusovka-live.')&&is_dir($base));
 $db=openLive($base);
+check((int)$db->query('PRAGMA secure_delete')->fetchColumn()===1);
+check((int)$db->query('PRAGMA foreign_keys')->fetchColumn()===1);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_email_users')->fetchColumn()===0);
 $box=[];
 $a=new Accounts($db,str_repeat('fixture-only',4),1,static function($addr,$code)use(&$box){$box[]=$code;});
@@ -44,10 +46,10 @@ check(!isset($list[0]['owner_id'],$list[0]['profileId']));
 check($b->handle(['op'=>'get','id'=>$id],$token)['mine']);
 deny(401,fn()=>$b->handle(['op'=>'interest','id'=>$id,'liked'=>true],''));
 foreach([true,true,false] as $want){
-  $like=$b->handle(['op'=>'interest','id'=>$id,'liked'=>$want],$token);
+  $like=$b->handle(['op'=>'interest','id'=>$id,'liked'=>$want,'profileId'=>$r['user']['id']],$token);
   check($like['liked']===$want&&$like['interest']===(int)$want);
 }
-check((int)$b->handle(['op'=>'report','id'=>$id,'reason'=>'Другое'],$token)['id']===1);
+check((int)$b->handle(['op'=>'report','id'=>$id,'reason'=>'Другое','profileId'=>$r['user']['id']],$token)['id']===1);
 $p=base64_encode(str_repeat("a",256*256*3));$f=base64_encode(str_repeat("b",96*96*3));
 $m2=$b->handle(['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','pixels'=>$p,'avatar'=>$f]+$draft,$token);
 check($m2['photo']&&$m2['hasAvatar']&&$b->handle(['op'=>'cover','id'=>$m2['id']],'')['pixels']===$p);

@@ -1,9 +1,17 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 
 const read=file=>readFileSync(file,'utf8');
 const web='.data/reg/web/';
 const template=read('reg/documents.html');
+const html=read(web+'index.html');
+const assets=[...html.matchAll(/(?:href|src)="(tusovka-[a-f0-9]{12}\.(?:js|css))" integrity="([^"]+)"/g)];
+assert.equal(assets.length,2);
+for(const [,file,integrity] of assets){
+  assert.equal(integrity,'sha384-'+createHash('sha384').update(readFileSync(web+file)).digest('base64'));
+}
+assert.ok(html.includes("default-src 'none'; script-src 'self';"));
 const licenses=read(web+'credits.html');
 assert.match(read(web+'index.html'),/<link rel="help" href="\/requisites\.html">/);
 assert.doesNotMatch(template,/\d{12}|[\w.-]+@[\w.-]+\.[a-z]+|v\/[a-f0-9]{20}\//i);

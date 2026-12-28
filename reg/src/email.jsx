@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from '../vendor/ui.js';
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
   paused:'Отправка кодов временно недоступна.',
+  slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   email:'Проверьте адрес почты.',
   consent:'Условия обновились. Обновите страницу и подтвердите новую редакцию документов.',
   name:'Укажите имя длиной до 40 символов.',
@@ -43,13 +44,13 @@ export function useEmail(){
   const [state,setState]=useState({checking:enabled});
   const generation=useRef(0);
   const channel=useRef(),sent=useRef();
-  async function refresh(){
+  async function refresh(background=false){
     const version=++generation.current;
     try{
       const data=await request('session');
       if(version===generation.current)setState({...data,user:withPhoto(data.user)});
     }catch(error){
-      if(version===generation.current)setState({error:error.message});
+      if(version===generation.current&&background!==true)setState({error:error.message});
     }
   }
   useEffect(()=>{
@@ -60,16 +61,20 @@ export function useEmail(){
       channel.current=new BroadcastChannel('tusovka.live.email');
       channel.current.onmessage=refresh;
     }
+    const restored=event=>{if(event.persisted)sync();};
+    window.addEventListener('pageshow',restored);
     document.addEventListener('visibilitychange',sync);
     return ()=>{
+      window.removeEventListener('pageshow',restored);
       document.removeEventListener('visibilitychange',sync);
       channel.current?.close();
     };
   },[]);
   useEffect(()=>{
     if(!state.expires)return;
+    const check=setInterval(()=>{if(!document.hidden&&navigator.onLine)refresh(true);},60000);
     const timer=setTimeout(()=>setState({}),Math.max(0,state.expires-Date.now()));
-    return ()=>clearTimeout(timer);
+    return ()=>{clearTimeout(timer);clearInterval(check);};
   },[state.expires]);
   async function change(route,data,photo,publicPhoto=false){
     let next;
@@ -80,7 +85,7 @@ export function useEmail(){
       throw error;
     }
     ++generation.current;
-    if(route==='verify'){
+    if(route==='verify'||(route==='profile'&&next.created)){
       sent.current=null;
       const check=await request('session');
       if(!check.expires||check.user?.id!==next.user?.id)throw Error('Не удалось сохранить вход. Разрешите cookie и войдите снова.');
