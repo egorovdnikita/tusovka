@@ -781,8 +781,8 @@ body {background:var(--page);min-height:100dvh}
   :root {--column:min(540px,50% - 36px);--bottom:28px}
   #feed {padding-top:20px}
   #side {height:min(900px,100dvh - 56px);border-radius:36px}
-  a.event-row:hover,a.event-row[aria-current=true] {background:var(--surface);box-shadow:0 0 0 10px var(--surface)}
-  #list {gap:28px}
+  #list {margin-inline:0;gap:28px}
+  #list .event-row {padding:10px 16px;margin-block:-10px;border-radius:24px;outline-offset:-2px}
 }
 @media(prefers-color-scheme:dark) {
   :root {color-scheme:dark;--page:#0b0b0b;--surface:#191919;--main:#fff;--contrast:#000;--muted:#aaa;--hint:#ffffff63;--positive:#19cfa0;--description:#bbb}
