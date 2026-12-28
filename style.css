@@ -288,11 +288,22 @@ form .form-heading {
   }
   #side .bar {padding-bottom:var(--side-space)}
 }
-@media(hover:hover) {
-  .row:hover {box-shadow:inset 0 0 0 1px var(--color-neutral-300)}
-  .row[aria-current]:hover {box-shadow:inset 0 0 0 1.5px var(--focus)}
-  .box-button.action:hover {background:var(--color-neutral-750)}
-  .box-button.chip[aria-pressed=false]:hover,.box-button.large:hover,.box-button.glass:hover,.copy-place:hover {background:var(--color-neutral-150)}
+/* Единый полупрозрачный слой сохраняет фон кнопок и контраст в обеих темах.
+   Ссылки-карточки в ленте и профиле остаются без подсветки. */
+@media (hover:hover) and (pointer:fine) {
+  .box-button {
+    --control-appearance-static-fill-hover:var(--control-appearance-static-fill-default);
+    --control-appearance-static-content-hover:var(--control-appearance-static-content-default);
+    --control-appearance-static-border-hover:var(--control-appearance-static-border-default);
+    --control-appearance-neutral-fill-hover:var(--control-appearance-neutral-fill-default);
+    --control-appearance-neutral-border-hover:var(--control-appearance-neutral-border-default)
+  }
+  :where(button,.profile-settings a) {position:relative}
+  :where(button,.profile-settings a)::after {
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background:#808080;opacity:0;transition:opacity .14s ease-out
+  }
+  :where(button:enabled,.profile-settings a):not([aria-disabled=true]):hover::after {opacity:.065}
 }
 @media(prefers-reduced-motion:reduce) {
   * {animation:none!important;transition:none!important}
@@ -598,7 +609,6 @@ body:has(.studio) {overflow:hidden}
 #detail .interest-heart {display:flex;color:var(--color-neutral-400);transition:color .16s ease}
 #detail .interest[aria-pressed=true] .interest-heart {color:var(--color-red-500);animation:like-pop .32s ease-out}
 @keyframes like-pop {0%{transform:scale(.85)} 48%{transform:scale(1.2)} 100%{transform:scale(1)}}
-#detail .interest:active,#detail .story-entry:active {background:var(--color-neutral-100)}
 #detail .meeting-actions .box-button {box-shadow:0 4px 14px #00000010,0 1px 3px #00000008}
 .past {margin:0 auto 20px;color:var(--muted)}
 .sheet-body:has(>.tool-sheet) {width:min(100%,448px)}
@@ -761,7 +771,7 @@ body>main:has(#agreement)::after {inset:auto 0 0;transform:scaleY(-1)}
 #close,.profile-menu,.meeting-menu {position:absolute;left:16px;right:auto;top:18px;width:40px;height:40px}
 .meeting-menu,.profile-menu {right:16px;left:auto}
 .meeting-menu .options {left:auto;right:0;transform-origin:top right}
-.meeting-menu .glass {background:transparent;border:none;box-shadow:none;color:var(--main);--box-ctl-content:var(--main)}
+.meeting-menu #more {background:transparent;border:none;box-shadow:none;color:var(--main);--box-ctl-content:var(--main);backdrop-filter:none}
 .person-title {display:flex;align-items:center;gap:8px;min-width:0;background:var(--surface);border-radius:999px;padding:10px 12px 10px 8px}
 .person-title .person-avatar {width:32px;height:32px;font-size:18px}
 .person-title .face-tag {width:16px;height:16px;font-size:11px}
@@ -923,8 +933,7 @@ button#toast {pointer-events:auto}
   .studio .styles [data-design=plain] {background:#444}
   .studio .plans button:not(.box-button) {color:white}
   .communities .place-mark,.select-community .place-mark {background-color:#292929}
-  .box-button.flag-item,.box-button.flag-item:hover {--box-ctl-content:#fff;background:#292929;color:#fff}
-  #detail .interest[aria-pressed=false] .count {color:#007455}
+  .box-button.flag-item {--box-ctl-content:#fff;background:#292929;color:#fff}
   .event-row .auto-cover,.hero .auto-cover {color:#171717}
 }
 @media(max-width:979px) {
