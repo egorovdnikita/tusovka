@@ -1,4 +1,5 @@
 import {CreateButton} from './create-button.jsx';
+import {useScrollEdges} from './scroll-edges.jsx';
 import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {loadProfile} from './identity.js';
@@ -49,6 +50,20 @@ function Board(){
 }
 
 function App({restart,logout}) {
+  useScrollEdges();
+  useEffect(()=>{
+    const markKeyboard=event=>{
+      if(event.key==='Tab'||(['Enter',' '].includes(event.key)&&event.target.closest?.('button')))
+        document.documentElement.dataset.keyboard='';
+    };
+    const markPointer=()=>delete document.documentElement.dataset.keyboard;
+    window.addEventListener('keydown',markKeyboard,true);
+    window.addEventListener('pointerdown',markPointer,true);
+    return ()=>{
+      window.removeEventListener('keydown',markKeyboard,true);
+      window.removeEventListener('pointerdown',markPointer,true);
+    };
+  },[]);
   useEffect(()=>{
     const telegram=window.Telegram?.WebApp;
     if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
@@ -320,6 +335,7 @@ function App({restart,logout}) {
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
       <Feed profile={profile} status={status} reload={reload} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{topic,setTopic,reset,restore}}/>
+      <div className="feed-fade" aria-hidden="true"/>
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton newDraft={newDraft}/>
       </nav>}

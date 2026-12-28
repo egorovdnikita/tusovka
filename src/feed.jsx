@@ -46,23 +46,14 @@ function CategoryStrip({items,topic,setTopic}) {
   const order=ids.join('|');
   useLayoutEffect(()=>{
     const el=ref.current;
-    function update(){
-      el.toggleAttribute('data-left',el.scrollLeft>1);
-      el.toggleAttribute('data-right',el.scrollWidth-el.clientWidth-el.scrollLeft>1);
-    }
     function wheel(e){
       if(e.ctrlKey||e.shiftKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY)||!e.deltaY)return;
       const before=el.scrollLeft;
       el.scrollLeft+=e.deltaY*(e.deltaMode===1?16:1);
       if(el.scrollLeft!==before)e.preventDefault();
     }
-    const observer=new ResizeObserver(update);
-    observer.observe(el);
-    for(const chip of el.children)observer.observe(chip);
-    el.addEventListener('scroll',update,{passive:true});
     el.addEventListener('wheel',wheel,{passive:false});
-    update();
-    return ()=>{observer.disconnect();el.removeEventListener('scroll',update);el.removeEventListener('wheel',wheel);};
+    return ()=>el.removeEventListener('wheel',wheel);
   },[order]);
   useLayoutEffect(()=>{
     const bar=ref.current;
