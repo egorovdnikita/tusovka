@@ -1,4 +1,5 @@
-import {Profile} from './profile.jsx';
+import {CreateButton} from './create-button.jsx';
+import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {loadProfile} from './identity.js';
 import {samples,presentExamples} from './samples.js';
@@ -62,13 +63,6 @@ function App({restart,logout}) {
     return ()=>window.removeEventListener('storage',sync);
   },[]);
   const [step,setStep]=useState('view');
-  const [showExamples,setExamples]=useState(()=>{
-    try{return localStorage.getItem('tusovki.hide-examples')!=='yes';}catch{return true;}
-  });
-  function toggleExamples(){
-    setExamples(!showExamples);
-    try{localStorage.setItem('tusovki.hide-examples',showExamples?'yes':'no');}catch{}
-  }
   const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
   function selectCommunity(place){
     close();
@@ -89,16 +83,8 @@ function App({restart,logout}) {
     if(board)return;
     try{localStorage.setItem('svfu-signals',JSON.stringify(prefs));}catch{}
   },[prefs]);
-  const [writing,setWriting]=useState(false);
-  function createMeeting(){
-    if(choosing&&editing)return close();
-    if(editing)return;
-    if(mobile&&!open){setWriting(true);return;}
-    newDraft('');
-  }
   function newDraft(title){
-    setWriting(false);
-    setSeed(title?{title,listed:false}:undefined);
+    setSeed(title?fromMessage(title):undefined);
     go('#create');
   }
   async function startEditor(item,editing){
@@ -128,7 +114,7 @@ function App({restart,logout}) {
     document.addEventListener('visibilitychange',update);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[]);
-  const publicItems=presentExamples(created,showExamples&&!api.moderation,fixtures);
+  const publicItems=presentExamples(created,!api.moderation,fixtures);
   const items = (board?publicItems:[...created,...demoItems,...cityExamples]).filter(item=>!Object.hasOwn(reports,item.id));
   function leavePanel() {
     setToast('');
@@ -211,7 +197,6 @@ function App({restart,logout}) {
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
   const open = !!active || !!checking || editing || choosing || mine || personal;
-  useEffect(()=>{if(open||!mobile)setWriting(false);},[open,mobile]);
   const login=board&&api.moderation&&!api.signedIn&&(mine||editing);
   const profileTitle=step==='code'?'Код из СМС':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
   const panelTitle = personal?profileTitle:login?'Модерация':checking?'Встреча':mine?'Мои встречи':choosing?'Выберите ленту':editing?(seed?.original?'Изменить встречу':seed?.repeat?'Повтор встречи':'Новая встреча'):active?.title;
@@ -302,14 +287,15 @@ function App({restart,logout}) {
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
+        {personal&&step==='view'&&<ProfileMenu/>}
         {active&&<div className="person-title"><Avatar person={active.mine&&profile?profile:active}/><Author person={active.mine&&profile?profile:active}/></div>}
         {active ? <MeetingMenu edit={edit} remove={remove} notify={notify} key={active.id} item={active} repeat={repeat} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
         <button type="button" id="close" aria-label="Закрыть" onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
       </div>
       {login && <Access restart={restart}/>}
-      {personal&&<Profile profile={profile} update={setProfile} created={created.filter(item=>item.mine)} signedIn={api.signedIn}
-        {...{step,setStep,go,createMeeting,notify,now,logout,status,showExamples,toggleExamples}}/>}
+      {personal&&<Profile profile={profile} update={setProfile} created={created.filter(item=>item.mine)}
+        {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {mine && !personal && !login && <section className="mine">
         {board&&api.moderator&&<small>Вход модератора действует до 15 минут.</small>}
         {board&&api.signedIn&&<Button family="neutral" size="s" onClick={logout}>Выйти</Button>}
@@ -333,19 +319,10 @@ function App({restart,logout}) {
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
-      <Feed profile={profile} status={status} reload={reload} createMeeting={createMeeting} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{topic,setTopic,reset,restore}}/>
-      <nav id="dock" hidden={open&&(mobile||personal||editing)} aria-label="Основная навигация">
-        {writing?<form className="quick-title" onSubmit={event=>{
-          event.preventDefault();
-          newDraft(event.currentTarget.elements.title.value.trim());
-        }}>
-          <button type="submit" aria-label="Перейти к деталям встречи"><Glyph name="add" size={24}/></button>
-          <input name="title" autoFocus maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
-            enterKeyHint="next" onKeyDown={e=>{if(e.key==='Escape')setWriting(false);}}/>
-          <button type="button" aria-label="Отменить" onClick={()=>setWriting(false)}>×</button>
-        </form>:<Button id="create" family="static" className="primary-pill" aria-label="Создать встречу"
-          startIcon={<Glyph name="add" size={24}/>} onClick={createMeeting}>Создать</Button>}
-      </nav>
+      <Feed profile={profile} status={status} reload={reload} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{topic,setTopic,reset,restore}}/>
+      {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
+        <CreateButton newDraft={newDraft}/>
+      </nav>}
       {open && content(close)}
     </div>
     {toast && <div id="toast" role="status">{toast}</div>}

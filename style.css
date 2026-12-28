@@ -713,8 +713,8 @@ body {background:var(--page);min-height:100dvh}
   height:var(--head);min-height:var(--head);padding:0 60px;display:flex;align-items:center;justify-content:center;background:var(--page);position:sticky;top:0;z-index:4
 }
 .panel-controls h2 {font:700 20px/24px var(--rounded)}
-#close,.profile-options,.meeting-menu {position:absolute;left:16px;right:auto;top:18px;width:40px;height:40px}
-.meeting-menu,.profile-options {right:16px;left:auto}
+#close,.profile-menu,.meeting-menu {position:absolute;left:16px;right:auto;top:18px;width:40px;height:40px}
+.meeting-menu,.profile-menu {right:16px;left:auto}
 .meeting-menu .options {left:auto;right:0;transform-origin:top right}
 .meeting-menu .glass {background:transparent;border:none;box-shadow:none;color:var(--main);--box-ctl-content:var(--main)}
 .person-title {display:flex;align-items:center;gap:8px;min-width:0;background:var(--surface);border-radius:999px;padding:10px 12px 10px 8px}
@@ -727,15 +727,31 @@ body {background:var(--page);min-height:100dvh}
 .communities button[aria-pressed=true] {box-shadow:none}
 .communities button>svg {color:var(--main);flex:none}
 .profile-body,.profile-form,.code-preview {display:flex;flex-direction:column;align-items:center;margin:0;padding:0 16px var(--bottom);gap:16px;min-height:calc(100% - var(--head))}
-.profile-options {z-index:5;top:calc(18px + var(--pad-top))}
 .profile-body h3 {font:700 28px/34px var(--rounded);text-align:center;max-width:100%}
 .profile-phone {font-size:16px;color:var(--muted);margin-top:-8px}
 .profile-note,.profile-meetings p,.code-preview p {text-align:center;color:var(--muted);font:500 14px/18px var(--rounded);max-width:340px}
-.profile-meetings,.profile-settings {display:grid;width:100%;gap:8px;margin-top:8px}
-.profile-settings {padding:16px;background:var(--surface);border-radius:24px;justify-items:center;gap:16px}
+.profile-meetings {display:grid;width:100%;gap:8px;margin-top:8px}
+.profile-menu {z-index:5}
+.profile-options {width:40px;height:40px}
+#close,.profile-options,.select-community,.profile-phone,.phone-demo button,.extras-button,.text-btn {border-radius:999px}
+.select-community {padding-inline:6px 12px;margin-inline:-6px -12px}
+#filters .chip:focus-visible,.face-options button:focus-visible {outline-offset:-3px}
+.profile-settings {
+  position:absolute;right:0;top:38px;display:grid;gap:0;padding:5px;
+  width:min(225px,100vw - 32px);max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 84px);
+  overflow:auto;overscroll-behavior:contain;border-radius:29px;text-align:left;
+  background:color-mix(in srgb,var(--surface) 83%,transparent);
+  -webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 4px 24px #0001,inset 0 0 0 1px #8882
+}
+.profile-settings a {
+  display:flex;align-items:center;gap:8px;padding:10px 16px;min-height:48px;white-space:nowrap;
+  font:600 16px/19px var(--rounded);border-radius:24px;text-align:left;outline-offset:-3px
+}
+.profile-settings svg {flex:none}
+@media(min-width:980px) {.profile-settings {max-height:min(740px,100dvh - 132px)}}
 .profile-event {background:var(--surface);border-radius:32px;padding:20px;display:grid;gap:4px}
 .profile-event small {font-size:13px}
-.profile-body .primary-pill,.profile-form .primary-pill,.code-preview .primary-pill {margin-top:auto;position:sticky;bottom:0}
+.profile-create,.profile-form .primary-pill,.code-preview .primary-pill {margin-top:auto;position:sticky;bottom:0}
 .face-options {display:flex;gap:8px;overflow-x:auto;width:calc(100% + 32px);padding:0 16px;flex:none}
 .face-options button {border-radius:50%;width:48px;height:48px;flex:none;background:var(--surface);font-size:20px}
 .profile-form .float-field,.phone-demo {width:100%;min-height:64px;padding-inline:20px;background:var(--surface);border-radius:24px}
