@@ -60,7 +60,9 @@ export function CardFace({item,top,own=false,viewer}){
           </span>
         </div>
         <h2>{top&&'🔥 '}{item.title}</h2>
-        <div className="event-meta"><Time item={item}/><span>·</span><span>{item.shortPlace||item.place}</span></div>
+        <div className="event-meta">
+          <Time item={item}/><span>·</span><span className="event-place">{item.shortPlace||item.place}</span>
+        </div>
       </div>
   </>;
 }

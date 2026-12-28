@@ -690,7 +690,7 @@ body {background:var(--page);min-height:100dvh}
 .event-content h2 {font:600 16px/19px var(--rounded);letter-spacing:-.01em;overflow-wrap:anywhere}
 .event-meta,.attendance {font:500 14px/17px var(--rounded);color:var(--hint);white-space:nowrap}
 .event-meta {min-width:0;overflow:hidden}
-.event-meta span:last-child {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.event-place {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .event-meta time {flex:none}
 .attendance {gap:2px;flex:none}
 .attendance[data-liked],.event-meta .live-time {color:var(--positive)}
