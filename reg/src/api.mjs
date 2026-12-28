@@ -1,0 +1,48 @@
+import {watchRefresh} from './refresh.mjs';
+import {thumbnail,avatarPixels,decodePixels} from './thumbnail.mjs';
+import {detectTheme} from './meetings.mjs';
+export const staticDemo=false;
+const messages={
+  profile:'Войди в профиль, чтобы продолжить.',
+  account:'Профиль изменился. Проверь черновик и повтори публикацию.',
+  fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
+  limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
+  missing:'Встреча недоступна.'
+};
+async function call(op,data={},signal){
+  const r=await fetch('/board.php',{method:'POST',credentials:'same-origin',cache:'no-store',
+    redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data}),
+    signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
+  const result=await r.json();
+  if(!r.ok)throw Object.assign(Error(messages[result.error]||'Не удалось обновить встречи.'),{status:r.status});
+  return result;
+}
+const enrich=item=>({...item,theme:detectTheme(item.title,'')});
+function watch(id,options){
+  return watchRefresh({...options,detail:!!id,read:async signal=>({
+    items:id?enrich(await call('get',{id},signal)):(await call('list',{},signal)).map(enrich)
+  })});
+}
+async function picture(kind,size,item,signal){
+  const {pixels}=await call(kind,{id:item.id},signal);
+  return new Blob([decodePixels(pixels,size)],{type:'image/bmp'});
+}
+export const api={
+  board:true,thumbnail,moderation:false,
+  watch:options=>watch(null,options),watchDetail:watch,
+  cover:(item,signal)=>picture('cover',256,item,signal),
+  avatar:(item,signal)=>picture('avatar',96,item,signal),
+  async save(input,identity){
+    const {title,place,date,time,community,listed,image,author}=input;
+    if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);
+    const data={title,place,date,time,community,listed,...identity};
+    if(image){
+      if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
+      data.pixels=image.slice('data:image/bmp;base64,'.length+72);
+    }
+    if(author?.photo)data.avatar=await avatarPixels(author.photo);
+    return enrich(await call('save',data));
+  },
+  interest:async({id},liked)=>enrich(await call('interest',{id,liked})),
+  report:({id},reason)=>call('report',{id,reason})
+};

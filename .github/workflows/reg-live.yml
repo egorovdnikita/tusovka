@@ -1,0 +1,35 @@
+name: Публикация на REG.RU
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: reg-live
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REG_ORIGIN: ${{ vars.REG_ORIGIN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.14.0'
+          package-manager-cache: false
+      - name: Собрать интерфейс и проверить PHP на одноразовой базе
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          sh reg/check.sh
+          node --check reg/publish.mjs
+      - name: Передать выпуск и проверить публичный сайт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node reg/publish.mjs

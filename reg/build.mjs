@@ -1,0 +1,54 @@
+import {build} from 'esbuild';
+import {readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync,rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {basename,dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+const origin = process.env.REG_ORIGIN;
+if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')) throw Error('Нужен REG_ORIGIN вида https://example.com');
+const host=new URL(origin).hostname;
+const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host);
+const sha=value=>createHash('sha256').update(value).digest('hex');
+const out='.data/reg';
+rmSync(out,{force:true,recursive:true});
+mkdirSync(out+'/web',{recursive:true});
+const put=(name,content)=>writeFileSync(out+'/web/'+name,content);
+const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
+  format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
+  loader:{'.svg':'dataurl'},define:{'import.meta.localPreview':'false','import.meta.showSamples':'false'},
+  plugins:[{name:'reg',setup(b){
+    // Сохраняем разрешение относительных импортов общих компонентов из src.
+    b.onResolve({filter:/email(?:-address)?\.(?:jsx|js)$/},a=>({path:resolve('src',basename(a.path))}));
+    b.onLoad({filter:/\.(?:js|jsx|mjs)$/},({path})=>{
+      const source='reg/src/'+basename(path);
+      if(dirname(path)===resolve('src')&&existsSync(source))
+        return {contents:read(source),loader:path.endsWith('.jsx')?'jsx':'js',resolveDir:dirname(path)};
+    });
+  }}]});
+const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
+if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
+const css=read('assets/app.css')+'\n'+read('reg/style.css').replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
+const prefix='tusovka-'+sha(js+css).slice(0,12);
+put(prefix+'.js',js);
+put(prefix+'.css',css);
+const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix);
+put('index.html',html);
+const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/g,'href="#$1"');
+const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
+put('credits.html',credits.replace('</main>',notices+'</main>'));
+const header='<?php\ndeclare(strict_types=1);';
+const lib=['Accounts','Board','storage','dispatch'].map(name=>{
+  const code=read('reg/php/'+name+'.php');
+  if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
+  return code.slice(header.length);
+}).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
+writeFileSync(out+'/core.php',header+'\n'+lib);
+const server=read('reg/php/http.php').replace('__INDEX_SHA__',sha(html))+lib+`
+try { runLive(); }
+catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter); }
+catch (Throwable) { reject(503,'unavailable'); }
+`;
+put('live.php',server);
+console.log('Сборка REG.RU',prefix);

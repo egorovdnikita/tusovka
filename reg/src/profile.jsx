@@ -1,0 +1,203 @@
+import {createElement, useEffect, useLayoutEffect, useRef, useState, Button} from '../vendor/ui.js';
+import {guestEmoji, avatarPhoto, saveProfile} from './identity.js';
+import {Glyph, Avatar} from './person.jsx';
+import {normalizeEmail} from './email-address.js';
+import {enabled} from './email.jsx';
+import {AvatarEditor} from './avatar-editor.jsx';
+import {FloatingField} from './ui.jsx';
+import {CreateButton,useCreationViewport} from './create-button.jsx';
+import {Meeting} from './cards.jsx';
+import {ended} from '../src/experience.mjs';
+
+function ProfileForm({initial,finish,account,setStep,step}){
+  const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
+  const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
+  const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
+  const [address,setAddress]=useState('');
+  const email=normalizeEmail(address);
+  const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
+  const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
+  const [notice,inform]=useState(''),input=useRef();
+  const active=useRef(0),running=useRef(false);
+  const local=step==='edit',login=step==='email',confirm=step==='code';
+  useCreationViewport(confirm);
+  // Уход с шага отменяет продолжение, даже если ответ проверки ещё в пути.
+  useLayoutEffect(()=>{
+    inform('');
+    return ()=>{active.current++;};
+  },[step]);
+  useEffect(()=>{
+    if(!until)return;
+    const update=()=>{
+      const remaining=Math.max(0,Math.ceil((until-Date.now())/1000));
+      tick(remaining);
+      if(!remaining)setUntil(0);
+    };
+    update();
+    const timer=setInterval(update,500);
+    return ()=>clearInterval(timer);
+  },[until]);
+  async function choose(e){
+    const file=e.target.files[0];
+    if(!file)return;
+    e.target.value='';
+    setBusy(true);
+    try{setPhoto(await avatarPhoto(file));setPublicPhoto(!local);inform('');}
+    catch{inform('Не удалось загрузить фото. Выберите JPG, PNG или WebP до 12 МБ.');}
+    finally{setBusy(false);}
+  }
+  async function run(fn){
+    if(busy||running.current)return;
+    running.current=true;
+    const version=active.current;
+    setBusy(true);inform('');
+    try{await fn(()=>active.current===version);}
+    catch(error){
+      if(version!==active.current)return;
+      inform(error.message);
+      if(error.retryAfter){tick(error.retryAfter);setUntil(Date.now()+error.retryAfter*1000);}
+      if(error.status===401&&!initial){setStep('email');return;}
+      if(confirm&&[410,503].includes(error.status))setChallenge(null);
+      if(confirm){setCode('');input.current?.focus();}
+    }finally{running.current=false;setBusy(false);}
+  }
+  function send(){
+    return run(async current=>{
+      if(!email)throw Error('Проверьте адрес почты.');
+      const next=await account.start({email});
+      if(!current())return;
+      setCode('');tick(next.retryAfter);setChallenge({...next,email});setUntil(Date.now()+next.retryAfter*1000);
+      setStep('code');input.current?.focus();
+    });
+  }
+  function submit(e){
+    e.preventDefault();
+    if(login){
+      if(!enabled||!email)return;
+      if(challenge&&seconds&&challenge.email===email){
+        setCode('');inform('');setStep('code');
+        return;
+      }
+      return send();
+    }
+    if(confirm&&(!challenge||code.length!==6))return;
+    run(async current=>{
+      if(local)return finish(saveProfile({name,emoji,photo}));
+      const details={name:name.trim(),emoji};
+      const {warning,pending,user}=confirm
+        ?await account.change('verify',{id:challenge.id,code,...details},photo,publicPhoto)
+        :await account.change('profile',{id:initial?.id,...details},photo,publicPhoto);
+      if(current()){
+        setCode('');
+        if(pending)setStep('account');
+        else await finish(null,warning,user);
+      }
+    });
+  }
+  const waiting=login&&seconds>0&&!challenge;
+  const again=seconds?'Повторить через '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Запросить новый код';
+  if(confirm)return <form className="code-form" onSubmit={submit}>
+    <label className="code-boxes">
+      {Array.from({length:6},(_,i)=><span aria-hidden="true" key={i} data-focus={i===Math.min(5,code.length)}>{code[i]}</span>)}
+      <input aria-label="Код из письма" aria-describedby={notice?'code-error':undefined} autoFocus ref={input} type="text" autoComplete="one-time-code" inputMode="numeric"
+        readOnly={busy||!challenge} value={code} onChange={e=>{setCode(e.target.value.replace(/\D/g,'').slice(0,6));inform('');}}/>
+    </label>
+    <Button type="button" family="neutral" className="soft-pill" data-waiting={seconds>0||undefined} disabled={busy||seconds>0} onClick={send}>{again}</Button>
+    <p id="code-error" role="status">{notice}</p>
+    <Button type="submit" family="static" className="primary-pill" disabled={busy||!challenge||code.length!==6} startIcon={<Glyph name="check" size={24}/>}>Продолжить</Button>
+  </form>;
+  return <form className="profile-form" onSubmit={submit}>
+    <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
+    {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
+      inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+      required maxLength={254} disabled={busy} value={address} onChange={e=>{
+        setAddress(e.target.value);inform('');setChallenge(null);setUntil(0);tick(0);
+      }} onBlur={()=>{if(address&&!email)inform('Проверьте адрес почты.');}}/>}
+    <FloatingField name="nickname" label={initial?'Меня зовут':login?'Имя для нового профиля':'Как тебя зовут?'} autoComplete="nickname"
+      maxLength={40} required={!login} disabled={busy} value={name} onChange={e=>setName(e.target.value)}/>
+    {notice&&<p className="profile-note" role="status">{notice}</p>}
+    {!local&&photo&&!publicPhoto&&!notice&&<p className="profile-note">Это фото видно только вам. Чтобы показывать его в новых встречах, выберите фото заново.</p>}
+    <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
+      disabled={busy||(login?(!enabled||!email||waiting):!name.trim())}
+      endIcon={<Glyph name="arrow-right" size={24}/>}>{busy?'Подождите…':waiting?again:login&&!(seconds&&challenge)?'Получить код':'Продолжить'}</Button>
+  </form>;
+}
+
+export function ProfileMenu({onLogout,notify}){
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
+  const root=useRef(),trigger=useRef(),signingOut=useRef(false);
+  async function signOut(){
+    if(signingOut.current)return;
+    signingOut.current=true;
+    setBusy(true);
+    try{await onLogout();}
+    catch(error){notify(error.message);}
+    finally{signingOut.current=false;setBusy(false);}
+  }
+  const info=document.querySelector('link[rel="help"]')?.href;
+  useEffect(()=>{
+    if(!open)return;
+    function outside(event){
+      if(!root.current?.contains(event.target))setOpen(false);
+    }
+    function escape(event){
+      if(event.key!=='Escape')return;
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current.focus({preventScroll:true});
+    }
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('focusin',outside);
+    document.addEventListener('keydown',escape,true);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('focusin',outside);
+      document.removeEventListener('keydown',escape,true);
+    };
+  },[open]);
+  return <div className="profile-menu" ref={root}>
+    <button type="button" className="profile-options" aria-label="Настройки профиля" ref={trigger}
+      aria-expanded={open} aria-controls={open?'profile-settings':undefined} onClick={()=>setOpen(!open)}>
+      <Glyph name="menu-dots" size={24}/>
+    </button>
+    {open&&<nav className="profile-settings" id="profile-settings" aria-label="Профиль и документы">
+      <a href={info||new URL('../credits.html',import.meta.url).href}><Glyph name="link-round" size={24}/>Показать лицензии</a>
+      {onLogout&&<button type="button" disabled={busy} onClick={signOut}>
+        <Glyph name="logout" size={24}/>Выйти из профиля
+      </button>}
+    </nav>}
+  </div>;
+}
+
+export function Profile({account,profile,update,created,go,newDraft,notify,now,step,setStep,status,finishProfile,publishing,resume}){
+  const user=account.user,person=user||profile;
+  const pending=!!account.expires&&!user;
+  if(step!=='view')return <ProfileForm
+    key={step==='edit'?'guest':step==='account'&&user?user.id:'email'}
+    initial={step==='edit'?profile:step==='account'?user:null} {...{account,step,setStep}}
+    finish={(next,warning,verified)=>{
+      if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning);
+      if(next)update(next);
+      setStep('view');
+      if(warning)notify(warning);
+    }}/>;
+  return <section className="profile-body">
+    <Avatar person={pending?null:person} large/>
+    <h3>{pending?'Почта подтверждена':person?.name||'Гость'}</h3>
+    {(account.error||account.checking)&&<p className="profile-note" role="status">{account.error||'Проверяем вход…'}</p>}
+    {account.error&&<button className="profile-refresh" onClick={account.refresh}>Повторить проверку</button>}
+    {enabled&&!account.checking&&!account.error&&<Button className={user?'soft-pill profile-edit':'soft-pill'} family="neutral"
+      startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user||pending?'account':'email')}>
+      {user?'Изменить профиль':pending?'Указать имя':'Войти или создать профиль'}</Button>}
+    {!enabled&&<Button className="soft-pill profile-edit" family="neutral" startIcon={<Glyph name="pen" size={20}/>}
+      onClick={()=>setStep('edit')}>{profile?'Изменить профиль':'Создать профиль'}</Button>}
+    {(!enabled||user)&&<div className="profile-meetings">
+      {status&&<p role="status">{status}</p>}
+      {created.map(item=><div key={item.id} className="profile-event">
+        {ended(item,now)&&<small>Завершена</small>}
+        <Meeting item={item} go={go} own/>
+      </div>)}
+    </div>}
+    <div className="profile-create"><CreateButton newDraft={newDraft} resume={resume}/></div>
+  </section>;
+}

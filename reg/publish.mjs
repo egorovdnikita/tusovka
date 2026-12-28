@@ -1,0 +1,73 @@
+import {createHash} from 'node:crypto';
+import {readFileSync, readdirSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const env=process.env;
+const origin=env.REG_ORIGIN;
+const sha=env.GITHUB_SHA;
+if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')||!/.+\/.+/.test(env.GITHUB_REPOSITORY||'')||
+   env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_EVENT_NAME!=='push'||!/^[a-f0-9]{40}$/.test(sha||''))throw Error('Неверная цель публикации');
+const target=origin+'/publish.php';
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const path='.data/reg/web/';
+const files=Object.fromEntries(readdirSync(path).map(name=>[name,readFileSync(path+name,'utf8')]));
+if(Object.keys(files).length!==5||!files['live.php']?.includes(hash(files['index.html'])))throw Error('Неполный выпуск');
+
+async function request(url,options={}){
+  const response=await fetch(url,{signal:AbortSignal.timeout(35000),cache:'no-store',redirect:'error',...options});
+  if(!response.ok)throw Error('Ответ HTTP '+response.status);
+  return response;
+}
+
+async function current(){
+  const res=await request('https://api.github.com/repos/'+env.GITHUB_REPOSITORY+'/commits/main',{
+    headers:{Authorization:'Bearer '+env.GH_TOKEN, Accept:'application/vnd.github+json'}
+  });
+  return (await res.json()).sha===sha;
+}
+
+async function send(action,params){
+  const body=gzipSync(Buffer.from(JSON.stringify({action,sha,...params})));
+  const digest=hash(body);
+  const url=new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+  url.searchParams.set('audience',target+':'+digest);
+  const {value}=await (await request(url,{headers:{Authorization:'Bearer '+env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}})).json();
+  if(!value||typeof value!=='string'||value.split('.').length!==3)throw Error('Не удалось получить удостоверение GitHub');
+  console.log('::add-mask::'+value);
+  const result=await request(target,{method:'POST',headers:{'Content-Type':'application/octet-stream'},
+    body:Buffer.concat([Buffer.from(value+'\n'),body])});
+  const receipt=await result.json();
+  if(receipt.sha!==sha||receipt.action!==action||receipt.digest!==digest)throw Error('Выпуск не подтверждён сервером');
+  return digest;
+}
+async function verify(){
+  for (const [name,bytes] of Object.entries(files)){
+    if(name==='live.php')continue;
+    const url=origin+'/'+(name==='index.html'?'':name)+'?release='+sha;
+    const response=await request(url);
+    if(hash(Buffer.from(await response.arrayBuffer()))!==hash(bytes))throw Error('Не совпадает '+name);
+  }
+  const post=async(path,data)=>(await request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify(data)})).json();
+  const session=await post('/auth-api/session',{});
+  if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
+  if(!Array.isArray(await post('/board.php',{op:'list'})))throw Error('Лента недоступна');
+}
+if(!await current()){
+  console.log('В main уже есть более новый коммит. Пропускаем этот выпуск.');
+}else{
+  const deployment=await send('deploy',{files});
+  console.log('REG.RU подтвердил установку',sha);
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      await verify();
+      console.log('Содержимое сайта, вход и лента проверены.');
+      break;
+    }catch(error){
+      if(attempt<2){await delay(5000);continue;}
+      await send('rollback',{deployment});
+      throw Error('Возвращены предыдущие файлы сайта. '+error.message);
+    }
+  }
+}

@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+const SENDER = 'noreply@__REG_HOST__';
+const SESSION_NAME = '__Host-tusovka_email';
+const DAILY_MAX = 80;
+// Способ выбирается до передачи письма. При ошибке повторной отправки другим способом нет.
+function transport():string {
+    $path=trim((string)ini_get('sendmail_path'));
+    if (trim((string)ini_get('mail.force_extra_parameters'))!=='' || !function_exists('mail')) return '';
+    if ($path==='/usr/sbin/sendmail -t -i -f '.SENDER) return 'mail';
+    if (PHP_SAPI!=='cli' && str_starts_with($path,'/usr/sbin/sendmail -t -i -f ') &&
+        function_exists('proc_open') && function_exists('proc_close') && is_executable('/usr/sbin/sendmail')) return 'sendmail';
+    return '';
+}
+function writeMessage($stream,string $message):void {
+    while ($message!=='') {
+        $n=fwrite($stream,$message);
+        if (!$n) throw new RuntimeException();
+        $message=substr($message,$n);
+    }
+}
+function sendDirect(string $message):void {
+    // Аргументы постоянны. Адрес получателя передаётся только в заголовке To через stdin.
+    $proc=proc_open(['/usr/sbin/sendmail','-t','-i','-f',SENDER],
+        [0=>['pipe','r'],1=>['pipe','w'],2=>['redirect',1]],$pipes);
+    if (!is_resource($proc)) throw new RuntimeException();
+    try {
+        try { writeMessage($pipes[0],$message); }
+        finally { fclose($pipes[0]); }
+        while (!feof($pipes[1])) {
+            $part=fread($pipes[1],4096);
+            if ($part===false || ($part===''&&!feof($pipes[1]))) throw new RuntimeException();
+        }
+    } finally {
+        fclose($pipes[1]);
+        $status=proc_close($proc);
+    }
+    if ($status!==0) throw new RuntimeException();
+}
+function deliver(string $mode,string $address,string $code):void {
+    if (!in_array($mode,['mail','sendmail'],true) || Accounts::address($address)!==$address || !preg_match('/^[0-9]{6}$/D',$code))
+        throw new RuntimeException();
+    $headers=['From'=>'Tusovka <'.SENDER.'>','MIME-Version'=>'1.0',
+        'Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64','Auto-Submitted'=>'auto-generated'];
+    $subject='=?UTF-8?B?'.base64_encode('Код для входа в Тусовку').'?=';
+    $body="Ваш код для входа в Тусовку — $code.\r\nОн действует 5 минут. Никому его не сообщайте.\r\n".
+          "Если вы не запрашивали код, проигнорируйте это письмо.";
+    $body=chunk_split(base64_encode($body),76,"\r\n");
+    if ($mode==='mail') {
+        if (!@mail($address,$subject,$body,$headers)) throw new RuntimeException();
+        return;
+    }
+    $message="To: $address\nSubject: $subject\n";
+    foreach ($headers as $name=>$value) $message.=$name.': '.$value."\n";
+    sendDirect($message."\n".str_replace("\r\n","\n",$body));
+}
+function dispatch(Accounts $a,Board $board,string $route,array $data,string $token,string $ip):array {
+    return match ($route) {
+        '/auth-api/start'=>$a->start($data,$ip),
+        '/auth-api/verify'=>$a->verify($data,$token),
+        '/auth-api/session'=>$a->current($token),
+        '/auth-api/profile'=>$a->profile($token,$data),
+        '/auth-api/logout'=>$a->logout($token),
+        '/board.php'=>$board->handle($data,$token),
+        default=>throw new ApiError(404,'missing')
+    };
+}
