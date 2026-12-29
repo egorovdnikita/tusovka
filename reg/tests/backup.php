@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
 require_once __DIR__.'/telegram-fake.php';
+require_once __DIR__.'/mailbox.php';
 function check(bool $value):void {if (!$value) throw new RuntimeException('Ошибка теста копирования');}
 function blocked(Closure $fn):void {
     try { $fn(); } catch (RuntimeException $e) { return; }
@@ -23,12 +24,14 @@ check(!Backup::ready($base,$now));
 blocked(fn()=>openLive($base,false));
 check(!file_exists($base.'/tusovka-v1.sqlite'));
 $db=openLive($base);
+$email=mailbox('backup');
+$emailHash=hash_hmac('sha256',"email\0".$email,$key);
 $db->exec("PRAGMA journal_mode=WAL;
-    INSERT INTO tvs_email_users VALUES ('hash','owner','Участник','test');
+    INSERT INTO tvs_email_users VALUES ('$emailHash','owner','Участник','test');
     INSERT INTO tvs_board_meetings VALUES ('id','owner','draft','Встреча','Место',0,1,'test',zeroblob(140000),NULL);
     INSERT INTO tvs_board_reports VALUES (1,'id','owner','test',1);
     INSERT INTO tvs_board_reactions VALUES ('id','owner');
-    INSERT INTO tvs_email_sessions VALUES ('session','hash',1);
+    INSERT INTO tvs_email_sessions VALUES ('session','$emailHash',$now+600);
     INSERT INTO tvs_email_challenges VALUES ('test','hash','proof',1,1,1);
     INSERT INTO tvs_email_sends VALUES ('hash','sample',1,'test')");
 $a=new Accounts($db,$key,1,static function(){throw new RuntimeException();});
@@ -42,13 +45,17 @@ $db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
     CREATE TABLE tvs_board_join_days (member_id TEXT,meeting_id TEXT,day INTEGER);
     INSERT INTO tvs_board_join_days VALUES ('owner','id',12345)");
 // Архив содержит только шифротекст контактов. Подписок устройств в копии нет.
-$contacts=new Accounts($db,$key,1,static fn()=>false,'',true,fakeTelegram());
+$code='';
+$contacts=new Accounts($db,$key,1,static function($email,$value)use(&$code){$code=$value;},'',true,fakeTelegram());
 $session=str_repeat('a',64);
 $digest=hash_hmac('sha256',"session\0".$session,$key);
-$db->prepare("INSERT INTO tvs_email_sessions VALUES (?,'hash',?)")->execute([$digest,time()+600]);
+$db->prepare("INSERT INTO tvs_email_sessions VALUES (?,?,?)")->execute([$digest,$emailHash,time()+600]);
 $who=['user'=>['id'=>'owner'],'token'=>$session];
 $proof=telegramProof($contacts,$who,'test_user');
-$contacts->shareContacts('owner','id',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,'proof'=>$proof],$now,$session);
+$approval=confirmedEdit($contacts,$db,$who,$email,['approveTelegramSave'=>true,'telegramProof'=>$proof,
+    'contactConsent'=>Accounts::CONTACTS],$code);
+$contacts->shareContacts('owner','id',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,
+    'proof'=>$proof,'approval'=>$approval['telegramSaveApproval']],$now,$session);
 telegramStart($contacts,$who);
 $db->exec("CREATE TABLE tvs_push_subscriptions(endpoint TEXT);INSERT INTO tvs_push_subscriptions VALUES('fixture')");
 Backup::run($base,$key,'backup','',$now,$upload);

@@ -100,6 +100,17 @@ trait TelegramBinding {
             $owner=$data['profileId']??null;
             $this->requireTelegramOwner($token,$owner);
             $session=$this->digest('session',$token);
+            if (($data['op']??null)==='telegramCancel') {
+                $id=$data['challenge']??null;
+                if (array_diff(array_keys($data),['op','profileId','challenge'])||
+                    !is_string($id)||!preg_match('/^[a-f0-9]{64}$/D',$id)) throw new ApiError(400,'fields');
+                // Повторная или запоздавшая отмена не раскрывает состояние чужой ссылки,
+                // не затрагивает новый запрос в этой вкладке и не отзывает выданное подтверждение.
+                if ($this->telegramExists()) $this->query('DELETE FROM tvs_telegram_challenges
+                    WHERE challenge=? AND owner_id=? AND session_tag=? AND consent=? AND proof_tag IS NULL',
+                    $this->digest('telegram-start',$id),$owner,$session,self::CONTACTS);
+                return ['ok'=>true];
+            }
             $now=time();
             $this->telegramSchema();
             $this->telegramClean($now);

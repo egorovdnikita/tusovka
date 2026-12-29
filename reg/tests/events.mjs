@@ -143,9 +143,17 @@ assert.equal(contactForm(linked,{confirmed:true},true).payload,undefined);
 assert.equal(contactForm(linked,{shareTelegram:true},true).ready,false);
 assert.deepEqual(contactForm(linked,{shareTelegram:true,saveTelegram:true,confirmed:true},true).payload,
   {contactTelegram:telegram,contactRevision:'old',contactConsent:'__CONTACTS_VERSION__',saveTelegram:false});
-for(const saveTelegram of [true,false]){
-  assert.deepEqual(contactForm({},{...verified,shareTelegram:true,saveTelegram},true).payload,{...storedPayload,saveTelegram});
+const saveContact={...verified,shareTelegram:true,saveTelegram:true};
+const approval={proof,token:'8'.repeat(64)};
+for(const invalid of [undefined,{...approval,proof:'0'.repeat(64)},{...approval,token:''}]){
+  const form=contactForm({},{...saveContact,approval:invalid},true);
+  assert.ok(form.needsEmail&&!form.ready&&!form.payload);
 }
+assert.deepEqual(contactForm({},{...saveContact,approval},true).payload,
+  {...storedPayload,saveTelegram:true,telegramSaveApproval:approval.token});
+assert.deepEqual(contactForm({},{...saveContact,approval,saveTelegram:false},true).payload,
+  {...storedPayload,saveTelegram:false});
+assert.equal(contactForm({},{...saveContact,approval,binding:{...binding,expires:Date.now()}},true).payload,undefined);
 
 const id='a'.repeat(32),user='b'.repeat(32),publicId='c'.repeat(32);
 const item={id,listed:true,title:'Вечер игр',place:'У входа',theme:'games',date:'2030-02-11',time:'18:00',
@@ -236,6 +244,8 @@ try{
   response={state:'waiting'};
   assert.deepEqual(await api.telegramDelivery(user,challenge),response);
   assert.deepEqual(calls.at(-1),{op:'telegramDelivery',profileId:user,challenge});
+  await api.telegramCancel(user,challenge);
+  assert.deepEqual(calls.at(-1),{op:'telegramCancel',profileId:user,challenge});
   response=binding;
   assert.deepEqual(await api.telegramCheck(user,challenge,'001234'),binding);
   assert.deepEqual(calls.at(-1),{op:'telegramCheck',profileId:user,challenge,code:'001234'});
@@ -245,6 +255,9 @@ try{
   const contacts={contactTelegram:'test_user',telegramProof:proof,contactRevision:null,saveTelegram:false};
   await api.save({...data,contactConsent:true},{...ticket,contacts:{...contacts,extra:'discard',contactWhatsapp:'legacy',saveWhatsapp:true}});
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,...contacts,contactConsent:'__CONTACTS_VERSION__'});
+  const approvedContacts={...contacts,saveTelegram:true,telegramSaveApproval:approval.token};
+  await api.save(data,{...ticket,contacts:approvedContacts});
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,...approvedContacts,contactConsent:'__CONTACTS_VERSION__'});
   await api.contacts(id,user);
   assert.deepEqual(calls.at(-1),{op:'contacts',id,profileId:user});
   await api.revokeContacts(id,user);

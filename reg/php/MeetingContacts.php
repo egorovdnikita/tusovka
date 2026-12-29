@@ -4,12 +4,13 @@ declare(strict_types=1);
 trait MeetingContacts {
     // Согласие профиля не означает согласия на выдачу в каждой следующей встрече.
     private function contactGrant(string $owner,array $data):?array {
-        if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveTelegram'])) return null;
+        if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveTelegram','telegramSaveApproval'])) return null;
         if (!$this->accounts->contactsEnabled) throw new ApiError(409,'contactsChanged');
         $values=Accounts::contactValues($data);
         $save=$data['saveTelegram']??false;
         if ($values['telegram']===''||!is_bool($save)) throw new ApiError(400,'fields');
-        return ['fields'=>$values,'save'=>$save,'proof'=>$data['telegramProof']??null,'revision'=>$data['contactRevision']??null];
+        return ['fields'=>$values,'save'=>$save,'proof'=>$data['telegramProof']??null,
+            'approval'=>$data['telegramSaveApproval']??null,'revision'=>$data['contactRevision']??null];
     }
     private function storeContactGrant(string $owner,string $meeting,?array $grant,int $now,string $token):void {
         if ($grant!==null) $this->accounts->shareContacts($owner,$meeting,$grant,$now,$token);
@@ -51,14 +52,14 @@ trait MeetingContacts {
 
     // Только успешная выдача. Счётчик не связан каскадом с откликами,
     // поэтому отказ, замена, повторный вход и другой браузер его не обнуляют.
-    private function countContactOwner(string $viewer,string $owner,int $now):void {
+    private function checkContactLimit(string $viewer,string $owner,int $now,bool $record):void {
         $day=intdiv($now+self::YAKUTSK_OFFSET,86400)*86400-self::YAKUTSK_OFFSET;
-        $this->query('DELETE FROM tvs_contact_access WHERE day<?',$day);
+        if ($record) $this->query('DELETE FROM tvs_contact_access WHERE day<?',$day);
         $row=$this->query('SELECT COUNT(*) AS total,MAX(owner_id=?) AS seen FROM tvs_contact_access
             WHERE viewer_id=? AND day=?',$owner,$viewer,$day)->fetch(PDO::FETCH_ASSOC);
         if ($row['seen']) return;
         if ($row['total']>=2) throw new ApiError(429,'contactLimit',$day+86400-$now);
-        $this->query('INSERT INTO tvs_contact_access(viewer_id,owner_id,day) VALUES(?,?,?)',$viewer,$owner,$day);
+        if ($record) $this->query('INSERT INTO tvs_contact_access(viewer_id,owner_id,day) VALUES(?,?,?)',$viewer,$owner,$day);
     }
     private function accessRow(array $data,string $viewer,string $id):array {
         $this->fields($data,['op','id','profileId']);
@@ -75,7 +76,7 @@ trait MeetingContacts {
     private function contacts(array $data,string $viewer,string $id,?string $receipt):array {
         $row=$this->accessRow($data,$viewer,$id);
         if (!$receipt||!$this->accounts->sameTelegramLink($row['owner_id'],$receipt)) throw new ApiError(409,'contactsChanged');
-        $this->countContactOwner($viewer,$row['owner_id'],time());
+        $this->checkContactLimit($viewer,$row['owner_id'],time(),record:true);
         $fields=$this->accounts->readSharedContacts($row);
         return ['telegram'=>$fields['telegram'],'expires'=>((int)$row['starts']+1800)*1000];
     }

@@ -282,7 +282,10 @@ final class Accounts {
         // В новом сценарии код не создаёт профиль. Прежний клиент ещё может
         // отправить имя с подтверждениями одним запросом без rememberEmail.
         $remember=array_key_exists('rememberEmail',$data);
-        if ($remember) {
+        if (array_key_exists('approveTelegramSave',$data)) {
+            if (!$editing||$data['approveTelegramSave']!==true||array_diff(array_keys($data),
+                ['id','code','editProfileId','approveTelegramSave','telegramProof','contactConsent'])) throw new ApiError(400,'format');
+        } elseif ($remember) {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
             $fields=['id','code','name','emoji','school','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
@@ -306,6 +309,7 @@ final class Accounts {
             $address=$remember?self::address($data['rememberEmail']):null;
             if ($remember&&!hash_equals($row['email_hash'],$this->digest('email',$address))) throw new ApiError(400,'address');
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
+            if (isset($data['approveTelegramSave'])) return $this->approveTelegramSave($previous,$data);
             $user = $this->user($row['email_hash']);
             if ($editing) return $this->updateProfile($previous,$row['email_hash'],$user,$data);
             $created = !$user && ($data['name'] ?? '')!=='';

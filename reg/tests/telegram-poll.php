@@ -125,3 +125,85 @@ $id=$start();
 check($poll($id)===['state'=>'waiting']&&count($sent)===2);
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo "Очередь Telegram, пилот, отказ чужому сеансу, доставка без дублей, сбой провайдера и режим webhook — OK\n";
+
+// Управление режимами без файлов хостинга. Публичная команда не устанавливает webhook и не очищает очередь.
+$methods=[];
+$webhookUrl='';
+$management=static function(string $op,array $params)use(&$methods,&$webhookUrl){
+    $methods[]=$op;
+    return match($op) {
+        'getMe'=>['is_bot'=>true,'username'=>TelegramBot::NAME],
+        'getWebhookInfo'=>['url'=>$webhookUrl],
+        default=>throw new RuntimeException('Неожиданная операция настройки')
+    };
+};
+$config=new TelegramBot($management,TelegramStub::HEADER);
+$pilot=new TelegramBot($management,TelegramStub::HEADER,true,true);
+$all=new TelegramBot($management,TelegramStub::HEADER,false,true);
+$configure=new ReflectionMethod(TelegramBot::class,'configure');
+$configureMode=static fn($command,$confirmation,$current)=>$configure->invoke($config,$command,$confirmation,$current);
+$refuse=static function(Closure $call):void {
+    try {$call();} catch (RuntimeException $e) {
+        check($e::class===RuntimeException::class);
+        return;
+    }
+    throw new RuntimeException('Настройка должна быть отклонена');
+};
+$public='telegram-poll-public';
+$confirm='--confirm-public';
+$refuse(fn()=>$configureMode('telegram-enable',null,$pilot));
+$refuse(fn()=>$configureMode($public,null,$pilot));
+$refuse(fn()=>$configureMode($public,'yes',$pilot));
+$refuse(fn()=>$configureMode($public,$confirm,null));
+$refuse(fn()=>$configureMode($public,$confirm,new TelegramBot($management,TelegramStub::HEADER,true,false)));
+$refuse(fn()=>$configureMode($public,$confirm,new TelegramBot($management,'another-fixture',true,true)));
+check(!$methods);
+$hook=(new ReflectionClass(TelegramBot::class))->getConstant('WEBHOOK');
+$webhookUrl=$hook;
+$refuse(fn()=>$configureMode($public,$confirm,$pilot));
+check($methods===['getMe','getWebhookInfo']);
+$methods=[];
+$webhookUrl='';
+$configureMode($public,$confirm,$pilot);
+check($methods===['getMe','getWebhookInfo']);
+$methods=[];
+$configureMode('telegram-poll-pilot',null,$all);
+check($methods===['getMe','getWebhookInfo','getWebhookInfo']);
+$mode=new ReflectionMethod(TelegramBot::class,'configuredMode');
+foreach (['pilot:'=>'telegram-pilot','poll-pilot:'=>'telegram-poll-pilot','poll-public:'=>$public,'enabled:'=>null] as $prefix=>$expected) {
+    $marker=hash_hmac('sha256',$prefix.$hook,$key);
+    check($mode->invoke(null,$key,$marker)===$expected);
+    check($mode->invoke(null,'other-fixture',$marker)===null);
+}
+check($mode->invoke(null,$key,'')===null);
+
+// Обе команды могут попасть в одну пачку. Доставку и подтверждение видит только соответствующая сессия.
+$shared=$client(false,true);
+$first=telegramStart($shared,$owner)['challenge'];
+$second=telegramStart($shared,$other)['challenge'];
+$delivery=static fn($who,$id)=>$shared->telegramDelivery($who['token'],$payload($who,$id));
+$verify=static fn($who,$id,$code)=>$shared->telegramAction($who['token'],['op'=>'telegramCheck','challenge'=>$id,
+    'profileId'=>$who['user']['id'],'code'=>$code]);
+$before=count($sent);
+$push(81,fakeUpdate($second,'test_other',$chat+1));
+$push(82,fakeUpdate($first,$name,$chat));
+$push(83,fakeUpdate($second,'test_other',$chat+1));
+denied(410,fn()=>$delivery($owner,$second));
+denied(410,fn()=>$delivery($other,$first));
+denied(403,fn()=>$shared->telegramUpdate(TelegramStub::HEADER,fakeUpdate($first,$name,$chat)));
+check(count($sent)===$before);
+check($delivery($owner,$first)===['state'=>'accepted']);
+check($delivery($other,$second)===['state'=>'accepted']);
+check(count($sent)===$before+2);
+foreach ([[$other,$owner,$second,'test_other',$chat+1],[$owner,$other,$first,$name,$chat]] as [$who,$stranger,$id,$handle,$recipient]) {
+    $message=$sent[$before++];
+    check($message['chat_id']===$recipient&&$message['protect_content']===true);
+    check(!str_contains($message['text'],$first)&&!str_contains($message['text'],$second));
+    check(preg_match('/[0-9]{6}/',$message['text'],$match)===1);
+    denied(410,fn()=>$verify($stranger,$id,$match[0]));
+    $result=$verify($who,$id,$match[0]);
+    check(array_keys($result)===['telegram','proof','expires']&&$result['telegram']===$handle);
+    denied(410,fn()=>$verify($who,$id,$match[0]));
+}
+check(count($sent)===$before);
+echo "Опрос для всех, отдельное подтверждение режима, возврат к пилоту и два чата без пересечения — OK\n";

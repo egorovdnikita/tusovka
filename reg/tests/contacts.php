@@ -10,7 +10,7 @@ function check(bool $ok):void {
 function absent(array $payload):void {
     $json=json_encode($payload,JSON_THROW_ON_ERROR);
     foreach (['120255501','447700900','test_contact_','"contactConsent"','"contactRevision"','"contactWhatsapp"',
-        '"contactTelegram"','"whatsapp"','"telegram"','"telegramId"','"telegramProof"','"sealed"','"wa_tag"','"tg_tag"'] as $needle)
+        '"contactTelegram"','"whatsapp"','"telegram"','"telegramId"','"telegramProof"','"telegramSaveApproval"','"sealed"','"wa_tag"','"tg_tag"'] as $needle)
         check(!str_contains($json,$needle));
 }
 function denied(int $status,Closure $action):ApiError {
@@ -124,6 +124,35 @@ denied(409,fn()=>$save($host,5,['contactRevision'=>str_repeat('a',32)]+$grant));
 denied(400,fn()=>$save($host,5,['number'=>$wa]));
 check($own($host)===$initial);
 
+// Подтверждение Telegram без кода почты разрешает только разовое использование.
+$size=static fn()=>(int)$db->query('SELECT COUNT(*) FROM tvs_board_meetings')->fetchColumn();
+$before=$size();
+$approve=static fn($grant)=>['telegramProof'=>$grant['telegramProof'],'contactConsent'=>Accounts::CONTACTS,'approveTelegramSave'=>true];
+check(denied(409,fn()=>$save($host,5,$grant))->getMessage()==='telegramSaveCode');
+$stale=$grant+confirmedEdit($accounts,$db,$host,mailbox('host'),$approve($grant),$code);
+$db->prepare('UPDATE tvs_telegram_challenges SET expires=0 WHERE owner_id=?')->execute([$host['user']['id']]);
+denied(409,fn()=>$save($host,5,$stale));
+$grant=$proof($host,$tg)+['saveTelegram'=>true];
+denied(409,fn()=>$save($host,5,$grant+$stale));
+$secondHost=$identity('host');
+$db->exec('UPDATE tvs_email_sends SET sent=sent-86401');
+$editHost=['editProfileId'=>$host['user']['id']];
+$challenge=$accounts->start($editHost+['email'=>mailbox('host')],'192.0.2.6',$host['token']);
+$confirm=$editHost+['id'=>$challenge['id'],'code'=>$code]+$approve($grant);
+denied(400,fn()=>$accounts->verify(['code'=>$code==='000000'?'111111':'000000']+$confirm,$host['token']));
+denied(409,fn()=>$save($host,5,$grant));
+check($own($host)===$initial&&$before===$size());
+denied(400,fn()=>$accounts->verify(['name'=>'Другое имя']+$confirm,$host['token']));
+denied(409,fn()=>$accounts->verify(['telegramProof'=>$stale['telegramProof']]+$confirm,$host['token']));
+denied(422,fn()=>$accounts->verify(['contactConsent'=>'old']+$confirm,$host['token']));
+$approval=$accounts->verify($confirm,$host['token']);
+check(array_keys($approval)===['telegramSaveApproval']&&strlen($approval['telegramSaveApproval'])===64);
+denied(410,fn()=>$accounts->verify($confirm,$host['token']));
+$grant+=$approval;
+denied(409,fn()=>$save($secondHost,5,$grant));
+denied(409,fn()=>$save($host,5,['contactTelegram'=>$alternate]+$grant));
+check($own($host)===$initial&&$before===$size());
+
 // Сохранение нового поля, выдача и публикация входят в одну транзакцию.
 $db->exec("CREATE TEMP TRIGGER fail_grant BEFORE INSERT ON tvs_meeting_contacts
     BEGIN SELECT RAISE(ABORT,'contact-fixture'); END");
@@ -218,9 +247,15 @@ if ($today!==$readDay) {
             ->execute([$viewerId,$organizer['user']['id'],$today]);
 }
 check($count()===2);
+// При заведомом отказе не раскрываем Telegram идентификатор следующего организатора.
+$externalChecks=0;
+TelegramStub::$onRead=static function()use(&$externalChecks){$externalChecks++;};
 $error=denied(429,fn()=>$read($device,$third));
+check($externalChecks===0);
 check($error->getMessage()==='contactLimit'&&$error->retryAfter>0&&$error->retryAfter<=86400);
 $access($device,$second,$secondName);
+check($externalChecks===1);
+TelegramStub::$onRead=null;
 $db->prepare('UPDATE tvs_contact_access SET day=? WHERE viewer_id=?')->execute([$today-86400,$viewerId]);
 $access($member,$third,$thirdName);
 check($count()===1);

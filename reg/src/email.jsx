@@ -182,6 +182,18 @@ export function useEmail(){
     sent.current={email:data.email,editProfileId:data.editProfileId,id:next.id,until:Date.now()+next.retryAfter*1000};
     return next;
   }
+  async function approveTelegramSave({id,code,editProfileId,telegramProof}){
+    try{
+      const data=await request('verify',{id,code,editProfileId,telegramProof,approveTelegramSave:true,
+        contactConsent:'__CONTACTS_VERSION__'});
+      if(sent.current?.id===id)sent.current=null;
+      return data.telegramSaveApproval;
+    }catch(error){
+      if(error.status===410&&sent.current?.id===id)sent.current=null;
+      if(error.status===401||error.reason==='changed')await refresh();
+      throw error;
+    }
+  }
   function removed(id){
     ++generation.current;
     sent.current=null;
@@ -193,5 +205,5 @@ export function useEmail(){
     channel.current?.postMessage('refresh');
     return refresh(true);
   }
-  return {...state,refresh,refreshContacts,rememberEmail,change,start,removed};
+  return {...state,refresh,refreshContacts,rememberEmail,change,start,approveTelegramSave,removed};
 }

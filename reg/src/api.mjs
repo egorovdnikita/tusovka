@@ -28,7 +28,7 @@ const messages={
 async function call(op,data={},signal){
   let r,result;
   try{
-    r=await fetch('/board.php',{method:'POST',credentials:'same-origin',cache:'no-store',
+    r=await fetch('/board.php',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:op==='telegramCancel',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data}),
       signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
     result=await r.json();
@@ -70,6 +70,7 @@ export const api={
   unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint}),
   telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
   telegramDelivery:(profileId,challenge,signal)=>call('telegramDelivery',{profileId,challenge},signal),
+  telegramCancel:(profileId,challenge)=>call('telegramCancel',{profileId,challenge}),
   telegramCheck:(profileId,challenge,code,signal)=>call('telegramCheck',{profileId,challenge,code},signal),
   contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
@@ -86,7 +87,7 @@ export const api={
     const {profileId,draftId}=identity;
     const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
     if(identity.contacts){
-      for(const key of ['contactTelegram','contactRevision','telegramProof','saveTelegram'])
+      for(const key of ['contactTelegram','contactRevision','telegramProof','saveTelegram','telegramSaveApproval'])
         if(Object.hasOwn(identity.contacts,key))data[key]=identity.contacts[key];
       data.contactConsent='__CONTACTS_VERSION__';
     }

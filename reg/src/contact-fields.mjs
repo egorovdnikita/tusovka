@@ -9,6 +9,7 @@ export const telegramErrors={
   telegramCode:'Код не подошёл. Проверь его в боте.',
   telegramMissing:'Сначала укажи имя пользователя в настройках Telegram.',
   telegramTaken:'Этот Telegram уже привязан к другому профилю.',
+  telegramSaveCode:'Подтверди сохранение Telegram кодом из почты.',
   telegramRequired:'Подтверди Telegram заново.'
 };
 
@@ -105,12 +106,16 @@ export function contactForm(saved={},draft={},meeting=false){
   const consent=changed&&!unlink;
   const valid=!!binding&&validBinding(binding);
   const telegram=unlink?'':binding?(valid?binding.telegram:''):stored;
-  const ready=!consent||!!telegram&&draft.confirmed===true;
+  const save=meeting&&!stored&&draft.saveTelegram===true;
+  const approved=valid&&draft.approval?.proof===binding.proof&&typeof draft.approval.token==='string'&&
+    /^[a-f0-9]{64}$/.test(draft.approval.token);
+  const ready=!consent||!!telegram&&draft.confirmed===true&&(!save||approved);
   const payload=changed&&ready?{contactTelegram:telegram,contactRevision:saved.revision??null}:undefined;
   if(payload&&consent){
     payload.contactConsent='__CONTACTS_VERSION__';
     if(binding)payload.telegramProof=binding.proof;
-    if(meeting)payload.saveTelegram=!stored&&draft.saveTelegram===true;
+    if(meeting)payload.saveTelegram=save;
+    if(save)payload.telegramSaveApproval=draft.approval.token;
   }
-  return {changed,consent,ready,telegram,expired:!!binding&&!valid,payload};
+  return {changed,consent,ready,telegram,needsEmail:save&&!approved,expired:!!binding&&!valid,payload};
 }

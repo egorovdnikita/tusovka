@@ -72,7 +72,7 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/board.php'=>match ($data['op']??null) {
             'telegramDelivery'=>$a->telegramDelivery($token,$data),
             'telegramStatus'=>$a->telegramStatus($token,$data),
-            'telegramStart','telegramCheck'=>$a->telegramAction($token,$data),
+            'telegramStart','telegramCheck','telegramCancel'=>$a->telegramAction($token,$data),
             'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),
             'removeProfile'=>$a->remove($data,$token,$board),

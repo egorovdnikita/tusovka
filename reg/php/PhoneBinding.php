@@ -117,11 +117,31 @@ trait PhoneBinding {
         else $this->confirmTelegram($owner,$token,$values['telegram'],$data['telegramProof']??null,true,true);
         $this->writeProfileContacts($owner,$before,$values);
     }
+    private function telegramSaveApproval(string $token,string $owner,string $proof):string {
+        return $this->digest('telegram-save-email-v1',implode(':',[$token,$owner,$proof,self::CONTACTS]));
+    }
+    // Успешный код почты даёт разрешение на один действующий запрос Telegram.
+    // До публикации ни профиль, ни контакт встречи не меняются.
+    private function approveTelegramSave(string $token,array $data):array {
+        if (!$this->telegramAvailable()) throw new ApiError(503,'telegramUnavailable');
+        $owner=$data['editProfileId'];
+        $this->requireTelegramOwner($token,$owner);
+        if (($data['contactConsent']??null)!==self::CONTACTS) throw new ApiError(422,'consent');
+        $proof=$data['telegramProof']??null;
+        if (!is_string($proof)||!preg_match('/^[0-9a-f]{64}$/D',$proof)||!$this->telegramExists()||
+            !$this->query('SELECT 1 FROM tvs_telegram_challenges WHERE owner_id=? AND session_tag=? AND proof_tag=?
+                AND expires>? AND consent=?',$owner,$this->digest('session',$token),$this->digest('telegram-proof',$proof),
+                time(),self::CONTACTS)->fetchColumn()) throw new ApiError(409,'telegramExpired');
+        return ['telegramSaveApproval'=>$this->telegramSaveApproval($token,$owner,$proof)];
+    }
     public function shareContacts(string $owner,string $meeting,array $grant,int $now,string $token):void {
         $before=$this->ownContacts($owner);
         if ($grant['revision']!==$before['revision']) throw new ApiError(409,'contactsChanged');
         $fields=$grant['fields'];
         if ($before['telegram']!==''&&$before['telegram']!==$fields['telegram']) throw new ApiError(409,'contactsChanged');
+        if ($grant['save']&&$before['telegram']===''&&(!is_string($grant['proof'])||!is_string($grant['approval']??null)||
+            !hash_equals($this->telegramSaveApproval($token,$owner,$grant['proof']),$grant['approval'])))
+            throw new ApiError(409,'telegramSaveCode');
         $tag=$this->confirmTelegram($owner,$token,$fields['telegram'],$grant['proof'],$grant['save'],false);
         if ($grant['save']) $this->writeProfileContacts($owner,$before,$fields);
         $sealed=$this->sealContacts($fields,'meeting:'.$owner.':'.$meeting.':'.self::CONTACTS);
