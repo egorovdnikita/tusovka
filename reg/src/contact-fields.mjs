@@ -17,12 +17,24 @@ export function contactLabel(kind,value){
   return kind==='telegram'?'@'+value:value.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/,'+7 $1 $2-$3-$4');
 }
 
-// Ссылка строится только из проверенной строки своего типа, никогда из готового URL.
-export function contactLink(kind,value){
-  if(!value||typeof value!=='string')return '';
-  if(kind==='whatsapp'&&whatsappNumber(value)===value)return 'https://wa.me/'+value.slice(1);
-  if(kind==='telegram'&&telegramName(value)===value)return 'https://t.me/'+value;
-  return '';
+// Копируем номер с кодом страны и имя с одним @. Ссылки и лишние поля ответа игнорируем.
+export function organizerContacts({whatsapp,telegram}){
+  const entries=[];
+  if(typeof whatsapp==='string'&&whatsapp&&whatsappNumber(whatsapp)===whatsapp)
+    entries.push({kind:'whatsapp',title:'WhatsApp',label:contactLabel('whatsapp',whatsapp),value:whatsapp});
+  if(typeof telegram==='string'&&telegram&&telegramName(telegram)===telegram)
+    entries.push({kind:'telegram',title:'Telegram',label:'@'+telegram,value:'@'+telegram});
+  return entries;
+}
+
+export async function copyContact(value,until,env=globalThis){
+  if(env.document.hidden||!(Date.now()<until))return 'closed';
+  try{
+    await env.navigator.clipboard.writeText(value);
+    return 'copied';
+  }catch{
+    return 'manual';
+  }
 }
 
 export function contactForm(saved={},draft={},meeting=false){

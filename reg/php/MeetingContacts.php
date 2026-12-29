@@ -6,7 +6,7 @@ trait MeetingContacts {
     private function contactGrant(string $owner,array $data):?array {
         if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveWhatsapp','saveTelegram'])) return null;
         if (!$this->accounts->contactsEnabled) throw new ApiError(409,'contactsChanged');
-        $values=Accounts::contactValues($data);
+        $values=$this->accounts->contactValues($data);
         if ($values['whatsapp']===''&&$values['telegram']==='') throw new ApiError(400,'fields');
         $save=[];
         foreach (['whatsapp'=>'saveWhatsapp','telegram'=>'saveTelegram'] as $name=>$key) {
@@ -25,7 +25,7 @@ trait MeetingContacts {
             WHERE meeting_id=? AND owner_id=?',$meeting,$owner)->fetch(PDO::FETCH_ASSOC):null;
         $grant=$this->contactGrant($owner,$data);
         if (!$row||!$grant) return !$row&&!$grant;
-        return $row['consent']===Accounts::CONTACTS&&$this->accounts->readSharedContacts($row)===$grant['fields'];
+        return in_array($row['consent'],[Accounts::CONTACTS,Accounts::V8_CONTACTS],true)&&$this->accounts->readSharedContacts($row)===$grant['fields'];
     }
 
     // В ленту и карточку попадает только признак доступа. Скрытие и жалоба
@@ -34,12 +34,14 @@ trait MeetingContacts {
         if (!$viewer||!$this->accounts->contactsEnabled||!$this->hasTable('tvs_meeting_contacts')||
             !$this->hasTable('tvs_board_participants')) return '0';
         $args[]=$viewer;
+        // После обновления старые разрешения остаются действительными до обычного отзыва.
         $args[]=Accounts::CONTACTS;
+        $args[]=Accounts::V8_CONTACTS;
         return 'EXISTS(SELECT 1 FROM tvs_meeting_contacts c
             JOIN tvs_board_participants p ON p.meeting_id=c.meeting_id
             JOIN tvs_board_reactions r ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
             WHERE c.meeting_id=m.id AND c.owner_id=m.owner_id AND p.member_id=? AND p.member_id<>m.owner_id
-            AND c.consent=? AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
+            AND c.consent IN (?,?) AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
                 WHERE b.owner_id=m.owner_id AND b.member_id=p.member_id)
             AND NOT EXISTS(SELECT 1 FROM tvs_board_reports t WHERE t.meeting_id=m.id AND t.member_id=p.member_id))';
     }
@@ -69,8 +71,8 @@ trait MeetingContacts {
         if (empty($item['canContact'])) throw new ApiError(403,'forbidden');
         $now=time();
         $row=$this->query('SELECT c.*,m.starts FROM tvs_meeting_contacts c JOIN tvs_board_meetings m
-            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent=?',
-            $id,$now-1800,Accounts::CONTACTS)->fetch(PDO::FETCH_ASSOC);
+            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent IN (?,?)',
+            $id,$now-1800,Accounts::CONTACTS,Accounts::V8_CONTACTS)->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new ApiError(404,'missing');
         $this->countContactOwner($viewer,$row['owner_id'],$now);
         return $this->accounts->readSharedContacts($row)+['expires'=>((int)$row['starts']+1800)*1000];

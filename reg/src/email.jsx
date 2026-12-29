@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from '../vendor/ui.js';
-import {pendingChallenge} from './email-address.js';
+import {pendingChallenge,supportedEmail} from './email-address.js';
 import {photoStorageFeedback} from './identity.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
@@ -7,6 +7,7 @@ const messages={
   paused:'Отправка кодов недоступна',
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',
+  emailDomain:'Используй почту Mail, Яндекса или Рамблера',
   school:'Выбери вуз или колледж',
   whatsapp:'Проверь номер WhatsApp',
   telegram:'Проверь имя пользователя в Telegram',
@@ -139,6 +140,7 @@ export function useEmail(){
       }
       next.ownerEmail=check.ownerEmail;
       next.contactsEnabled=check.contactsEnabled;
+      next.previousDocuments=check.previousDocuments;
       next.contacts=check.contacts;
     }
     let feedback={warning:'',reviewPhoto:false};
@@ -163,6 +165,10 @@ export function useEmail(){
     return {...feedback,user,created:!!next.created,pending:!!next.expires&&!next.user};
   }
   async function start(data){
+    if(!supportedEmail(data.email)){
+      const text=data.editProfileId&&state.ownerEmail?'На эту почту больше нельзя отправить код':messages.emailDomain;
+      throw Object.assign(Error(text),{reason:'emailDomain'});
+    }
     // При отмене и повторе в течение паузы можно ввести уже отправленный код.
     const recent=pendingChallenge(sent.current,data);
     if(recent)return recent;

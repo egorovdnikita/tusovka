@@ -44,7 +44,7 @@ $values=static fn($wa,$tg,$rev=null)=>['contactWhatsapp'=>$wa,'contactTelegram'=
 $identity=static function($name,$extra=[],$client=null)use($db,$accounts,$fields,&$code):array {
     $client??=$accounts;
     $db->exec('UPDATE tvs_email_sends SET sent=sent-86401');
-    $email=mailbox($name,'example.com');
+    $email=mailbox($name);
     $challenge=$client->start(['email'=>$email],'192.0.2.1');
     $pending=$client->verify(['id'=>$challenge['id'],'code'=>$code,'rememberEmail'=>$email],'');
     if ($pending['user']) return $pending;
@@ -55,7 +55,7 @@ $identity=static function($name,$extra=[],$client=null)use($db,$accounts,$fields
 };
 $own=static fn($who)=>$accounts->ownerSession($who['token'],[],null)['contacts'];
 $edit=static function($who,$name,$contacts)use($db,$accounts,$fields,&$code):array {
-    return confirmedEdit($accounts,$db,$who,mailbox($name,'example.com'),$contacts+$fields,$code);
+    return confirmedEdit($accounts,$db,$who,mailbox($name),$contacts+$fields,$code);
 };
 $operation=static fn($who,$data)=>dispatch($accounts,$board,'/board.php',
     parseRequest('/board.php',json_encode($data+['profileId'=>$who['user']['id']??''],JSON_THROW_ON_ERROR)),
@@ -296,13 +296,33 @@ check(!$db->query("SELECT 1 FROM tvs_meeting_contacts WHERE meeting_id IN
 
 // Удаление тестового владельца очищает его контакты, раскрытия и блокировки.
 $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
-$removal=$accounts->requestRemoval(['profileId'=>$host['user']['id'],'email'=>mailbox('host','example.com')],
+$removal=$accounts->requestRemoval(['profileId'=>$host['user']['id'],'email'=>mailbox('host')],
     $host['token'],'192.0.2.3');
 check($accounts->remove(['profileId'=>$host['user']['id'],'id'=>$removal['id'],'code'=>$code],$host['token'],$board)['removed']);
-foreach (['tvs_private_contacts'=>'user_id','tvs_meeting_contacts'=>'owner_id','tvs_contact_blocks'=>'owner_id','tvs_contact_access'=>'owner_id'] as $table=>$key) {
-    $q=$db->prepare("SELECT COUNT(*) FROM $table WHERE $key=?");
+foreach (['tvs_private_contacts'=>'user_id','tvs_meeting_contacts'=>'owner_id','tvs_contact_blocks'=>'owner_id','tvs_contact_access'=>'owner_id'] as $table=>$column) {
+    $q=$db->prepare("SELECT COUNT(*) FROM $table WHERE $column=?");
     $q->execute([$host['user']['id']]);
     check((int)$q->fetchColumn()===0);
 }
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo "Контакты в профиле и на встрече, согласие, смена, отказ, отзыв, блокировка и суточный лимит проверены\n";
+
+// Редакция № 9 не выдаёт новых разрешений от имени прежнего согласия.
+// Сохранённые при № 8 контакты читаются с исходной версией до отзыва.
+$edition8=new Accounts($db,$key,80,$send,'',true,true);
+$before=new Board($db,$edition8);
+$grant8=['contactConsent'=>Accounts::V8_CONTACTS]+$values($wa,$tg);
+$organizer8=$identity('version8',$grant8,$edition8);
+$member9=$identity('version9');
+$priorFields=$own($organizer8);
+check($priorFields['whatsapp']===$wa&&$priorFields['telegram']===$tg);
+$grant8['contactRevision']=$priorFields['revision'];
+denied(422,fn()=>$save($organizer8,101,$grant8));
+denied(422,fn()=>$save($organizer8,102,$values($wa,$tg,$priorFields['revision']),$before));
+$oldMeeting=$save($organizer8,103,$grant8,$before);
+$noAccess($member9,$oldMeeting);
+$join($member9,$oldMeeting);
+$access($member9,$oldMeeting,$wa,$tg);
+$operation($organizer8,['op'=>'revokeContacts','id'=>$oldMeeting['id']]);
+$noAccess($member9,$oldMeeting);
+echo "Контакты при переходе с редакции № 8, отказ без участия и отзыв — OK\n";

@@ -22,8 +22,8 @@ $outbox=[];
 $sender=static function($address,$code,$deleting,$editing)use(&$outbox){
     $outbox[]=compact('address','code','deleting','editing');
 };
-$mail=mailbox('owner','example.com');
-$another=mailbox('another','example.net');
+$mail=mailbox('owner');
+$another=mailbox('another');
 $a=new Accounts($db,str_repeat('test-only',4),80,$sender,$mail);
 $board=new Board($db,$a);
 $call=static fn($path,$body,$token='')=>dispatch($a,$board,$path,parseRequest($path,json_encode($body)),$token,'192.0.2.5');

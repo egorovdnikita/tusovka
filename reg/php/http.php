@@ -109,12 +109,15 @@ function runLive():void {
     $boardOp=$route==='/board.php'?($data['op']??null):null;
     $contactFlow=in_array($boardOp,['contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
-    $contacts=false;
+    $contacts=$previous=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);
-        $documentsReady=$contacts||Accounts::documentsMatch($html);
+        // При обновлении страницы документов допускаются только два полных комплекта.
+        $previous=!$contacts&&Accounts::documentsMatch($html,true,true);
+        $contacts=$contacts||$previous;
+        $documentsReady=$contacts;
         if ($contactFlow&&!$contacts) reject(503,'phonePaused');
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
@@ -123,7 +126,7 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$previous);
     $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts));
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {

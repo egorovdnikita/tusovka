@@ -1,6 +1,8 @@
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
+import {mailDomains} from './src/email-address.js';
 import {fluentStyles} from './fluent.mjs';
+import {copyDocuments} from './copy-documents.mjs';
 import {contactDocuments} from './contact-documents.mjs';
 import {pushConsent} from './src/push-consent.mjs';
 import {renderDocuments} from './documents.mjs';
@@ -21,7 +23,8 @@ if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_A
   throw Error('Не удалось определить версию выпуска');
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const template=readFileSync('reg/documents.html','utf8');
-const connected=contactDocuments(template);
+const previous=contactDocuments(template);
+const connected=copyDocuments(previous);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -32,8 +35,13 @@ function version(id,templateSource=template){
 const agreement=version('agreement'),privacy=version('privacy'),avatar=version('avatar');
 const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__REG_REVISION__',revision)
+  .replaceAll('__MAIL_DOMAINS__',JSON.stringify(mailDomains))
+  .replaceAll('__LOGIN_MAIL_POLICY__',sha('restricted-v1:'+JSON.stringify([...mailDomains].sort())).slice(0,16))
   .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)
   .replaceAll('__AVATAR_VERSION__',avatar)
+  .replaceAll('__V8_CONTACTS__',version('contacts',previous))
+  .replaceAll('__V8_AGREEMENT__',version('agreement',previous))
+  .replaceAll('__V8_PRIVACY__',version('privacy',previous))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
   .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
@@ -78,7 +86,9 @@ const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix)
   .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
 writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
-writeFileSync(out+'/requisites-contacts.html',renderDocuments(contactDocuments(read('reg/documents.html'))));
+const previousPage=contactDocuments(read('reg/documents.html'));
+writeFileSync(out+'/requisites-v8.html',renderDocuments(previousPage));
+writeFileSync(out+'/requisites-contacts.html',renderDocuments(copyDocuments(previousPage)));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -94,7 +104,7 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
-  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites.html','utf8').replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v8.html','utf8').replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

@@ -5,12 +5,28 @@ import {api} from './api.mjs';
 import {Button,InlineAlert} from './product.jsx';
 import {compact} from './ui.jsx';
 import {MessengerIcon} from './phone.jsx';
-import {contactLabel,contactLink} from './contact-fields.mjs';
+import {Glyph} from './person.jsx';
+import {copyContact,organizerContacts} from './contact-fields.mjs';
+
+function ManualContact({entry}){
+  const field=useRef();
+  useLayoutEffect(()=>{
+    field.current.focus({preventScroll:true});
+    field.current.select();
+  },[]);
+  return <label className="manual-contact">
+    Скопируй {entry.kind==='telegram'?'имя Telegram':'номер WhatsApp'} вручную
+    <input ref={field} type="text" readOnly value={entry.value} autoComplete="off" spellCheck={false}
+      onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
+  </label>;
+}
 
 // Родитель открывает шторку только по нажатию. Данные не попадают в карточку или кэш.
 export function OrganizerContact({id,profileId,close}){
   const requested=useRef({id,profileId});
-  const [links,setLinks]=useState([]);
+  const [contacts,setContacts]=useState([]);
+  const [result,setResult]=useState(null);
+  const attempt=useRef(0);
   const [error,setError]=useState('');
   const block=useRef(),until=useRef(0);
   const current=!!id&&!!profileId&&requested.current.id===id&&requested.current.profileId===profileId;
@@ -43,21 +59,18 @@ export function OrganizerContact({id,profileId,close}){
           setError('Срок доступа к контактам истёк.');
           return;
         }
-        const entries=[];
-        for(const kind of ['whatsapp','telegram']){
-          const href=contactLink(kind,data[kind]);
-          if(href)entries.push({kind,href,label:contactLabel(kind,data[kind])});
-        }
+        const entries=organizerContacts(data);
         if(!entries.length){setError('Контакты больше недоступны.');return;}
         until.current=Math.min(now+30000,data.expires);
         timer=setTimeout(dismiss,until.current-now);
-        setLinks(entries);
+        setContacts(entries);
       }catch(e){
         if(!signal.aborted)setError(e.message||'Не удалось получить контакты.');
       }
     }
     if(document.hidden)dismiss();else read();
     return ()=>{
+      until.current=0;
       controller.abort();clearTimeout(timer);channel?.close();
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',dismiss);
@@ -65,8 +78,12 @@ export function OrganizerContact({id,profileId,close}){
       window.removeEventListener('offline',dismiss);
     };
   },[id,profileId]);
-  function check(event){
-    if(document.hidden||Date.now()>=until.current){event.preventDefault();close();}
+  async function copy(entry){
+    const request=++attempt.current;
+    const state=await copyContact(entry.value,until.current);
+    if(!until.current||request!==attempt.current)return;
+    if(state==='closed'||document.hidden||Date.now()>=until.current){close();return;}
+    setResult({entry,state});
   }
   if(!current)return null;
   return <BottomSheet label="Контакты организатора" close={close} centered={!compact.matches}>
@@ -74,13 +91,20 @@ export function OrganizerContact({id,profileId,close}){
       <div className="illustration"><FluentEmoji symbol="📲"/></div>
       <h2>Контакты организатора</h2>
       <InlineAlert>{error}</InlineAlert>
-      {!error&&<div ref={block} className="contact-links">
-        {links.length?<Fragment>
-          {links.map(({kind,href,label})=><a key={kind} href={href} target="_blank" rel="noopener noreferrer nofollow"
-            referrerPolicy="no-referrer" onClick={check} onAuxClick={check} data-box-control="" data-appearance="soft">
-            <MessengerIcon kind={kind}/>
-            <span>{kind==='telegram'?'Telegram':'WhatsApp'}<small>{label}</small></span>
-          </a>)}
+      {!error&&<div ref={block} className="contact-list">
+        {contacts.length?<Fragment>
+          {contacts.map(entry=>{
+            const {kind,title,label}=entry;
+            const copied=result?.entry===entry&&result.state==='copied';
+            return <Button key={kind} fullWidth family="neutral" className="copy-contact"
+              onClick={()=>copy(entry)} title={'Скопировать '+title}
+              startIcon={<MessengerIcon kind={kind}/>} endIcon={<Glyph name={copied?'check':'copy'}/>}>
+              <span><span className="sr-only">Скопировать </span>{title}<small>{label}</small></span>
+            </Button>;
+          })}
+          <span className="sr-only" role="status">{result?.state==='copied'?
+            (result.entry.kind==='telegram'?'Имя Telegram скопировано':'Номер WhatsApp скопирован'):''}</span>
+          {result?.state==='manual'&&<ManualContact key={result.entry.kind} entry={result.entry}/>}
           <p>Контакты указал организатор. «Тусовка» их не проверяла.</p>
         </Fragment>:<span className="spinner" role="status" aria-label="Загрузка"/>}
       </div>}

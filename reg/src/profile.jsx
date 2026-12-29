@@ -4,7 +4,7 @@ import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
-import {normalizeEmail,remainingTime,profileNeedsCode} from './email-address.js';
+import {normalizeEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
@@ -19,7 +19,7 @@ function DocumentLink({id,children}){
   return <a href={'/requisites.html#'+id} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-const alerts={address:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
+const alerts={address:'✉️',emailDomain:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
 
 function SchoolField({choice,disabled,select}){
   const [open,setOpen]=useState(false);
@@ -122,7 +122,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       }
       if(error.reason==='consent')clearConsent();
       if(error.reason==='contactsChanged')contacts.reset();
-      if((confirm&&['consent','name','emoji','school','image','changed','address','contactsChanged','telegram','whatsapp'].includes(error.reason))||error.status===401){
+      if((confirm&&['consent','name','emoji','school','image','changed','address','emailDomain','contactsChanged','telegram','whatsapp'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -166,12 +166,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school,...contacts.payload};
-      const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
+      const privacy=account.previousDocuments?'__V8_PRIVACY__':account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
-        details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
+        details.agreement=account.previousDocuments?'__V8_AGREEMENT__':account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
       const {warning,user,created,reviewPhoto}=confirm
@@ -198,7 +198,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     </ActionBar>
   </form>;
 
-  const invalid=['email','address','limit','paused','name','school','consent'].includes(notice?.reason);
+  const invalid=['email','emailDomain','address','limit','paused','name','school','consent'].includes(notice?.reason);
   const label=waiting?'Повторить через '+remainingTime(seconds):login?
     (challenge&&seconds?'Продолжить':'Получить код'):
     initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
@@ -215,7 +215,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       </>}
       {(login||initial)&&<FloatingField name="email" label={initial?'Почта профиля':'Напиши свою почту'}
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
-        aria-invalid={['email','address'].includes(notice?.reason)||undefined}
+        aria-invalid={['email','emailDomain','address'].includes(notice?.reason)||undefined}
         inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
         required={needsCode} maxLength={254} disabled={locked} value={address} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
@@ -246,7 +246,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   </form>;
 }
 
-function LogoutSheet({close,onLogout}){
+function LogoutSheet({close,onLogout,ownerEmail}){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const active=useRef(false);
   async function logout(){
@@ -259,7 +259,7 @@ function LogoutSheet({close,onLogout}){
     {hide=><div className="action-sheet">
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol="👋"/></div>
       <h2>Выйти из профиля?</h2>
-      <p>Для повторного входа понадобится код из письма.</p>
+      <p>{logoutNotice(ownerEmail)}</p>
       {error&&<InlineAlert>{error}</InlineAlert>}
       <Button fullWidth family="danger" disabled={busy} loading={busy} onClick={logout}>Выйти</Button>
       <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Отмена</Button>
@@ -267,14 +267,14 @@ function LogoutSheet({close,onLogout}){
   </BottomSheet>;
 }
 
-export function ProfileMenu({onLogout}){
+export function ProfileMenu({onLogout,ownerEmail}){
   const [confirm,setConfirm]=useState(false);
   return <>
     <ContextMenu label="Настройки профиля" triggerClass="profile-options" items={[
       {label:'Правила и документы',icon:'document-text',href:'/requisites.html'},
       ...(onLogout?[{label:'Выйти из профиля',icon:'logout',danger:true,onClick:()=>setConfirm(true)}]:[])
     ]}/>
-    {confirm&&<LogoutSheet close={()=>setConfirm(false)} onLogout={onLogout}/>}
+    {confirm&&<LogoutSheet close={()=>setConfirm(false)} onLogout={onLogout} ownerEmail={ownerEmail}/>}
   </>;
 }
 

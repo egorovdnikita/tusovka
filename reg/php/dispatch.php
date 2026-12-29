@@ -38,7 +38,7 @@ function sendDirect(string $message):void {
     if ($status!==0) throw new RuntimeException();
 }
 function deliver(string $mode,string $address,string $code,bool $deleting=false,bool $editing=false):void {
-    if (!in_array($mode,['mail','sendmail'],true) || Accounts::address($address)!==$address || !preg_match('/^[0-9]{6}$/D',$code))
+    if (!in_array($mode,['mail','sendmail'],true) || Accounts::codeAddress($address)!==$address || !preg_match('/^[0-9]{6}$/D',$code))
         throw new RuntimeException();
     $headers=['From'=>'Tusovka <'.SENDER.'>','MIME-Version'=>'1.0',
         'Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64','Auto-Submitted'=>'auto-generated'];

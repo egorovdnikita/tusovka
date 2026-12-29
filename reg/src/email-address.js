@@ -8,7 +8,21 @@ export function normalizeEmail(input){
   return labels.every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))?email:'';
 }
 
-export const supportedEmail=input=>!!normalizeEmail(input);
+// По этому же списку сборка ограничивает серверную отправку кодов.
+export const mailDomains=[
+  'mail.ru','bk.ru','inbox.ru','list.ru','internet.ru',
+  'yandex.ru','ya.ru','rambler.ru','ro.ru'
+];
+export function supportedEmail(input){
+  const email=normalizeEmail(input);
+  return !!email&&mailDomains.includes(email.split('@')[1]);
+}
+
+export function logoutNotice(ownerEmail){
+  return ownerEmail&&!supportedEmail(ownerEmail)
+    ?'На эту почту код больше не придёт. После выхода снова войти не получится.'
+    :'Для повторного входа понадобится код из письма.';
+}
 
 export function codeDigits(value){
   return value.replace(/[^0-9]/g,'').slice(0,6);

@@ -26,7 +26,7 @@ $accounts=new Accounts($db,$key,80,$sender);
 $board=new Board($db,$accounts);
 $login=function(string $label)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
-    $id=$accounts->start(['email'=>mailbox($label,'example.com')],'192.0.2.1')['id'];
+    $id=$accounts->start(['email'=>mailbox($label)],'192.0.2.1')['id'];
     $result=$accounts->verify(['id'=>$id,'code'=>$box,'name'=>'Тест','emoji'=>'📋','school'=>'svfu',
         'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
     return ['id'=>$result['user']['id'],'token'=>$result['token']];

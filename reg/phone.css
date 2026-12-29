@@ -1,4 +1,4 @@
-.contact-fields,.contact-links:not([hidden]){
+.contact-fields,.contact-list:not([hidden]){
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);width:100%;min-width:0;
 }
 .contact-fields{margin-block:var(--spacing-2xs) var(--gap)}
@@ -6,10 +6,10 @@
   display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;
   gap:var(--gap);margin:0;padding-inline:var(--spacing-4xs);font:var(--label);
 }
-.contact-fields small,.contact-links small{display:block;font:var(--small);color:var(--muted)}
+.contact-fields small,.contact-list small{display:block;font:var(--small);color:var(--muted)}
 .contact-fields .round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .contact-fields .contact-error{color:var(--danger);font:var(--small);margin-inline:var(--spacing-s)}
-.contact-switch,.contact-links a{
+.contact-switch{
   display:flex;align-items:center;gap:var(--spacing-2xs);min-height:var(--control-height);
   padding:var(--gap) var(--inset);font:var(--label);text-align:left;cursor:pointer;
   border-radius:var(--control-radius);
@@ -18,7 +18,7 @@
 }
 .contact-switch:has(input:disabled){cursor:wait;color:var(--muted)}
 .messenger-icon.share-icons{margin:0}
-.contact-switch>span+span,.contact-links a>span+span{min-width:0;flex:1;overflow-wrap:anywhere}
+.contact-switch>span+span,.copy-contact>span+span{min-width:0;flex:1;overflow-wrap:anywhere}
 .contact-switch input{
   appearance:none;cursor:inherit;display:grid;align-items:center;
   flex:none;width:var(--size-48);height:var(--size-28);padding:var(--spacing-4);margin:0;
@@ -38,8 +38,15 @@
   .contact-switch input{appearance:auto}
   .contact-switch input::before{display:none}
 }
-.organizer-contact h2{padding-inline:var(--size-32)}
-.contact-links{justify-items:center}
-.contact-links a{width:100%;background-color:var(--surface-base-fill-layer-subtle)}
-.contact-links small{font-variant-numeric:tabular-nums}
-.contact-links p{margin-top:var(--spacing-4xs)}
+.sheet-layer:not([data-centered]) .sheet-stage:has(.organizer-contact){padding:0 var(--spacing-2xs) max(var(--safe-bottom),var(--spacing-2xs))}
+.sheet-layer:not([data-centered]) .sheet-body:has(.organizer-contact){border-radius:var(--rounding-3xl);padding-bottom:var(--inset);box-shadow:none}
+.contact-list{justify-items:center}
+.contact-list .copy-contact{gap:var(--spacing-2xs);padding-inline:var(--inset);text-align:left}
+.contact-list small{font-variant-numeric:tabular-nums}
+.contact-list p{margin-top:var(--spacing-4xs)}
+.manual-contact{display:grid;gap:var(--gap);width:100%;min-width:0;font:var(--small-label)}
+.manual-contact input{
+  width:100%;min-height:var(--control-height);border-radius:var(--control-radius);
+  padding-inline:var(--inset);font:var(--body);background:var(--page);text-align:center;
+  user-select:all;-webkit-user-select:all;
+}

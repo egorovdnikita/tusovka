@@ -42,7 +42,7 @@ final class ReleaseAssets {
         self::requireValid($old!==null&&Accounts::operator($old,$pin)!=='');
         $upgrade=!Accounts::documentsMatch($old,true);
         if ($upgrade) {
-            self::requireValid(Accounts::documentsMatch($old)&&
+            self::requireValid(Accounts::documentsMatch($old,true,true)&&
                 preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$old,$name)===1&&
                 preg_match('~<dt>ИНН</dt><dd>(\d{12})</dd>~u',$old,$inn)===1&&
                 preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$old,$email)===1);
@@ -51,7 +51,7 @@ final class ReleaseAssets {
             self::requireValid(hash('sha256',trim($normalized))===self::SOURCE);
             $new=strtr(gzdecode(base64_decode(self::PAGE,true),524288),$owner);
             self::requireValid(Accounts::documentsMatch($new,true)&&Accounts::operator($new,$pin)!=='');
-            $backup=$base.'/requisites-v7.html';
+            $backup=$base.'/requisites-v8.html';
             $saved=self::read($backup);
             if ($saved===null) self::write($base,$backup,$old,0600,null);
             self::requireValid(self::read($backup)===$old&&(fileperms($backup)&0777)===0600);

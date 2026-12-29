@@ -497,7 +497,7 @@ function App() {
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
       ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
       <PageHeader backLabel={personal&&step==='code'?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
-        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} onLogout={account.user?logoutProfile:undefined}/>}
+        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
         {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
           <Avatar person={author}/><Author person={author}/>
         </button>}

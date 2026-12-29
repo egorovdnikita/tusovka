@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
-import {normalizeEmail,supportedEmail,codeDigits,remainingTime} from '../src/email-address.js';
+import {mailDomains,normalizeEmail,supportedEmail,logoutNotice,codeDigits,remainingTime} from '../src/email-address.js';
 
-for(const domain of ['example.com','sub.example.ru','example.technology','ya.ru','mail.ru','gmail.com','example.org']){
+assert.deepEqual(mailDomains,['mail.ru','bk.ru','inbox.ru','list.ru','internet.ru','yandex.ru','ya.ru','rambler.ru','ro.ru']);
+for(const domain of mailDomains){
   const email='test+alias@'+domain;
   assert.equal(normalizeEmail(' '+email.toUpperCase()+' '),email);
   assert.equal(supportedEmail(email.toUpperCase()),true);
 }
+for(const domain of ['example.com','mail.ru.example.com','examplemail.ru','sub.mail.ru','ya.ru.ru','gmail.com','icloud.com','rambler.com']){
+  const email='test@'+domain;
+  assert.equal(normalizeEmail(email),email);
+  assert.equal(supportedEmail(email),false);
+}
+assert.equal(logoutNotice(undefined),logoutNotice('test@YA.RU'));
+assert.match(logoutNotice('test@example.com'),/снова войти не получится/);
 for(const domain of ['b@example.com','maіl.ru','bK.ru','mail.ru\n','ya.ru,other@example.com','example',
   '.example.com','sample..org','-leading.org','trailing-.org','example.1','a'.repeat(64)+'.com'])
   assert.equal(supportedEmail('test@'+domain),false);
-for(const text of ['test..name@example.com','@example.com','a'.repeat(65)+'@example.com',null])
+for(const text of ['test..name@mail.ru','@mail.ru','a'.repeat(65)+'@mail.ru',null])
   assert.equal(supportedEmail(text),false);
 assert.equal(codeDigits(' 01 23-45 '),'012345');
 assert.equal(codeDigits('Код 12345678'),'123456');
@@ -17,7 +25,7 @@ assert.equal(codeDigits('0x3'),'03');
 assert.equal(remainingTime(48),'00:48');
 assert.equal(remainingTime(60),'01:00');
 assert.equal(remainingTime(0),'00:00');
-console.log('Проверены почта без списка доменов, формат адреса, вставка шести цифр и таймер');
+console.log('Проверены девять доменов, предупреждение при выходе, вставка шести цифр и таймер');
 
 const {meetingIssue,creationWarning,selectedTheme}=await import('../../src/meeting-form.mjs');
 const {publicationDraft,rememberPublication,restorePublication}=await import('../../src/publication.js');
@@ -130,12 +138,12 @@ for(const photo of ['new','']){
 assert.equal(profileNeedsCode({...original,photo:''},original.name,original.emoji,original.school,true),true);
 assert.equal(profileNeedsCode(original,'Друг Клуба','🌙'),true);
 assert.equal(profileNeedsCode(original,'Гость Клуба','🌞'),true);
-const edit={email:'author@example.com',editProfileId:'owner'};
+const edit={email:'author@mail.ru',editProfileId:'owner'};
 const recent={...edit,id:'edit-code',until:70001};
 assert.deepEqual(pendingChallenge(recent,edit,10001),{id:'edit-code',retryAfter:60});
 assert.equal(pendingChallenge(recent,{email:edit.email},10001),null);
 assert.equal(pendingChallenge(recent,{...edit,editProfileId:'other'},10001),null);
-assert.equal(pendingChallenge(recent,{...edit,email:'other@example.com'},10001),null);
+assert.equal(pendingChallenge(recent,{...edit,email:'other@mail.ru'},10001),null);
 assert.equal(pendingChallenge(recent,edit,70001),null);
 assert.equal(pendingChallenge({...recent,editProfileId:undefined},edit,10001),null);
 console.log('Проверено разделение кодов входа и редактирования, владельцев и сроков повторного запроса');

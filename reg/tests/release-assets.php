@@ -9,8 +9,13 @@ $base=$root.'/private';
 ensure(mkdir($web,0700)&&mkdir($base,0700));
 $pin=hash('sha256','owner@example.com');
 $sub=['__NAME__'=>'Тестовый Автор','__EMAIL__'=>'owner@example.com','__INN__'=>str_repeat('0',12)];
-$old=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites.html'),$sub);
+$old=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-v8.html'),$sub);
 $expected=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-contacts.html'),$sub);
+ensure(Accounts::documentsMatch($old,true,true)&&!Accounts::documentsMatch($old,true));
+ensure(Accounts::documentsMatch($expected,true)&&!Accounts::documentsMatch($expected,true,true));
+$mixed=preg_replace('~<section id="contacts">.*?</section>~s',
+    preg_match('~<section id="contacts">.*?</section>~s',$old,$matches)?$matches[0]:'',$expected);
+ensure(!Accounts::documentsMatch($mixed,true)&&!Accounts::documentsMatch($mixed,true,true));
 $docs=$web.'/requisites.html';
 function refuse(Closure $fn):void {
     try {$fn();} catch(RuntimeException $e) {return;}
@@ -30,7 +35,7 @@ unlink($web.'/icon-192.png');
 $run();
 $run();
 ensure(file_get_contents($docs)===$expected&&(fileperms($docs)&0777)===0644);
-ensure(file_get_contents($base.'/requisites-v7.html')===$old&&(fileperms($base.'/requisites-v7.html')&0777)===0600);
+ensure(file_get_contents($base.'/requisites-v8.html')===$old&&(fileperms($base.'/requisites-v8.html')&0777)===0600);
 foreach(glob(__DIR__.'/../pwa/*') as $source) ensure(file_get_contents($web.'/'.basename($source))===file_get_contents($source));
 ensure(!is_file($base.'/push.pem')&&!is_file($base.'/push.enabled'));
 unlink($web.'/app-sw.js');

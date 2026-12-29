@@ -1,6 +1,7 @@
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {mailDomains} from '../src/email-address.js';
 
 const read=file=>readFileSync(file,'utf8');
 const web='.data/reg/web/';
@@ -93,7 +94,14 @@ assert.equal(publish.match(/\/board\.php/g)?.length,2);
 assert.doesNotMatch(publish,/op:\s*['"](?:list|get|directions|participants|export)['"]/);
 assert.match(publish,/session\.boardReady/);
 assert.match(page,/«Прекратить показ»/);
-assert.match(page,/зарубежная почтовая служба/);
+const previous=read('.data/reg/requisites-v8.html');
+assert.match(previous,/№ 8/);
+assert.match(launch,/№ 9/);
+assert.ok(launch.includes(mailDomains.join(', ')));
+assert.match(launch,/скопировать мой номер WhatsApp/);
+assert.match(launch,/буфер обмена/);
+assert.doesNotMatch(launch,/зарубежная почтовая служба|Номер виден в ссылке|Переход в мессенджер делает сам участник/);
+assert.doesNotMatch(read('reg/src/organizer-contact.jsx')+read('reg/src/contact-fields.mjs'),/wa\.me\/|t\.me\/|href=|window\.open/);
 const policy=page.match(/<section id="privacy">[\s\S]*?<\/section>/)[0];
 for(const clause of [
   'идентификатор выбранной ленты','Смена ленты в профиле действует только на новые встречи',

@@ -10,8 +10,10 @@ final class ApiError extends RuntimeException {
 
 final class Accounts {
     use RequestLimits, ProfilePhotos, PhoneBinding;
-    // Совместимость с выпущенными кодами и короткими сессиями незавершённой регистрации.
-    private const LOGIN_FORMAT = '57f70dc73b09aa88:';
+    // При изменении списка сбрасываем только одноразовые коды и незавершённую регистрацию.
+    // Основные сессии и контрольные значения адресов сохраняют прежний формат.
+    private const MAIL_DOMAINS = __MAIL_DOMAINS__;
+    private const LOGIN_FORMAT = '__LOGIN_MAIL_POLICY__:';
     private const COMMUNITIES=['all','__SCHOOL_IDS__'];
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
@@ -19,11 +21,12 @@ final class Accounts {
     public const PUSH_CONSENT = '__PUSH_CONSENT__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
-    public static function documentsMatch(string $html,bool $contacts=false): bool {
+    public static function documentsMatch(string $html,bool $contacts=false,bool $previous=false): bool {
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
+        if ($previous) $versions=['agreement'=>'__V8_AGREEMENT__','privacy'=>'__V8_PRIVACY__','contacts'=>self::V8_CONTACTS];
         foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -43,7 +46,7 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        public readonly bool $contactsEnabled=false
+        public readonly bool $contactsEnabled=false, private readonly bool $previousDocuments=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -93,9 +96,17 @@ final class Accounts {
         return $email;
     }
 
+    // Ранее созданный профиль может использовать другую почту. Не запрещаем
+    // владельцу видеть её в открытой сессии, но не отправляем на неё письма.
+    public static function codeAddress(mixed $value):string {
+        $email=self::address($value);
+        if (!in_array(explode('@',$email,2)[1],self::MAIL_DOMAINS,true)) throw new ApiError(422,'emailDomain');
+        return $email;
+    }
+
     public function start(array $data,string $ip,string $token=''):array {
         if (array_diff(array_keys($data),['email','editProfileId'])) throw new ApiError(400,'email');
-        $address=self::address($data['email']??null);
+        $address=self::codeAddress($data['email']??null);
         if (array_key_exists('editProfileId',$data))
             return $this->challenge($address,$ip,'edit',$token,$data['editProfileId']);
         return $this->challenge($address,$ip,'login');
@@ -124,8 +135,7 @@ final class Accounts {
             $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,'email-'.$purpose.'-v1');
             $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
             // Не принимаем коды из предыдущего формата без префикса назначения.
-            $proof=$this->digest($id.$session,$code);
-            if ($purpose==='login') $proof=self::LOGIN_FORMAT.$proof;
+            $proof=$this->codeProof($id,$session,$code);
             $this->query('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,0)',
                 $id,$emailHash,$proof,$now+300);
         });
@@ -140,6 +150,11 @@ final class Accounts {
         return ['id'=>$id,'retryAfter'=>60];
     }
 
+    private function codeProof(string $id,string $token,string $code):string {
+        if ($token==='') return self::LOGIN_FORMAT.$this->digest($id,$code);
+        return $this->digest(self::LOGIN_FORMAT.$id.$token,$code);
+    }
+
     private function ownerHash(string $token,mixed $owner,bool $editing=false):string {
         $session=$this->session($token);
         if (!$session||$session['profile_id']===null) throw new ApiError(401,$editing?'expired':'profile');
@@ -152,7 +167,7 @@ final class Accounts {
         if (array_diff(array_keys($data),['op','profileId','email'])) throw new ApiError(400,'fields');
         $owner=$data['profileId']??null;
         $this->ownerHash($token,$owner);
-        return $this->challenge(self::address($data['email']??null),$ip,'delete',$token,$owner);
+        return $this->challenge(self::codeAddress($data['email']??null),$ip,'delete',$token,$owner);
     }
 
     public function remove(array $data,string $token,Board $board):array {
@@ -167,7 +182,7 @@ final class Accounts {
             $row=$this->query('SELECT proof,tries FROM tvs_email_challenges WHERE id=? AND email_hash=?
                 AND ready=1 AND expires>? AND tries>0',$id,$hash,time())->fetch(PDO::FETCH_ASSOC);
             if (!$row) throw new ApiError(410,'expired');
-            if (!hash_equals($row['proof'],$this->digest($id.$token,$code))) {
+            if (!hash_equals($row['proof'],$this->codeProof($id,$token,$code))) {
                 $this->query('UPDATE tvs_email_challenges SET tries=tries-1 WHERE id=?',$id);
                 return (int)$row['tries']===1?'expired':'code';
             }
@@ -281,7 +296,7 @@ final class Accounts {
                 ($editing ? !hash_equals($owner,$row['email_hash']) : !str_starts_with($row['proof'],self::LOGIN_FORMAT)))
                 throw new ApiError(410,'expired');
             // Подтверждение правки действует только в том же сеансе того же профиля.
-            $proof=$editing?$this->digest($id.$previous,$code):self::LOGIN_FORMAT.$this->digest($id,$code);
+            $proof=$this->codeProof($id,$editing?$previous:'',$code);
             if (!hash_equals($row['proof'],$proof)) {
                 $this->query('UPDATE tvs_email_challenges SET tries=tries-1 WHERE id=?',$id);
                 // Сначала фиксируем использованную попытку, затем возвращаем ошибку.

@@ -19,8 +19,8 @@ $db=new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON');
 foreach (['profile','schema'] as $name) $db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
 $secret=str_repeat('fixture-',4);
-$mail=mailbox('member','example.com');
-$operator=mailbox('operator','example.com');
+$mail=mailbox('member');
+$operator=mailbox('operator');
 $pin=hash('sha256',$operator);
 $contact='<dt>Электронная почта</dt><dd><a href="mailto:'.$operator.'">';
 $sent=[];
@@ -114,7 +114,7 @@ foreach ([$meeting,$call('/board.php',['op'=>'list'])[0],
 foreach (['tvs_email_users','tvs_email_sessions','tvs_email_sends','tvs_request_limits'] as $table)
     check(!str_contains(json_encode($db->query("SELECT * FROM $table")->fetchAll(PDO::FETCH_ASSOC)),'@'));
 
-[$pending,$shortToken]=$login(mailbox('pending','example.com'),$token,true);
+[$pending,$shortToken]=$login(mailbox('pending'),$token,true);
 check(!$pending['user']&&!isset($call($session,[],$shortToken,$cookie)[0]['ownerEmail']));
 check($call($session,[],$token,$cookie)===[['user'=>null],[]]);
 refused(401,'profile',fn()=>$call($session,$remember,$shortToken));
@@ -122,7 +122,7 @@ refused(401,'profile',fn()=>$call($session,$remember,$shortToken));
     'privacy'=>Accounts::PRIVACY],$shortToken,$cookie);
 check($rotated[0][0]===SESSION_NAME&&$rotated[0][1]!==$shortToken&&$rotated[1][1]==='');
 $newToken=$rotated[0][1];
-$newAddress=mailbox('pending','example.com');
+$newAddress=mailbox('pending');
 [$final,$saved]=$call($session,['rememberEmail'=>$newAddress,'profileId'=>$created['user']['id']],$newToken);
 check($final['ownerEmail']===$newAddress);
 [, $cleared]=$call('/auth-api/logout',[],$newToken,$saved[0][1]);
@@ -135,7 +135,7 @@ check($deleted[0][1]===''&&$deleted[1][1]===''&&$deleted[1][2]['expires']===1);
 
 // Вход по коду без имени. Временная cookie переживает перезагрузку, но
 // не позволяет прочитать адрес, получить роль или опубликовать встречу.
-$email=mailbox('onboarding','example.com');
+$email=mailbox('onboarding');
 $begin=static function()use($db,$call,$email,&$sent):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
     [$challenge]=$call('/auth-api/start',['email'=>$email]);

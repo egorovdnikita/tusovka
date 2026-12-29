@@ -25,7 +25,7 @@ $accounts=new Accounts($db,$key,80,$sender);
 $board=new Board($db,$accounts);
 $login=function(string $label,string $name)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
-    $id=$accounts->start(['email'=>mailbox($label,'example.com')],'192.0.2.1')['id'];
+    $id=$accounts->start(['email'=>mailbox($label)],'192.0.2.1')['id'];
     return $accounts->verify(['id'=>$id,'code'=>$box,'name'=>$name,'emoji'=>'📋',
         'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
@@ -93,7 +93,7 @@ denied(400,fn()=>$public($person['publicId']));
 denied(404,fn()=>$public($guestKey));
 // Частная картинка профиля никогда не выдаётся в списке.
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-confirmedEdit($accounts,$db,$guest,mailbox('member','example.com'),['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
+confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
     'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0],$box);
 $private=$board->handle($members,'')['participants'][0];
 check($private['name']==='Новое имя'&&!isset($private['avatarMeeting']));
@@ -213,7 +213,7 @@ $board->handle(['id'=>$m['id']]+$report,$second['token']);
 check($board->handle(['id'=>$m['id']]+$members,'')['participants'][0]===$private);
 denied(404,fn()=>$public($guestKey));
 $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
-$remove=$accounts->requestRemoval(['email'=>mailbox('member','example.com'),'profileId'=>$guestId],
+$remove=$accounts->requestRemoval(['email'=>mailbox('member'),'profileId'=>$guestId],
     $second['token'],'192.0.2.10');
 check($accounts->remove(['id'=>$remove['id'],'code'=>$box,'profileId'=>$guestId],$second['token'],$board)['removed']);
 denied(404,fn()=>$public($guestKey));

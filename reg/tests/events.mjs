@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
+import {organizerContacts,copyContact} from '../src/contact-fields.mjs';
 
 // Повторяем только разрешение общих импортов REG-сборки, не меняя DOM и прод.
 const overlay=registerHooks({resolve(specifier,context,next){
@@ -14,6 +15,32 @@ const {meetingLink,meetingMapLink,mergeMembers,stopState}=await import('../src/e
 const {drawInvitation}=await import('../src/event-poster.mjs');
 const {api}=await import('../src/api.mjs');
 overlay.deregister();
+
+// Контакты приходят только по запросу. Для копирования не нужен переход в мессенджер.
+{
+  const whatsapp='+12025550123',telegram='test_contact_one';
+  const entries=organizerContacts({whatsapp,telegram,other:'ignored'});
+  assert.deepEqual(entries,[
+    {kind:'whatsapp',title:'WhatsApp',label:whatsapp,value:whatsapp},
+    {kind:'telegram',title:'Telegram',label:'@'+telegram,value:'@'+telegram}
+  ]);
+  assert.equal(organizerContacts({telegram})[0].value,'@'+telegram);
+  assert.deepEqual(organizerContacts({whatsapp:'',telegram:null}),[]);
+  assert.deepEqual(organizerContacts({whatsapp:[whatsapp],telegram:'https://example.com/test_contact_one'}),[]);
+  assert.deepEqual(organizerContacts({whatsapp:'tel:'+whatsapp,telegram:'@@'+telegram}),[]);
+  const writes=[],clipboard={writeText:async value=>writes.push(value)};
+  const env={document:{hidden:false},navigator:{clipboard}}, until=Date.now()+30000;
+  for(const {value} of entries)assert.equal(await copyContact(value,until,env),'copied');
+  assert.equal(await copyContact(whatsapp,Date.now(),env),'closed');
+  env.document.hidden=true;
+  assert.equal(await copyContact(whatsapp,until,env),'closed');
+  assert.deepEqual(writes,[whatsapp,'@'+telegram]);
+  env.document.hidden=false;
+  clipboard.writeText=async()=>{throw Error('blocked');};
+  assert.equal(await copyContact(whatsapp,until,env),'manual');
+  delete env.navigator.clipboard;
+  assert.equal(await copyContact(whatsapp,until,env),'manual');
+}
 
 const id='a'.repeat(32),user='b'.repeat(32),publicId='c'.repeat(32);
 const item={id,listed:true,title:'Вечер игр',place:'У входа',theme:'games',date:'2030-02-11',time:'18:00',
