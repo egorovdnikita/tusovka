@@ -33,6 +33,19 @@ function CommunityTitle({current,open,toggle,profile,go}) {
   </div>;
 }
 
+function ChoiceChip({selected,family=selected?'static':'neutral',...props}) {
+  return <Button size="xxs" className="chip" family={family} aria-pressed={selected} {...props}/>;
+}
+
+function SchoolRow({place,selected,profile,select}) {
+  return <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={selected}
+    data-community={place.id} title={!profile&&selected?'Обновить ленту':undefined} onClick={()=>select(place)}>
+    <CommunityMark place={place}/>
+    <span>{place.name}{place.about && <small>{place.about}</small>}</span>
+    {selected && <Glyph name="check-circle" size={24}/>}
+  </button>;
+}
+
 export function CommunityList({current,select,profile=false}) {
   const [section,setSection]=useState(current?.section||'Вузы');
   const tabs=useRef();
@@ -43,18 +56,12 @@ export function CommunityList({current,select,profile=false}) {
   }
   return <>
     <div className="school-tabs" role="group" aria-label="Тип учебного заведения" ref={tabs}>
-      {['Вузы','Колледжи'].map(group=><Button key={group} size="xxs" family={section===group?'static':'neutral'}
-        className="chip" aria-pressed={section===group} onClick={()=>show(group)}>{group}</Button>)}
+      {['Вузы','Колледжи'].map(group=><ChoiceChip key={group} selected={section===group}
+        onClick={()=>show(group)}>{group}</ChoiceChip>)}
     </div>
     <div className="communities">
       {feeds.filter(place=>place.section===section).map(place=>
-        <button key={place.id} type="button" data-appearance="ghost" data-box-control="" aria-pressed={current?.id===place.id}
-          data-community={place.id} title={!profile&&current?.id===place.id?'Обновить ленту':undefined}
-          onClick={()=>select(place)}>
-          <CommunityMark place={place}/>
-          <span>{place.name}{place.about && <small>{place.about}</small>}</span>
-          {current?.id===place.id && <Glyph name="check-circle" size={24}/>}
-        </button>)}
+        <SchoolRow key={place.id} place={place} selected={current?.id===place.id} profile={profile} select={select}/>)}
     </div>
   </>;
 }
@@ -90,9 +97,9 @@ export function FilterBar({items,topic,setTopic,disabled}) {
   const ids=[...(items?['']:[]),'coffee','study','music','games','anime','photo','sport',
     ...(!items||items.some(i=>i.theme==='other')?['other']:[])];
   return <ChoiceRow id={items?'filters':undefined} label={items?'Категории':'Категория встречи'} value={topic}>
-    {ids.map(id=><Button key={id} size="xxs" family="neutral" className="chip"
-      disabled={disabled} aria-pressed={topic===id} startIcon={id ? <CategoryIcon theme={id}/> : null}
-      onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
+    {ids.map(id=><ChoiceChip key={id} family="neutral" selected={topic===id}
+      disabled={disabled} startIcon={id ? <CategoryIcon theme={id}/> : null}
+      onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</ChoiceChip>)}
   </ChoiceRow>;
 }
 export function EventList({items,now,profile,active,go}){

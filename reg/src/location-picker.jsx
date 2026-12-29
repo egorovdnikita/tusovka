@@ -1,6 +1,6 @@
 import {createElement,Fragment,useEffect,useRef,useState,useLayoutEffect} from '../vendor/ui.js';
 import {FloatingField} from './ui.jsx';
-import {Button,ActionBar,Notification} from './product.jsx';
+import {Button,IconButton,ActionBar,Notification} from './product.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Glyph} from './person.jsx';
 import {MapControls} from './map-controls.jsx';
@@ -30,6 +30,11 @@ function useAtlas(){
   return {city,draw,retry};
 }
 
+function MapCredit({className}){
+  return <a className={className} href="https://www.openstreetmap.org/copyright/ru"
+    target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>;
+}
+
 function MapPanel({city,draw,retry,place,point,move,outside}){
   if(draw===null)return <div className="map-state" role="status">Карта не загрузилась
     <Button family="neutral" onClick={retry}>Повторить</Button>
@@ -40,14 +45,25 @@ function MapPanel({city,draw,retry,place,point,move,outside}){
     <MapControls initial={start} onMove={move} draw={draw}/>
     <span className="map-pin"><FluentEmoji symbol="📍"/></span>
     {outside&&<span className="map-warning" role="status">Выбери точку в Якутске</span>}
-    <a className="map-credit" href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+    <MapCredit className="map-credit"/>
   </>;
 }
 
 export function PlaceSummary({value,edit}){
-  return <button type="button" name="place" className="float-field place-summary" onClick={edit}>
+  return <button type="button" name="place" className="float-field place-summary" data-box-control="" data-appearance="ghost" onClick={edit}>
     <span>{value?<><small>Где встречаемся</small>{value}</>:'Где встречаемся'}</span>
     <Glyph name="alt-arrow-right" size={20}/>
+  </button>;
+}
+
+const suggestionId=index=>'suggestion-'+index;
+
+function PlaceSuggestion({row,index,selected,pick}){
+  return <button type="button" id={suggestionId(index)} data-box-control="" data-appearance="ghost"
+    role="option" tabIndex={-1} aria-selected={selected}
+    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(row)}>
+    <span className="place-label">{row.name}{row.address&&<small>{row.address}</small>}</span>
+    {row.street&&<Glyph name="alt-arrow-right" size={16}/>}
   </button>;
 }
 
@@ -59,12 +75,8 @@ function PlaceSuggestions({options,active,pick,city,retry}){
   },[active,options[0]?.value]);
   return <div className="address-results" ref={scroll}>
     <div id="place-suggestions" role="listbox" aria-label="Подходящие адреса" className="location-options">
-      {options.map((row,index)=><button type="button" key={row.value} id={'suggestion-'+index}
-        role="option" tabIndex={-1} aria-selected={index===active}
-        onMouseDown={event=>event.preventDefault()} onClick={()=>pick(row)}>
-        <span className="place-label">{row.name}{row.address&&<small>{row.address}</small>}</span>
-        {row.street&&<Glyph name="alt-arrow-right" size={16}/>}
-      </button>)}
+      {options.map((row,index)=><PlaceSuggestion key={row.value} row={row} index={index}
+        selected={index===active} pick={pick}/>)}
     </div>
     {city===null&&<div className="city-sources" role="status">
       Адреса не загрузились. Можно ввести вручную.
@@ -72,9 +84,21 @@ function PlaceSuggestions({options,active,pick,city,retry}){
     </div>}
     {!!options.length&&<div className="city-sources">
       <a href="https://fias.nalog.ru/Frontend" target="_blank" rel="noopener noreferrer">Адреса · ФИАС ФНС России</a>
-      <a href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+      <MapCredit/>
     </div>}
   </div>;
+}
+
+function AddressDetails({directions,onChange}){
+  function detail(name,label,maxLength){
+    return <FloatingField name={name} label={label} maxLength={maxLength} autoComplete="off"
+      enterKeyHint={name==='room'?'done':'next'} value={directions[name]||''}
+      onChange={e=>onChange(name,e.target.value)}/>;
+  }
+  return <>
+    <div className="pair">{detail('entrance','Подъезд',12)}{detail('floor','Этаж',12)}</div>
+    {detail('room','Комната или кабинет',40)}
+  </>;
 }
 
 // В истории отдельный шаг только у поиска. Родитель получает адрес по «Сохранить».
@@ -185,10 +209,9 @@ export function AddressPage({value,page,open,save,hidden}){
     if(!details){setError({message:'Проверь данные адреса',emoji:'📍'});return;}
     save({place,point,directions:details});
   }
-  function detail(name,label,maxLength){
-    return <FloatingField name={name} label={label} maxLength={maxLength} autoComplete="off"
-      enterKeyHint={name==='room'?'done':'next'} value={directions[name]||''}
-      onChange={e=>{setError(null);setDraft({...draft,directions:{...directions,[name]:e.target.value}});}}/>;
+  function changeDetail(name,value){
+    setError(null);
+    setDraft(prev=>({...prev,directions:{...prev.directions,[name]:value}}));
   }
   return <form id="form" data-stage="address" data-searching={search} tabIndex={-1} ref={form}
     noValidate hidden={hidden} onKeyDown={keyDown} onSubmit={submit}>
@@ -200,16 +223,14 @@ export function AddressPage({value,page,open,save,hidden}){
         <FloatingField name="place" className="address-input" label="Улица и дом" value={search?query:outside?'':place}
           showLabel={!search} autoComplete="off" maxLength={120} enterKeyHint="done" role="combobox"
           aria-autocomplete="list" aria-expanded={search} aria-controls={search?'place-suggestions':undefined}
-          aria-activedescendant={results[active]?'suggestion-'+active:undefined}
+          aria-activedescendant={results[active]?suggestionId(active):undefined}
           onFocus={begin} onChange={e=>change(e.target.value)}
-          action={search?query.trim()&&<button type="submit" className="accept-place" aria-label="Применить адрес">
-            <Glyph name="check" size={24}/></button>:point&&!outside&&<button type="button" className="remove-pin"
-            aria-label="Убрать точку с карты" title="Убрать точку с карты" onClick={removePin}>
-            <Glyph name="close" size={18}/></button>}/>
-        {search?<PlaceSuggestions options={results} active={active} pick={pick} city={city} retry={retry}/>:<>
-          <div className="pair">{detail('entrance','Подъезд',12)}{detail('floor','Этаж',12)}</div>
-          {detail('room','Комната или кабинет',40)}
-        </>}
+          action={search?query.trim()&&<IconButton type="submit" family="static" className="accept-place"
+            aria-label="Применить адрес" icon={<Glyph name="check" size={24}/>}/>
+            :point&&!outside&&<IconButton appearance="ghost" className="remove-pin" onClick={removePin}
+              aria-label="Убрать точку с карты" title="Убрать точку с карты" icon={<Glyph name="close" size={20}/>}/>}/>
+        {search?<PlaceSuggestions options={results} active={active} pick={pick} city={city} retry={retry}/>
+          :<AddressDetails directions={directions} onChange={changeDetail}/>}
       </div>
     </div>
     {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}

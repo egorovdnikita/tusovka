@@ -335,12 +335,13 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .place-summary>svg,.place-summary:not(:has(small))>span,.location-options button>svg{color:var(--muted)}
 .location-options{display:flex;flex-direction:column;min-height:0}
 #form[data-searching=false] .address-fields{
-  --map-overlap:var(--size-48);--pin-offset:var(--size-28);
+  --map-overlap:var(--spacing-48);--pin-offset:var(--size-28);
   padding-inline:0;gap:0;
 }
+#form[data-searching=false] :is(.address-panel,.map-frame){border-radius:var(--rounding-48) var(--rounding-48) 0 0}
 #form[data-searching=false] .address-panel{
   position:relative;display:flex;flex-direction:column;gap:var(--gap);margin-top:calc(-1 * var(--map-overlap));
-  padding:var(--inset) var(--inset) 0;background:var(--page);border-radius:var(--map-overlap) var(--map-overlap) 0 0;
+  padding:var(--inset) var(--inset) 0;background:var(--page);
 }
 @media(prefers-reduced-motion:no-preference){
   #form[data-searching=false] .address-panel{animation:form-reveal .18s var(--motion-out)}
@@ -351,14 +352,15 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 #form[data-searching=true] .address-fields{
   overflow:hidden;scroll-padding:0;padding-bottom:0;gap:0;
 }
+.address-input{gap:var(--gap)}
 #form[data-searching=true] .address-input{
-  flex:none;--field-height:var(--size-48);gap:var(--gap);padding-right:var(--spacing-4xs)
+  flex:none;--field-height:var(--size-48);padding-right:var(--spacing-4xs)
 }
-.accept-place,.remove-pin{
-  display:grid;place-items:center;flex:none;width:var(--size-40);height:var(--size-40);
-  color:var(--muted);border-radius:var(--rounding-full)
+.address-input .icon-button{flex:none;--size-m:var(--size-40)}
+.address-input .remove-pin{
+  /* Зона нажатия 40, в строке иконка занимает 20. */
+  margin-inline:calc(-1 * var(--spacing-10));color:var(--muted);background:var(--control-neutral-fill)
 }
-.accept-place{color:var(--contrast);background:var(--primary)}
 .address-panel>.address-results{
   flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
   padding-bottom:var(--bottom);--from:0px;--to:0px;
@@ -373,7 +375,9 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 }
 .location-options button[aria-selected=true]>.place-label{color:var(--success)}
 @media (hover:hover){.location-options button:hover>.place-label{color:var(--success)}}
-.location-options [aria-selected=true],.location-options button:focus-visible{outline:2px solid var(--main);outline-offset:-2px}
+.location-options [aria-selected=true],.location-options button:focus-visible{
+  outline:var(--size-2) solid var(--focus);outline-offset:calc(-1 * var(--spacing-2))
+}
 .city-sources{
   display:flex;flex-wrap:wrap;gap:var(--gap);justify-content:space-between;
   color:var(--muted);font:var(--small);margin-top:var(--gap)
@@ -381,7 +385,7 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .city-sources a,.city-sources button{color:inherit;padding-block:var(--gap);text-underline-offset:var(--spacing-4xs)}
 .address-fields>.map-frame{
   /* В низком окне оставляем место для прокрутки за пределами интерактивного холста. */
-  position:relative;overflow:clip;background:var(--surface);border-radius:var(--map-overlap) var(--map-overlap) 0 0;
+  position:relative;overflow:clip;background:var(--surface);
   flex:1 0 clamp(calc(var(--map-overlap) + 2 * var(--size-64)),
     var(--view-height,100dvh) - var(--header-height) - var(--bottom) - var(--control-height) - var(--field-height),
     calc(var(--map-overlap) + 2 * var(--size-96)));
@@ -412,13 +416,13 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
   }
 }
 .map-surface canvas:active{cursor:grabbing}
-.map-surface canvas:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
+.map-surface canvas:focus-visible{outline:var(--size-2) solid var(--focus);outline-offset:-3px}
 .map-pin{
-  position:absolute;bottom:calc(50% - var(--pin-offset));left:50%;translate:-50% 6.25%;font-size:var(--size-64);
-  pointer-events:none;filter:drop-shadow(0 2px 3px var(--system-color-black-alpha-48))
+  position:absolute;top:50%;left:50%;translate:-50% -50%;font-size:var(--size-64);
+  pointer-events:none;filter:drop-shadow(0 var(--size-2) 3px var(--system-color-black-alpha-48))
 }
 /* Остриё Fluent находится в точке (72, 135) изображения 144 × 144 и не смещается при пульсации. */
-.map-pin .fluent-emoji{transform-origin:50% 93.75%}
+.map-pin .fluent-emoji{transform-origin:50% calc(50% + var(--pin-offset))}
 .map-warning{
   position:absolute;top:var(--gap);left:50%;translate:-50% 0;pointer-events:none;
   font:var(--small-label);background:var(--page);padding:var(--gap) var(--inset);border-radius:var(--rounding-full);

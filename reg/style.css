@@ -234,9 +234,9 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .school-scroll .communities{padding:0}
 .communities button{
   display:flex;align-items:center;gap:var(--spacing-2xs);padding-block:var(--spacing-2xs);
-  text-align:left;font:var(--body);border-radius:0;background:none;
+  text-align:left;font:var(--body);border-radius:var(--rounding-none);background:var(--system-color-transparent);
 }
-.communities button:focus-visible{outline-offset:-2px}
+.communities button:focus-visible{outline-offset:calc(-1 * var(--size-2))}
 .communities button>span:not(.place-mark){flex:1;overflow-wrap:anywhere}
 .communities button>svg{color:var(--system-color-positive-500)}
 .communities small{display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
@@ -262,8 +262,9 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .event-content h2{font:inherit}
 .event-meta,.attendance{font:var(--small);letter-spacing:var(--type-body-m-letter-spacing);color:var(--muted)}
 .attendance{flex:none;gap:var(--spacing-min)}
-.event-meta{display:block;overflow-wrap:anywhere}
-.event-meta time{display:inline-block;max-width:100%}
+.event-meta{white-space:nowrap;overflow:hidden}
+.event-meta time{flex:none}
+.event-place{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .attendance[data-liked],.live-time{color:var(--success)}
 .live-time::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;margin-right:var(--gap);background:var(--system-color-positive-500);vertical-align:middle}
 .event-row[data-own]{padding:var(--spacing-s);background:var(--surface);border-radius:var(--brand-rounding-2xl-plus)}

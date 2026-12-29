@@ -59,6 +59,15 @@ assert.match(read('src/profile.jsx'),/<CommunityList current=\{choice\} profile/
 assert.doesNotMatch(read('src/editor.jsx'),/PublicationNote|legal-note|requisites\.html#(?:distribution|rules)/);
 assert.doesNotMatch(read('forms.css'),/legal-note|publication-links/);
 const schoolRows=read('style.css').match(/^\.communities button\{([^}]+)\}/m)[1];
+assert.match(schoolRows,/border-radius:var\(--rounding-none\)/);
+assert.match(schoolRows,/background:var\(--system-color-transparent\)/);
+// В карточке время видно целиком. Сокращаем только адрес и только визуально.
+const cardsCss=read('style.css');
+assert.match(cardsCss,/\.event-meta\{[^}]*white-space:nowrap/);
+assert.match(cardsCss,/\.event-meta time\{[^}]*flex:none/);
+assert.match(cardsCss,/\.event-place\{[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/);
+assert.match(read('src/cards.jsx'),/className="event-place" title=\{place\}>\{place\}/);
+assert.match(read('src/detail.jsx'),/<span>\{item\.place\}<\/span>/);
 assert.match(schoolRows,/padding-block:/);
 assert.doesNotMatch(schoolRows,/padding(?:-inline)?:/);
 assert.doesNotMatch(read('style.css'),/\.school-scroll \.communities button\[aria-pressed=true\]/);

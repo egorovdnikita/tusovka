@@ -24,10 +24,13 @@ export function Cover({item}) {
     <img src={src} alt="" onError={()=>setFailed(src)}/>
   </div>;
 }
-function Time({item,expanded=false}) {
-  const label=expanded?when(item,true):timing(item,Date.now());
-  return <time className={label==='Идёт сейчас'?'live-time':undefined} title={when(item,true)}
-    dateTime={item.date+'T'+item.time+'+09:00'}>{label}</time>;
+function MeetingMeta({item}) {
+  const now=Date.now(),label=timing(item,now),place=item.place||item.shortPlace;
+  return <div className="event-meta">
+    <time className={label==='Идёт сейчас'?'live-time':undefined} title={when(item,true,now)}
+      dateTime={item.date+'T'+item.time+'+09:00'}>{label}</time>
+    {place&&<><span aria-hidden="true"> · </span><span className="event-place" title={place}>{place}</span></>}
+  </div>;
 }
 export const LikesContext=createContext({});
 export function CardFace({item,top,own=false,viewer}){
@@ -44,9 +47,7 @@ export function CardFace({item,top,own=false,viewer}){
           </span>
         </div>
         <h2>{top&&<><span role="img" aria-label="В топе"><FluentEmoji symbol="🔥"/></span>{' '}</>}{item.title}</h2>
-        <div className="event-meta">
-          <Time item={item}/>{'\u00a0· '}<span className="event-place">{item.place||item.shortPlace}</span>
-        </div>
+        <MeetingMeta item={item}/>
       </div>
   </>;
 }
