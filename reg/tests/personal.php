@@ -81,7 +81,7 @@ $other=['profileId'=>$y['user']['id']];
 $save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'all','listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'pixels'=>base64_encode(str_repeat('p',256*256*3)),'avatar'=>base64_encode(str_repeat('a',96*96*3))];
-$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3]+$save+$own;
+$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3,'district'=>'center']+$save+$own;
 denied(400,fn()=>$call(['avatarRevision'=>'3']+$draft,$x));
 denied(400,fn()=>$call(['avatar'=>'']+$draft,$x));
 denied(409,fn()=>$call(['avatarRevision'=>1]+$draft,$x));
@@ -94,13 +94,13 @@ check(!isset($private['avatarConsent'])&&!isset($private['avatarAcceptedAt'])&&$
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 check($call($draft,$x)['id']===$first);
 check($call(['op'=>'avatar','id'=>$first],null)['pixels']===$save['avatar']);
-$next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0']+$draft;
+$next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','district'=>'gagarin']+$draft;
 denied(409,fn()=>$call($next,$x));
 denied(409,fn()=>$call(['avatarRevision'=>4]+$next,$x));
 $a->profile($x['token'],['photoRevision'=>4]+$upload+$allow);
 $second=$call(['avatarRevision'=>5]+$next,$x)['id'];
 // Старый клиент отдельно передавал публичное изображение без ревизии.
-$third=$call(['draftId'=>$draft['draftId']]+$other+$save,$y)['id'];
+$third=$call(['draftId'=>$draft['draftId'],'district'=>'auto']+$other+$save,$y)['id'];
 $export=['op'=>'export']+$own;
 $stop=['op'=>'stop','id'=>$first]+$own;
 $all=['op'=>'stopAll']+$own;
@@ -129,6 +129,8 @@ check($call($all,$x)['stopped']===1&&$call($all,$x)['stopped']===0);
 check(array_column($call(['op'=>'list'],null),'id')===[$third]);
 $copy=$call($export,$x);
 check(count($copy['meetings'])===2&&$copy['meetings'][0]['starts']===$before['meetings'][0]['starts']);
+$districts=array_column($copy['meetings'],'district','id');
+check($districts[$first]==='center'&&$districts[$second]==='gagarin'&&!isset($districts[$third]));
 check($copy['meetings'][0]['stopped']>0&&$copy['registration']['accepted_at']>0);
 check($copy['profile']['avatarConsent']===Accounts::AVATAR&&$copy['profile']['photoRevision']===5);
 check(count($copy['reports'])===1&&$copy['reports'][0]['meeting_id']===$third&&$copy['reactions']===[$third]);
@@ -171,6 +173,8 @@ check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()
 denied(401,fn()=>$call($remove,$x));
 check(!$a->current($secondSession['token'])['user']&&!$a->current($x['token'])['user']);
 check($call(['op'=>'get','id'=>$third],$y)['mine']);
+// Чужая жалоба оставляет обезличенную строку встречи, но район также удаляется.
+check($db->query('SELECT meeting_id,district FROM tvs_board_districts')->fetchAll(PDO::FETCH_KEY_PAIR)===[$third=>'auto']);
 check($db->query('PRAGMA foreign_key_check')->fetchAll()===[]);
 foreach(['tvs_email_users'=>1,'tvs_registration_consents'=>1,'tvs_email_sessions'=>1,'tvs_email_challenges'=>0,
     'tvs_board_reactions'=>0,'tvs_board_reports'=>1,'tvs_board_stops'=>0] as $table=>$count)

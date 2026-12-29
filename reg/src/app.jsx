@@ -312,8 +312,7 @@ function App() {
       }
     }finally{mutations.current.delete(item.id);}
   }
-  async function publish(fields) {
-    const data={...fields,community:seed?.community||community.id};
+  async function publish(data) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft(data,seed?.draftId);
@@ -384,7 +383,8 @@ function App() {
     }
     accept(item,started);
     if(item.listed){
-      if(ticket)setCommunity(communities.find(c=>c.id===item.community)||communities[0]);
+      // Остаёмся в текущей ленте, когда встреча относится к ней.
+      if(ticket&&!inCommunity(item,community.id))setCommunity(communities[0]);
       reset();
     }
     tick(Date.now());
@@ -452,7 +452,7 @@ function App() {
         account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!joining&&<Editor currentFeed={community.id} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
       {checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>

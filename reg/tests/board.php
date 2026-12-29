@@ -38,11 +38,17 @@ deny(400,fn()=>$b->handle(['listed'=>false]+$draft,$token));
 deny(400,fn()=>$b->handle(['author'=>'other']+$draft,$token));
 deny(400,fn()=>$b->handle(['date'=>'2001-01-01']+$draft,$token));
 deny(400,fn()=>$b->handle(['pixels'=>'fake']+$draft,$token));
+foreach (['all','svfu','unknown','',false,1,['auto']] as $bad)
+    deny(400,fn()=>$b->handle(['district'=>$bad]+$draft,$token));
+foreach (['center',null] as $district)
+    deny(400,fn()=>$b->handle(['community'=>'auto','district'=>$district]+$draft,$token));
 $m=$b->handle($draft,$token);
 check($m['mine']&&!$m['photo']&&$m['author']['name']==='Тест');
-check($m===$b->handle($draft,$token));
+check($m['district']===null&&$m===$b->handle($draft,$token));
+check($m===$b->handle(['district'=>null]+$draft,$token));
+check($b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['meetings'][0]['district']===null);
 $id=$m['id'];
-foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],
+foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],['district'=>'center'],
     ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))],
     ['avatar'=>base64_encode(str_repeat('a',96*96*3))]] as $change) {
     $conflict=$b->handle($change+$draft,$token);
@@ -68,5 +74,38 @@ $store->exec('UPDATE tvs_board_meetings SET starts='.(time()-1800));
 check(count($b->handle(['op'=>'list'],''))===0);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_meetings')->fetchColumn()===2);
 deny(404,fn()=>$b->handle(['op'=>'get','id'=>$id],$token));
+// Район старого клиента остаётся в community даже после появления новой таблицы.
+$legacy=['draftId'=>'3572fb80-cc3e-435e-956a-2ceff164bce0','community'=>'center']+$draft;
+$old=$b->handle($legacy,$token);
+check($old['community']==='center'&&$old['district']===null);
+check(!$store->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_districts'")->fetchColumn());
+$communities=['all','svfu','agatu','aguikki','ypk','ymk','all','svfu'];
+$districts=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
+foreach ($districts as $i=>$district) {
+    $new=['draftId'=>sprintf('%08x-cc3e-435e-956a-2ceff164bce0',$i+1),'community'=>$communities[$i],
+        'district'=>$district,'theme'=>'music']+$draft;
+    $saved=$b->handle($new,$token);
+    check($saved===$b->handle($new,$token));
+    check($saved['community']===$communities[$i]&&$saved['district']===$district&&$saved['theme']==='music');
+    check($b->handle(['op'=>'get','id'=>$saved['id']],'')['district']===$district);
+    foreach ([['district'=>null],['district'=>$districts[($i+1)%8]],['community'=>$communities[($i+1)%8]]] as $change)
+        check($b->handle($change+$new,$token)===($saved+['draftConflict'=>true]));
+}
+check($b->handle(['op'=>'get','id'=>$old['id']],$token)===$old);
+check($b->handle(['community'=>'all','district'=>'center']+$legacy,$token)===$old);
+check($b->handle(['community'=>'svfu','district'=>'center']+$legacy,$token)===($old+['draftConflict'=>true]));
+$list=$b->handle(['op'=>'list'],'');
+check(count($list)===9&&count(array_unique(array_column($list,'id')))===9);
+check(!array_diff($districts,array_column($list,'district')));
+check((int)$store->query('SELECT COUNT(*) FROM tvs_board_districts')->fetchColumn()===8);
+// Сбой записи района откатывает публикацию и её категорию.
+$store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_districts BEGIN SELECT RAISE(ABORT,'test'); END");
+try {
+    $b->handle(['draftId'=>'4572fb80-cc3e-435e-956a-2ceff164bce0']+$new,$token);
+    throw new RuntimeException('Ожидался откат записи района');
+} catch (PDOException) {}
+$store->exec('DROP TRIGGER fail');
+check($b->handle(['op'=>'list'],'')===$list);
+check((int)$store->query('SELECT COUNT(*) FROM tvs_board_themes')->fetchColumn()===8);
 $a->logout($token);deny(401,fn()=>$b->handle($draft,$token));
-echo "Вход, профиль, публикация, права, реакции, фото и сроки проверены\n";
+echo "Вход, профиль, публикация, районы, повторы, права, реакции, фото и сроки проверены\n";

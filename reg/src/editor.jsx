@@ -10,7 +10,15 @@ import {yakutskNow,themes} from '../src/meetings.mjs';
 import {CategoryIcon, compact, FloatingField} from './ui.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 import {EntryRow} from './create-button.jsx';
+import {CatalogPicker,LocationFeeds,PlaceSummary,PlaceSuggestions} from './location-picker.jsx';
+import {formatPlace,placement,restoredChoices,suggestPlaces,matchPlace,choicesForPlace} from './location.mjs';
 import {stages,firstStage,canAdvance} from './creation.js';
+
+function revealPlace(body){
+  const active=body.querySelector('#place-suggestions [aria-selected=true]');
+  if(!active)body.scrollTop=body.scrollHeight;
+  (active||body.querySelector('#place-suggestions button'))?.scrollIntoView({block:'nearest'});
+}
 
 function ScheduleField({type,label,value,onChange,compact,...props}) {
   const isDate=type==='date';
@@ -38,7 +46,7 @@ function CategoryPicker({value,select,disabled,opening}){
   },[open]);
   return <div className="creation-category">
     <Button family="neutral" className="chip" size="xxs" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={'Категория встречи: '+themes[value]} disabled={disabled} startIcon={<CategoryIcon theme={value}/>}
+      aria-label={'Категория встречи: '+themes[value]} disabled={disabled} startIcon={<CategoryIcon theme={value}/>} endIcon={<Glyph name="alt-arrow-down" size={16}/>}
       onClick={e=>{trigger.current=e.currentTarget;opening();setOpen(true);}}>{themes[value]}</Button>
     {open&&<BottomSheet label="Категория встречи" centered={!compact.matches} close={()=>setOpen(false)}>
       {hide=><section className="category-sheet">
@@ -82,7 +90,7 @@ function PublicationNote(){
   </div>;
 }
 
-export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
+export function Editor({currentFeed,publish,discardConflict,hidden,seed={},backRef}) {
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
   const draftOnly=!emailEnabled;
@@ -93,7 +101,17 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
   const formRef=useRef();
   const [placeName,setPlaceName] = useState(seed.place||'');
   const [photo,setPhoto]=useState(seed.image||'');
-  const [category,setCategory]=useState(seed.theme);
+  // При быстром вводе theme — первая подсказка, её можно пересчитать при правке заголовка.
+  const [category,setCategory]=useState(seed.draftId?seed.theme:undefined);
+  const [choices,setChoices]=useState(()=>restoredChoices(seed));
+  const [editPlace,setEditPlace]=useState(null);
+  const confirmedPlace=useRef(seed.draftId?seed.place:'');
+  const [suggestion,setSuggestion]=useState(-1);
+  const [dismissed,setDismissed]=useState(false);
+  const exact=matchPlace(placeName);
+  const showPlaces=stage==='place'&&!dismissed&&placeName.trim()&&(!exact||formatPlace(exact)!==placeName.trim());
+  const results=showPlaces?suggestPlaces(placeName,currentFeed).slice(0,3):[];
+  const feeds=placement(placeName,choices);
   const theme=selectedTheme(title,category);
   const [busy,setBusy] = useState(false);
   const [error,setError]=useState(()=>seed.conflict?formWarning('conflict'):
@@ -109,10 +127,17 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
       if(busy||conflict)return;
       setError(null);
       setPendingPhoto(false);
+      if(editPlace){
+        setPlaceName(editPlace.value);
+        if(!editPlace.manual)manual.current.delete('place');
+        setStage(editPlace.stage);
+        setEditPlace(null);
+        return;
+      }
       setStage(stages[stages.indexOf(stage)-1]);
     }:null;
     return ()=>{backRef.current=null;};
-  },[stage,canGoBack,busy,backRef,conflict]);
+  },[stage,canGoBack,busy,backRef,conflict,editPlace]);
   useLayoutEffect(()=>{
     if(hidden)return;
     const form=formRef.current,body=list.current;
@@ -123,12 +148,14 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     }
     const active=stage==='schedule'?form.querySelector('.schedule-row'):form.elements[stage];
     active?.focus({preventScroll:true});
+    if(stage==='place'&&editPlace)active?.select();
     // Если клавиатура оставила совсем мало высоты, сохраняем в поле зрения
     // последнюю заполненную строку над панелью ввода.
     let pinned=true;
     const remember=()=>{pinned=body.scrollHeight-body.scrollTop-body.clientHeight<=1;};
     const reveal=()=>{
-      if(pinned&&form.querySelector('.creation-entry')?.contains(document.activeElement))body.scrollTop=body.scrollHeight;
+      if(!pinned||!form.querySelector('.creation-entry')?.contains(document.activeElement))return;
+      revealPlace(body);
     };
     body.addEventListener('scroll',remember);
     const resize=new ResizeObserver(reveal);
@@ -136,9 +163,62 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     reveal();
     return ()=>{resize.disconnect();body.removeEventListener('scroll',remember);};
   },[stage,hidden]);
-  function changePlace(event){
+  useLayoutEffect(()=>{
+    if(stage!=='place'||document.activeElement!==formRef.current.elements.place)return;
+    revealPlace(list.current);
+  },[stage,placeName,suggestion,dismissed]);
+  function startPlaceEdit(){
+    setEditPlace({stage,value:placeName,manual:manual.current.has('place')});
+    setError(null);
+    setSuggestion(-1);
+    setDismissed(false);
+    setStage('place');
+  }
+  function finishPlace(value){
+    if(!title.trim()){
+      changePlace(value);
+      formRef.current.elements.title?.focus();
+      setError(formWarning('title'));
+      return;
+    }
     manual.current.add('place');
-    setPlaceName(event.target.value);
+    setChoices(choicesForPlace(confirmedPlace.current,value,choices));
+    confirmedPlace.current=value.trim();
+    setPlaceName(value.trim());
+    setDismissed(false);
+    setSuggestion(-1);
+    setError(null);
+    setPendingPhoto(false);
+    setStage(editPlace?.stage||'schedule');
+    setEditPlace(null);
+  }
+  function placeKeys(event){
+    if(event.nativeEvent.isComposing)return;
+    if(dismissed&&['ArrowDown','ArrowUp'].includes(event.key)){
+      setDismissed(false);
+      return;
+    }
+    if(!results.length)return;
+    if(['ArrowDown','ArrowUp'].includes(event.key)){
+      event.preventDefault();
+      const step=event.key==='ArrowDown'?1:-1;
+      setSuggestion(i=>i<0?(step>0?0:results.length-1):(i+step+results.length)%results.length);
+    }else if(event.key==='Enter'&&results[suggestion]){
+      event.preventDefault();
+      event.stopPropagation();
+      finishPlace(formatPlace(results[suggestion]));
+    }else if(event.key==='Escape'){
+      setDismissed(true);
+      event.preventDefault();
+      event.stopPropagation();
+      setSuggestion(-1);
+    }
+  }
+  function changePlace(value){
+    setDismissed(false);
+    setSuggestion(-1);
+    manual.current.add('place');
+    setPlaceName(value);
   }
   function clearPhoto(){
     setPhoto('');setPendingPhoto(false);setError(null);
@@ -153,6 +233,7 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
       setError(formWarning(issue));
       return;
     }
+    if(stage==='place'){finishPlace(placeName);return;}
     if(review){
       if(event.nativeEvent.submitter)create();
       return;
@@ -176,14 +257,14 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     const free=key=>!manual.current.has(key);
     if(free('time'))setTime(found.time||'');
     if(free('date'))setDate(found.date||'');
-    if(free('place'))setPlaceName(found.place||'');
+    if(free('place')){setPlaceName(found.place||'');setSuggestion(-1);setDismissed(false);}
   }
   async function create() {
     setBusy(true);
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
-      await publish({...details,theme});
+      await publish({...details,theme,...feeds});
     } catch(error) {
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
@@ -216,12 +297,17 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
       {stage!=='title'&&<fieldset disabled={busy||!!conflict}>
         <FloatingField name="title" label="Что будем делать?" required maxLength={90} enterKeyHint="next"
           value={title} onChange={e=>suggest(e.target.value)}/>
-        {stage!=='place'&&<FloatingField name="place" label="Где встречаемся?" required maxLength={120}
-          value={placeName} onChange={changePlace} enterKeyHint="next"/>}
+        {stage!=='place'&&<PlaceSummary value={placeName} edit={startPlaceEdit}/>}
         {review&&schedule}
       </fieldset>}
+      {stage!=='title'&&!conflict&&<div className="creation-tags">
+        <CategoryPicker value={theme} select={setCategory} disabled={busy} opening={()=>setError(null)}/>
+        {stage==='place'&&<CatalogPicker feed={currentFeed} pick={finishPlace} disabled={busy}/>}
+      </div>}
+      {stage==='place'&&<PlaceSuggestions options={results} active={suggestion} pick={finishPlace} disabled={busy}/>}
+      {(stage==='schedule'||review)&&!conflict&&<LocationFeeds place={placeName} values={feeds} feed={currentFeed}
+        disabled={busy} choose={(key,value)=>{setChoices(prev=>({...prev,[key]:value}));setError(null);}}/>}
       {review&&emailEnabled&&<PublicationNote/>}
-      {review&&!conflict&&<CategoryPicker value={theme} select={setCategory} disabled={busy} opening={()=>setError(null)}/>}
     </div>
     <ActionBar className={'form-actions create-actions'+(review?'':' creation-entry')}>
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
@@ -231,11 +317,14 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
         <Button fullWidth family="neutral" disabled={busy} onClick={discardConflict}>Отменить правки</Button>
       </div>}
       {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?photo:''} attached={attached} removePhoto={clearPhoto}
-        nextLabel={stage==='title'?'Указать место':stage==='place'?'Выбрать дату и время':'Проверить встречу'}
+        nextLabel={stage==='title'?'Указать место':stage==='place'&&editPlace?.stage!=='review'?'Выбрать дату и время':'Проверить встречу'}
         choosePhoto={()=>{fromEntry.current=true;fileInput.current.click();}}>
         {stage==='title'?<input name="title" id="event-title" value={title} onChange={e=>suggest(e.target.value)}
           required maxLength={90} enterKeyHint="next" aria-label="Что будем делать?" placeholder="Что будем делать?"/>:
-          stage==='place'?<input name="place" id="event-place" value={placeName} onChange={changePlace}
+          stage==='place'?<input name="place" id="event-place" value={placeName} onChange={e=>changePlace(e.target.value)}
+            autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={!!results.length}
+            aria-controls={results.length?'place-suggestions':undefined} onKeyDown={placeKeys}
+            aria-activedescendant={results[suggestion]?'suggestion-'+suggestion:undefined}
             required maxLength={120} enterKeyHint="next" aria-label="Где встречаемся?" placeholder="Где встречаемся?"/>:schedule}
       </EntryRow>}
       {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>

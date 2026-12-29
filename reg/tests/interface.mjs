@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
 assert.deepEqual(viewportBox({height:360,offsetTop:112,scale:1},722,722),{height:360,top:112,bottom:250,keyboard:true});
 assert.deepEqual(viewportBox({height:360,offsetTop:0,scale:1},360,722),{height:360,top:0,bottom:0,keyboard:true});
@@ -30,6 +30,11 @@ for(const [message,emoji,expected] of [
   ['Фото не загрузилось','📷','alert'],['Фото не сохранилось','📷','warning']
 ])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
+// esbuild раскрывает <> в локальную переменную Fragment даже в редко открываемых состояниях.
+for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
+  const source=read('src/'+file);
+  if(source.includes('<>'))assert.match(source,/import\s*\{[^}]*\bFragment\b[^}]*\}\s*from/,file);
+}
 const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
 const participants=read('src/participants.jsx');
 const row=participants.slice(participants.indexOf('function ParticipantRow('),participants.indexOf('export function ParticipantList('));

@@ -37,7 +37,54 @@ assert.equal(creationWarning('not-a-server-message').message,'Не удалос�
 assert.equal(selectedTheme(fields.title),'games');
 assert.equal(selectedTheme(fields.title,fields.theme),'music');
 assert.equal(selectedTheme(fields.title,'__proto__'),'games');
-const guest=publicationDraft(fields);
+const {places}=await import('../src/places.mjs');
+const {districts,schools,inCommunity}=await import('../src/communities.mjs');
+const {formatPlace,matchPlace,suggestPlaces,placement,restoredChoices,choicesForPlace,mapSearch}=await import('../src/location.mjs');
+assert.equal(new Set(places.map(p=>p.id)).size,places.length);
+assert.deepEqual(new Set(places.map(p=>p.district)),new Set(districts.map(d=>d.id)));
+assert.deepEqual(new Set(places.map(p=>p.community).filter(Boolean)),new Set(schools.map(c=>c.id)));
+for(const point of places){
+  const place=formatPlace(point);
+  assert.ok(place.length<=120);
+  assert.equal(matchPlace(place),point);
+  const feeds=placement(place);
+  assert.deepEqual(feeds,{district:point.district,community:point.community||'all'});
+  const map=new URL(mapSearch(place));
+  assert.equal(map.origin,'https://yandex.ru');
+  assert.equal(map.searchParams.get('text'),'Якутск, '+point.address);
+}
+const guk=suggestPlaces('гук')[0],campus={district:'october',community:'svfu'};
+assert.equal(guk.id,'svfu-guk');
+assert.equal(suggestPlaces('Общага 6б')[0].id,'svfu-6b');
+assert.equal(suggestPlaces('теплый дом')[0].id,'library-home');
+assert.equal(suggestPlaces('проспект Ленина 5')[0].id,'ypk');
+assert.equal(suggestPlaces('','agatu')[0].id,'agatu');
+assert.equal(suggestPlaces('несуществующее место').length,0);
+assert.equal(suggestPlaces('🌲').length,0);
+assert.equal(suggestPlaces('СК «Триумф»')[0].id,'triumph');
+assert.equal(matchPlace('г. Якутск, ул. Кулаковского, 42'),undefined);
+assert.deepEqual(placement('г. Якутск, ул. Кулаковского, д. 42'),campus);
+assert.deepEqual(placement('пр-т Ленина 5'),{district:'center',community:'ypk'});
+assert.deepEqual(placement('Ойунского 27/2'),campus);
+for(const raw of ['ГУК','Кулаковского 4','Орджоникидзе 4 г','Орджоникидзе, 4 Д','Ойунского 27','Кулаковского 42, квартира 11','']){
+  assert.deepEqual(placement(raw),{district:null,community:'all'});
+  assert.equal(mapSearch(raw),null);
+}
+const overrides={district:'auto',community:'all'};
+assert.deepEqual(placement(formatPlace(guk),overrides),overrides);
+assert.deepEqual(choicesForPlace(formatPlace(guk),'Кулаковского, 42',overrides),overrides);
+assert.deepEqual(choicesForPlace(formatPlace(guk),'Лермонтова, 40',overrides),{});
+assert.deepEqual(placement('Клуб',campus),campus);
+assert.deepEqual(placement('Клуб',{district:'svfu',community:'gubin'}),{district:null,community:'all'});
+assert.deepEqual(placement('Клуб',restoredChoices({draftId:'old',place:'Клуб',community:'gagarin'})),{district:'gagarin',community:'all'});
+assert.equal(inCommunity({},'svfu'),false);
+assert.equal(inCommunity({community:'gubin'},'gubin'),true);
+assert.equal(inCommunity({community:'svfu'},'svfu'),true);
+const board=[campus,{community:'ymk',district:'stroitel'}];
+for(const [id,count] of [['all',2],['svfu',1],['october',1],['gubin',0]])
+  assert.equal(board.filter(event=>inCommunity(event,id)).length,count);
+console.log('Проверены адреса, одно здание с разными местами, карта, ручной выбор и фильтрация лент');
+const guest=publicationDraft({...fields,place:formatPlace(guk),...campus});
 const cache=new Map();
 const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
 try{
@@ -48,6 +95,11 @@ try{
   assert.deepEqual(restorePublication(),guest);
   assert.equal(restorePublication('someone-else'),undefined);
   assert.equal(restorePublication().theme,'music');
+  assert.deepEqual(placement(guest.place,restoredChoices(restorePublication())),campus);
+  const removed=publicationDraft({...guest,district:null,community:'all'});
+  assert.ok(rememberPublication(removed));
+  assert.deepEqual(placement(guest.place,restoredChoices(restorePublication())),{district:null,community:'all'});
+  assert.equal(publicationDraft({...fields,district:'music'}).district,undefined);
   assert.equal(publicationDraft({...fields,theme:'constructor'}).theme,undefined);
   assert.equal(publicationDraft({...fields,theme:['music']}).theme,undefined);
 }finally{

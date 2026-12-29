@@ -61,6 +61,14 @@ try{
   assert.deepEqual(calls.at(-1),{op:'publicProfile',publicId});
   await api.restoreHidden(user,id);
   assert.deepEqual(calls.at(-1),{op:'restoreHidden',id,profileId:user});
+  const ticket={draftId:crypto.randomUUID(),profileId:user};
+  const data={title:item.title,place:item.place,date:item.date,time:item.time,listed:true,theme:item.theme,
+    community:'svfu',district:'october'};
+  await api.save({...data,contact:'private@example.com'},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
+  await api.save({...data,district:null},ticket);
+  assert.equal(calls.at(-1).district,null);
+  await assert.rejects(api.save(data,{draftId:ticket.draftId}));
   status=429;response={error:'reportLimit'};
   await assert.rejects(api.report(item,'Другое',user),{code:'reportLimit',status:429});
   status=409;response={error:'account'};

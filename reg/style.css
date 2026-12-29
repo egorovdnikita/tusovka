@@ -163,11 +163,11 @@ img{max-width:100%}
   opacity:0;transition:opacity 180ms ease-in-out;
 }
 #side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after{opacity:1}
-#filters,.face-options,.menu-list,.emoji-grid{--from:0px;--to:0px}
-:is(#filters,.face-options,.menu-list,.emoji-grid)[data-before]{--from:var(--spacing-s)}
-:is(#filters,.face-options,.menu-list,.emoji-grid)[data-after]{--to:var(--spacing-s)}
+#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options{--from:0px;--to:0px}
+:is(#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options)[data-before]{--from:var(--spacing-s)}
+:is(#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options)[data-after]{--to:var(--spacing-s)}
 #filters,.face-options{mask-image:linear-gradient(to right,transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
-.menu-list,.emoji-grid{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
+.menu-list,.emoji-grid,.location-sheet .location-options{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
 
 /* Аватар. Отверстие под эмодзи вырезается непосредственно в фотографии. */
 .person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:var(--spacing-4xs);--offset:0px;

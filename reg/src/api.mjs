@@ -50,9 +50,9 @@ export const api={
   cover:(item,signal)=>picture('cover',256,item,signal),
   avatar:(item,signal)=>picture('avatar',96,item,signal),
   async save(input,identity){
-    const {title,place,date,time,community,theme,listed,image,author}=input;
+    const {title,place,date,time,community,district,theme,listed,image,author}=input;
     if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);
-    const data={title,place,date,time,community,theme,listed,...identity};
+    const data={title,place,date,time,community,district,theme,listed,...identity};
     if(image){
       if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
       data.pixels=image.slice('data:image/bmp;base64,'.length+72);

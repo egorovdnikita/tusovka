@@ -12,9 +12,11 @@ export const communities=[
     ['saysar','Сайсарский','square-academic-cap'],['stroitel','Строительный','buildings'],['center','Центральный','compass']
   ].map(([id,name,icon])=>({id,name,icon,section:'Районы'}))
 ];
+export const districts=communities.filter(c=>c.section==='Районы');
+export const schools=communities.filter(c=>c.section==='Вузы'||c.section==='Колледжи');
 export const findCommunity=id=>communities.find(c=>c.id===id)||communities[0];
 export function inCommunity(item,id) {
-  return id==='all'||(item.community||'svfu')===id||item.district===id;
+  return id==='all'||item.community===id||item.district===id;
 }
 export function loadCommunity(){
   try{return findCommunity(localStorage.getItem('tusovki-community')||'all');}catch{return findCommunity('all');}

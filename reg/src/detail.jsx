@@ -8,22 +8,32 @@ import {copyEventText,ManualCopy} from './event-copy.jsx';
 import {Story} from './sharing.jsx';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
+import {mapSearch} from './location.mjs';
 import locationLogo from './icons/location-logo.svg';
 import instagram from './icons/instagram-share.svg';
 import telegram from './icons/telegram-share.svg';
 import whatsapp from './icons/whatsapp-share.svg';
 
 function EventInfo({item,now,onCopy}){
+  const map=mapSearch(item.place);
+  const logo=<span className="location-logo"><img src={locationLogo} alt=""/></span>;
+  const copyLabel='Скопировать место · '+item.place;
   return <div className="event-info">
     <div>
       <Glyph name="stopwatch" size={24}/>
       <time dateTime={item.date+'T'+item.time+'+09:00'}>{when(item,false,now)}</time>
     </div>
-    <button type="button" data-appearance="ghost" data-box-control="" onClick={onCopy} aria-label={'Скопировать место · '+item.place}>
-      <span className="location-logo"><img src={locationLogo} alt=""/></span>
-      <Glyph name="arrow-right-up" size={20}/>
-      <span>{item.place}</span>
-    </button>
+    {map?<div className="event-location">
+      <a href={map} rel="noopener noreferrer" target="_blank" data-appearance="ghost" data-box-control=""
+        aria-label={'Открыть в Яндекс Картах · '+item.place}>
+        {logo}<span>{item.place} <Glyph name="arrow-right-up" size={16}/></span>
+      </a>
+      <button type="button" data-appearance="ghost" data-box-control="" onClick={onCopy} aria-label={copyLabel}>
+        <Glyph name="copy" size={20}/>
+      </button>
+    </div>:<button type="button" data-appearance="ghost" data-box-control="" onClick={onCopy} aria-label={copyLabel}>
+      {logo}<Glyph name="copy" size={20}/><span>{item.place}</span>
+    </button>}
   </div>;
 }
 
