@@ -75,7 +75,8 @@ function runLive():void {
     if (!$active && !($route==='/auth-api/session'||($route==='/board.php'&&($data['op']??null)==='list'))) reject(503,'paused');
     $operator='';
     $auth=in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true);
-    $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);
+    $review=$route==='/board.php' && (in_array($data['op']??null,['queue','decide'],true)
+        || (($data['op']??null)==='save'&&array_key_exists('attachAvatarTo',$data)));
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining;
