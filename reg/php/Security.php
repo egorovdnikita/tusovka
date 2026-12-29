@@ -31,8 +31,10 @@ function parseRequest(string $route,string $raw):array {
     foreach ($data as $key=>$value) {
         if (!is_string($key)||is_array($value)) throw new ApiError(400,'format');
     }
+    $remember=count($data)===2&&isset($data['profileId'],$data['rememberEmail'])&&
+        is_string($data['profileId'])&&is_string($data['rememberEmail']);
     if (($route==='/auth-api/logout'&&$data!==[])||
-        ($route==='/auth-api/session'&&$data!==[]&&$data!==['checkBoard'=>true])||
+        ($route==='/auth-api/session'&&$data!==[]&&$data!==['checkBoard'=>true]&&!$remember)||
         ($route==='/board.php'&&!is_string($data['op']??null))) throw new ApiError(400,'format');
     return $data;
 }
@@ -42,7 +44,10 @@ trait RequestLimits {
     public function limitRequests(string $route,array $data,string $token,string $ip):void {
         $action=$route==='/board.php'?($data['op']??null):$route;
         if ($route==='/board.php'&&(!is_string($action)||str_starts_with($action,'/'))) throw new ApiError(400,'fields');
+        // Обычная проверка сессии, в том числе фоновая, не расходует лимит.
+        if ($route==='/auth-api/session'&&array_key_exists('rememberEmail',$data)) $action='/auth-api/session:remember';
         $max=match ($action) {
+            '/auth-api/session:remember'=>5,
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
             'interest'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
@@ -69,5 +74,37 @@ trait RequestLimits {
             $this->query('INSERT INTO tvs_request_limits VALUES(?,1,?)
                 ON CONFLICT(bucket) DO UPDATE SET hits=hits+1',$key,$now+60);
         });
+    }
+}
+
+// Дополнительная cookie не служит для входа. Она расшифровывается только
+// в уже проверенной сессии и перестаёт подходить после смены её токена.
+final class OwnerEmailCookie {
+    public const NAME='__Host-tusovka_owner_email';
+
+    private static function key(string $secret):string {
+        return hash_hkdf('sha256',$secret,SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES,'tusovka-owner-email-v1');
+    }
+
+    public static function seal(string $address,string $token,int $expires,string $secret):string {
+        $nonce=random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $cipher=sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
+            $address,$token.':'.$expires,$nonce,self::key($secret));
+        return sodium_bin2base64($nonce.$cipher,SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+    }
+
+    public static function read(mixed $cookie,string $token,int $expires,string $secret):?string {
+        if (!is_string($cookie)||$cookie===''||strlen($cookie)>400||$expires<=time()||
+            !function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_decrypt')) return null;
+        try {
+            $bytes=sodium_base642bin($cookie,SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+            $n=SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
+            if (strlen($bytes)<=$n+SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES) return null;
+            $address=sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
+                substr($bytes,$n),$token.':'.$expires,substr($bytes,0,$n),self::key($secret));
+            return $address===false?null:$address;
+        } catch (SodiumException) {
+            return null;
+        }
     }
 }

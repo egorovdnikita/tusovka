@@ -92,7 +92,7 @@ function runLive():void {
     $db=openLive($base,false);
     $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator);
     $board=new Board($db,$a);
-    $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
+    $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
         if (!empty($out['user']['moderator'])) $out['monitor']=Watchdog::status($base);
         $out+=['mailReady'=>$ready,'moderationReady'=>$operator!=='','documentsReady'=>$documentsReady,'active'=>$active,'revision'=>'__REG_REVISION__'];
@@ -102,12 +102,7 @@ function runLive():void {
             $out['backupReady']=Backup::ready($base,time());
         }
     }
-    // Редактирование уже созданного профиля не переустанавливает cookie в другой вкладке.
-    if (($out['removed']??false)===true||isset($out['token'])||$route==='/auth-api/logout') {
-        $value=$out['token']??'';
-        setcookie(SESSION_NAME,$value,['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict',
-            'expires'=>isset($out['expires'])?intdiv($out['expires'],1000):1]);
-        unset($out['token']);
-    }
+    foreach (responseCookies($route,$data,$token,$pepper,$out) as [$name,$value,$options])
+        setcookie($name,$value,$options);
     echo json_encode($out,JSON_THROW_ON_ERROR);
 }

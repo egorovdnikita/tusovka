@@ -59,14 +59,14 @@ function deliver(string $mode,string $address,string $code,bool $deleting=false,
     foreach ($headers as $name=>$value) $message.=$name.': '.$value."\n";
     sendDirect($message."\n".str_replace("\r\n","\n",$body));
 }
-function dispatch(Accounts $a,Board $board,string $route,array $data,string $token,string $ip):array {
+function dispatch(Accounts $a,Board $board,string $route,array $data,string $token,string $ip,mixed $ownerCookie=null):array {
     $a->limitRequests($route,$data,$token,$ip);
     if ($route==='/auth-api/verify'&&array_key_exists('editProfileId',$data))
         $a->limitRequests('/auth-api/profile',$data,$token,$ip);
     return match ($route) {
         '/auth-api/start'=>$a->start($data,$ip,$token),
         '/auth-api/verify'=>$a->verify($data,$token),
-        '/auth-api/session'=>$a->current($token),
+        '/auth-api/session'=>$a->ownerSession($token,$data,$ownerCookie),
         '/auth-api/profile'=>$a->profile($token,$data),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
@@ -77,4 +77,25 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         },
         default=>throw new ApiError(404,'missing')
     };
+}
+
+// Смена сеанса всегда сбрасывает прошлый адрес, включая переход
+// от подтверждённого кода к созданному профилю. Фоновый опрос cookie не меняет.
+function responseCookies(string $route,array $data,string $token,string $secret,array &$out):array {
+    $options=['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict'];
+    $expires=isset($out['expires'])?intdiv($out['expires'],1000):1;
+    if (($out['removed']??false)===true||isset($out['token'])||$route==='/auth-api/logout') {
+        $value=$out['token']??'';
+        unset($out['token']);
+        return [
+            [SESSION_NAME,$value,$options+['expires'=>$expires]],
+            [OwnerEmailCookie::NAME,'',$options+['expires'=>1]],
+        ];
+    }
+    if ($route==='/auth-api/session'&&isset($data['rememberEmail'],$out['ownerEmail'])&&
+        function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt')) {
+        $value=OwnerEmailCookie::seal($out['ownerEmail'],$token,$expires,$secret);
+        return [[OwnerEmailCookie::NAME,$value,$options+['expires'=>$expires]]];
+    }
+    return [];
 }

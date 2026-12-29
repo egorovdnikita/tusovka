@@ -57,9 +57,24 @@ $db->beginTransaction();
 $db->exec("UPDATE tvs_avatar_consents SET avatar_version='previous'");
 check(empty($a->current($x['token'])['user']['publicPhoto'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
 $db->rollBack();
+// Существующее разрешение остаётся в своей редакции. Снова выдать его по старому тексту нельзя.
+$previous='9a5a207ba5fe53ee0cccd3a075c177ec2cb4488916b27fece328a645a3819fea';
+$accepted=$public['avatarAcceptedAt']-3600;
+$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=?,accepted_at=? WHERE user_id=?')
+    ->execute([$previous,$accepted,$edit['id']]);
+denied(422,fn()=>$a->profile($x['token'],['photoRevision'=>3,'avatarConsent'=>$previous]+$upload));
+$preserved=$a->profile($x['token'],$edit)['user'];
+check($preserved['publicPhoto']===true&&$preserved['photoRevision']===3&&$preserved['photo']===$image);
+check($preserved['avatarConsent']===$previous&&$preserved['avatarAcceptedAt']===$accepted);
+check($a->avatarAcceptedAt($edit['id'],3)===$accepted&&$a->avatarAcceptedAt($edit['id'],2)===null);
+check($a->avatarAcceptedAt($y['user']['id'],3)===null);
 $db->beginTransaction();
 $db->exec('UPDATE tvs_profile_photos SET revision=revision+1');
-check(empty($a->current($x['token'])['user']['publicPhoto'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
+check(empty($a->current($x['token'])['user']['publicPhoto'])&&$a->avatarAcceptedAt($edit['id'],3)===null&&$a->avatarAcceptedAt($edit['id'],4)===null);
+$db->rollBack();
+$db->beginTransaction();
+$db->exec('UPDATE tvs_profile_photos SET jpeg=NULL');
+check(!isset($a->current($x['token'])['user']['photo'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
 $db->rollBack();
 $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
@@ -75,6 +90,7 @@ $first=$call($draft,$x)['id'];
 // Замена даже на те же байты без отдельного согласия не переносит разрешение.
 $private=$a->profile($x['token'],['photoRevision'=>3]+$upload)['user'];
 check($private['photoRevision']===4&&empty($private['publicPhoto']));
+check(!isset($private['avatarConsent'])&&!isset($private['avatarAcceptedAt'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 check($call($draft,$x)['id']===$first);
 check($call(['op'=>'avatar','id'=>$first],null)['pixels']===$save['avatar']);

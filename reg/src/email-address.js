@@ -17,8 +17,8 @@ export function remainingTime(seconds){
   return [Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
 }
 
-// Пробелы нормализуем так же, как Accounts::details. Фото и выбор видимости
-// сами по себе не требуют письма, для имени и эмодзи нужен код владельца.
+// Пробелы нормализуем так же, как Accounts::details. Смена фото
+// не требует письма, для имени и эмодзи нужен код владельца.
 export function profileNeedsCode(original,name,emoji){
   return !!original&&(original.name!==name.trim().replace(/\s+/gu,' ')||original.emoji!==emoji);
 }

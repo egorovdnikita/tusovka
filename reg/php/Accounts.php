@@ -279,12 +279,44 @@ final class Accounts {
             time(),$this->digest('pending:'.self::LOGIN_FORMAT,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    public function current(string $token,bool $withPhoto=true): array {
-        $row = $this->session($token);
+    private function sessionResult(?array $row,bool $withPhoto):array {
         if (!$row) return ['user'=>null];
         $user=$this->user($row['email_hash']);
         if ($user&&$withPhoto) $user+=$this->photo($user['id']);
         return ['user'=>$user,'expires'=>$row['expires']*1000];
+    }
+
+    public function current(string $token,bool $withPhoto=true): array {
+        return $this->sessionResult($this->session($token),$withPhoto);
+    }
+
+    // Только приватный /session. Не добавляем адрес в user: этот объект
+    // используется также для определения прав, авторов и участников встреч.
+    public function ownerSession(string $token,array $data,mixed $cookie):array {
+        $row=$this->session($token);
+        $result=$this->sessionResult($row,true);
+        if ($data===['checkBoard'=>true]) return $result;
+        $remember=array_key_exists('rememberEmail',$data);
+        if (!$result['user']) {
+            if ($remember) throw new ApiError(401,'profile');
+            return $result;
+        }
+        if ($remember) {
+            if (($data['profileId']??null)!==$result['user']['id']) throw new ApiError(409,'changed');
+            $address=self::address($data['rememberEmail']);
+        } elseif (!empty($result['user']['moderator'])) {
+            // Оператор уже подтверждён по версии документов, закреплённой
+            // почте и контрольному значению текущего профиля.
+            $address=$this->operator;
+        } else {
+            $address=OwnerEmailCookie::read($cookie,$token,(int)$row['expires'],$this->pepper);
+        }
+        if ($address!==null&&hash_equals($row['email_hash'],$this->digest('email',$address))) {
+            $result['ownerEmail']=$address;
+        } elseif ($remember) {
+            throw new ApiError(400,'address');
+        }
+        return $result;
     }
 
     public function profile(string $token,array $data): array {

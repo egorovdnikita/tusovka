@@ -84,7 +84,7 @@ function MenuItem({item,select}){
   </button>;
 }
 
-const symbols={'Создано':'✅','Показ прекращён':'✅','Профиль обновлён':'✅','Профиль создан':'👋',
+const symbols={'Создано':'✅','Показ прекращён':'✅','Профиль обновлён':'✅','Почта сохранена':'✅','Профиль создан':'👋',
   'Встреча недоступна':'🔗','Встреча скрыта':'🙈','Встреча снова в ленте':'👀','Черновик до перезагрузки':'📝'};
 export function Notification({message,emoji,onDismiss,action,duration=3000}){
   const ref=useRef(),dismiss=useRef(onDismiss);

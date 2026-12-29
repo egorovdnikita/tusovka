@@ -71,9 +71,13 @@ assert.match(page,/Старые анонимные отклики/);
 assert.doesNotMatch(page,/без списка имён|до перезагрузки страницы или возврата скрытых/);
 assert.doesNotMatch(read('reg/src/profile.jsx'),/publicPhoto|setPublicPhoto/);
 assert.doesNotMatch(page,/Показ фото в новых встречах разрешается отдельно на каждом устройстве|отдельно отметьте/);
-assert.match(read('reg/src/profile.jsx'),/Сделать аватар публичным/);
-assert.match(read('reg/src/profile.jsx'),/setAvatar\(\{photo:candidate,photoApproved:true\}\)/);
-assert.match(page,/подтверждения и сохранения публичный аватар/);
+assert.doesNotMatch(read('reg/src/profile.jsx')+page,/Сделать аватар публичным|AvatarConsent|avatar-consent/);
+assert.match(read('reg/src/profile.jsx'),/setAvatar\(\{photo:preview,photoSelected:true\}\)/);
+for(const label of ['Добавить публичное фото','Сменить публичное фото']){
+  assert.ok(page.includes(label)&&read('reg/src/avatar-editor.jsx').includes(label));
+}
+assert.match(page,/зашифрованном cookie/);
+assert.match(page,/После выбора фото и сохранения профиля публичный аватар/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
 
 // Панель модератора не должна возвращаться в профиль или открываться из старых ссылок.

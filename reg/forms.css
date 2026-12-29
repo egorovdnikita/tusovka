@@ -23,8 +23,6 @@
 }
 .profile-fields[data-saved=true]{padding-bottom:calc(3 * var(--type-body-l-line-height) + 2 * var(--gap) + var(--spacing-2xs))}
 .profile-form .product-button.primary-pill{padding-inline:var(--size-28) var(--spacing-m)}
-.avatar-consent-preview{border-radius:50%;object-fit:cover}
-.avatar-consent-link{font:var(--small-label);text-decoration:underline;text-underline-offset:3px;padding-block:var(--gap)}
 @supports (width:calc-size(max-content,round(up,size,2px))){
   :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button{width:calc-size(max-content,round(up,size,2px))}
 }

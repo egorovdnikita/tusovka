@@ -56,8 +56,8 @@ export function useEmail(){
       const data=await request('session');
       if(version===generation.current){
         const user=withPhoto(data.user);
-        setState(previous=>({...data,user,ownerEmail:previous.user?.id===user?.id&&previous.expires===data.expires
-          ?previous.ownerEmail:undefined}));
+        setState(previous=>({...data,user,ownerEmail:data.ownerEmail||
+          (previous.user?.id===user?.id&&previous.expires===data.expires?previous.ownerEmail:undefined)}));
       }
     }catch(error){
       if(version===generation.current&&background!==true)setState({error:error.message});
@@ -86,6 +86,23 @@ export function useEmail(){
     const timer=setTimeout(()=>setState({}),Math.max(0,state.expires-Date.now()));
     return ()=>{clearTimeout(timer);clearInterval(check);};
   },[state.expires]);
+  // Старый сеанс мог начаться до появления защищённой cookie. Проверяем
+  // уже привязанный адрес, не меняя профиль и не запрашивая письмо.
+  async function rememberEmail(profileId,email){
+    const version=++generation.current;
+    let data;
+    try{data=await request('session',{profileId,rememberEmail:email});}
+    catch(error){
+      if(error.status===401||error.reason==='changed')await refresh();
+      throw error;
+    }
+    if(data.user?.id!==profileId||data.ownerEmail!==email||version!==generation.current){
+      await refresh();
+      throw Object.assign(Error(messages.changed),{reason:'changed'});
+    }
+    setState(previous=>previous.user?.id===profileId?{...previous,ownerEmail:data.ownerEmail}:previous);
+    channel.current?.postMessage('refresh');
+  }
   async function change(route,data,photo,verifiedAddress){
     let next;
     try{next=await request(route,data);}
@@ -101,9 +118,22 @@ export function useEmail(){
       await refresh();
       throw Object.assign(Error(messages.changed),{reason:'changed'});
     }
-    if((route==='verify'&&!editing)||(route==='profile'&&next.created)){
-      const check=await request('session');
-      if(!check.expires||check.user?.id!==next.user?.id)throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
+    if((route==='verify'&&(!editing||!state.ownerEmail))||(route==='profile'&&next.created)){
+      const address=verifiedAddress||(next.created&&!state.user?state.ownerEmail:undefined);
+      const attach=next.user&&address;
+      let check;
+      try{
+        check=await request('session',attach?{profileId:next.user.id,rememberEmail:address}:{});
+      }catch(error){
+        // Проверка адреса не должна блокировать уже подтверждённый вход.
+        if(!attach||![400,401,409,429].includes(error.status))throw error;
+        check=await request('session');
+      }
+      if(!check.expires||check.user?.id!==next.user?.id){
+        await refresh();
+        throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
+      }
+      next.ownerEmail=check.ownerEmail;
     }
     let feedback={warning:'',reviewPhoto:false};
     if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
@@ -119,8 +149,8 @@ export function useEmail(){
     // В базе хранится только контрольное значение почты. Адрес показываем самому
     // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
     setState(previous=>({...next,user,signedInHere:(route==='verify'&&!editing)||next.created===true,
-      ownerEmail:route==='verify'?verifiedAddress:
-        route==='profile'&&(next.created||previous.user?.id===user?.id)?previous.ownerEmail:undefined}));
+      ownerEmail:next.ownerEmail||(route==='verify'?verifiedAddress:
+        route==='profile'&&user&&previous.user?.id===user.id?previous.ownerEmail:undefined)}));
     channel.current?.postMessage('refresh');
     return {...feedback,user,created:!!next.created,pending:!!next.expires&&!next.user};
   }
@@ -145,5 +175,5 @@ export function useEmail(){
     setState({});
     channel.current?.postMessage('refresh');
   }
-  return {...state,refresh,change,start,removed};
+  return {...state,refresh,rememberEmail,change,start,removed};
 }

@@ -77,11 +77,11 @@ export async function avatarPhoto(file){
 
 // Изменение профиля — единственная точка переноса прежнего локального снимка.
 // Открытие страницы, вход и обновление сессии ничего не отправляют.
-export function profilePhotoUpdate(original,photo,privacy,approved=false){
+export function profilePhotoUpdate(original,photo,privacy,photoSelected=false){
   const photoRevision=original?.photoRevision??0;
-  if(photo&&(approved||!original?.syncedPhoto||photo!==original.photo)){
+  if(photo&&(photoSelected||!original?.syncedPhoto||photo!==original.photo)){
     return {syncPhoto:true,profilePhoto:photo,photoRevision,photoPrivacy:privacy,
-      ...(approved?{avatarConsent:'__AVATAR_VERSION__'}:{})};
+      ...(photoSelected?{avatarConsent:'__AVATAR_VERSION__'}:{})};
   }
   if(!photo&&original?.syncedPhoto)return {syncPhoto:false,photoRevision};
   return {};

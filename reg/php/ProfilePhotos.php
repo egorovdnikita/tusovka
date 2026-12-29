@@ -3,19 +3,26 @@ declare(strict_types=1);
 
 // Фото владельца хранится отдельно от аватара, уже переданного с конкретной встречей.
 trait ProfilePhotos {
+    // Редакция из 97446d0 действительна только для уже разрешённого снимка.
+    private const PREVIOUS_AVATAR = '9a5a207ba5fe53ee0cccd3a075c177ec2cb4488916b27fece328a645a3819fea';
+
     private function hasAvatarConsents():bool {
         return (bool)$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_avatar_consents'")->fetchColumn();
     }
 
     // В том числе после отката PHP: прежний обработчик мог заменить снимок,
     // ничего не зная об отдельной таблице разрешений.
-    public function avatarAcceptedAt(string $id,int $revision):?int {
+    private function avatarConsent(string $id,int $revision):?array {
         if (!$this->hasAvatarConsents()) return null;
-        $accepted=$this->query('SELECT a.accepted_at FROM tvs_avatar_consents a
+        $row=$this->query('SELECT a.avatar_version,a.accepted_at FROM tvs_avatar_consents a
             JOIN tvs_profile_photos p ON p.user_id=a.user_id AND p.revision=a.photo_revision
-            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version=? AND p.jpeg IS NOT NULL',
-            $id,$revision,self::AVATAR)->fetchColumn();
-        return $accepted===false?null:(int)$accepted;
+            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version IN (?,?) AND p.jpeg IS NOT NULL',
+            $id,$revision,self::AVATAR,self::PREVIOUS_AVATAR)->fetch(PDO::FETCH_ASSOC);
+        return $row?['publicPhoto'=>true,'avatarConsent'=>$row['avatar_version'],'avatarAcceptedAt'=>(int)$row['accepted_at']]:null;
+    }
+
+    public function avatarAcceptedAt(string $id,int $revision):?int {
+        return $this->avatarConsent($id,$revision)['avatarAcceptedAt']??null;
     }
 
     public function photo(string $id):array {
@@ -26,8 +33,7 @@ trait ProfilePhotos {
         if ($row['jpeg']!==null) {
             $result+=['photo'=>'data:image/jpeg;base64,'.base64_encode($row['jpeg']),
                 'syncedPhoto'=>true,'photoAcceptedAt'=>(int)$row['accepted_at'],'photoPrivacy'=>$row['privacy_version']];
-            $accepted=$this->avatarAcceptedAt($id,$result['photoRevision']);
-            if ($accepted!==null) $result+=['publicPhoto'=>true,'avatarConsent'=>self::AVATAR,'avatarAcceptedAt'=>$accepted];
+            $result+=$this->avatarConsent($id,$result['photoRevision'])??[];
         }
         return $result;
     }

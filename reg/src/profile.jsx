@@ -23,19 +23,6 @@ function Checkbox({children,...props}){
   </div>;
 }
 
-function AvatarConsent({candidate,approve,cancel}){
-  return <BottomSheet label="Публичный аватар" close={cancel} centered={!compact.matches}>
-    {(hide,exit)=><div className="action-sheet avatar-consent">
-      <img className="avatar-consent-preview" src={candidate} width={128} height={128} alt="Выбранное фото"/>
-      <h2>Публичный аватар</h2>
-      <p>Фото будет видно всем в новых встречах, созданных с любого устройства. Оно может появиться в списке участников и в открытом профиле.</p>
-      <a className="avatar-consent-link" href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Согласие на публикацию фото</a>
-      <Button fullWidth type="button" onClick={()=>exit(approve)}>Сделать аватар публичным</Button>
-      <Button fullWidth type="button" family="neutral" onClick={hide}>Отмена</Button>
-    </div>}
-  </BottomSheet>;
-}
-
 function CodeDigit({value,active}){
   return <span className="code-digit" data-focus={active} aria-hidden="true">{value}</span>;
 }
@@ -103,13 +90,14 @@ function useProfileMotion(step,emailFirst,expanded){
 function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const original=useRef(initial).current;
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
-  // Одобрение относится к конкретному файлу. Прежнее фото не получает его
-  // при открытии профиля, изменении имени или отмене выбора нового файла.
-  const [{photo,photoApproved},setAvatar]=useState(()=>({photo:initial?.photo||'',photoApproved:false}));
-  const [candidate,setCandidate]=useState(''),[busy,setBusy]=useState(false);
+  // Только новый выбор файла делает аватар публичным после сохранения.
+  const [{photo,photoSelected},setAvatar]=useState(()=>({photo:initial?.photo||'',photoSelected:false}));
+  const [busy,setBusy]=useState(false);
   const [storageNotice,showStorageNotice]=useState('');
-  const locked=busy||!!storageNotice||!!candidate;
-  const [address,setAddress]=useState(initial&&account.ownerEmail||'');
+  const locked=busy||!!storageNotice;
+  const [enteredAddress,setAddress]=useState('');
+  const address=initial&&account.ownerEmail||enteredAddress;
+  const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const [emailFirst,setEmailFirst]=useState(false);
   const email=normalizeEmail(address);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
@@ -128,7 +116,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   // Перед запросом кода нового пользователя показываем отдельный шаг
   // согласий. Вход по одной почте сразу переходит к подтверждению.
   const preview=registration&&step==='email';
-  const photoEdit=!!initial&&(photoApproved||photo!==(original?.photo||''));
+  const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
   const expanded=!initial&&((registration&&!preview)||(login&&emailFirst));
   const fields=useProfileMotion(step,login&&emailFirst,expanded);
   const missingConsent=registration&&!preview&&(!agreement||!privacy);
@@ -157,17 +145,13 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     setBusy(true);
     try{
       const preview=await avatarPhoto(file);
-      if(version===active.current){setCandidate(preview);setNotice(null);}
+      if(version===active.current){setAvatar({photo:preview,photoSelected:true});setNotice(null);}
     }catch{
       if(version===active.current)inform('Фото не загрузилось','image');
     }finally{setBusy(false);}
   }
-  function approvePhoto(){
-    setAvatar({photo:candidate,photoApproved:true});
-    setCandidate('');
-  }
   function removePhoto(){
-    setAvatar({photo:'',photoApproved:false});
+    setAvatar({photo:'',photoSelected:false});
   }
   async function run(fn){
     if(busy||running.current)return;
@@ -217,8 +201,14 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     }
     if(confirm&&(!challenge||code.length!==6))return;
     run(async current=>{
+      if(restoreAddress&&!confirm){
+        if(!email)throw Object.assign(Error('Проверь адрес почты'),{reason:'email'});
+        await account.rememberEmail(initial.id,email);
+        if(!current())return;
+        if(!photoEdit)return finish('Почта сохранена');
+      }
       const details={name:name.trim(),emoji};
-      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoApproved));
+      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoSelected));
       if(registration){
         details.agreement='__AGREEMENT_VERSION__';
         details.privacy='__PRIVACY_VERSION__';
@@ -251,7 +241,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const invalid=['email','address','limit','paused','name','consent'].includes(notice?.reason);
   const label=waiting?'Повторить через '+remainingTime(seconds):login?
     (preview||!address.trim()||challenge&&seconds?'Продолжить':'Получить код'):
-    initial?(changingIdentity||(!photoEdit&&notice?.reason!=='image')?'Продолжить':'Сохранить'):'Создать профиль';
+    initial?(changingIdentity||(!photoEdit&&!restoreAddress&&notice?.reason!=='image')?'Продолжить':'Сохранить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" ref={fields} data-email-first={login&&emailFirst} data-expanded={expanded} data-saved={!!storageNotice}>
       <AvatarEditor busy={locked} {...{emoji,photo,setEmoji,removePhoto,choose}}/>
@@ -295,7 +285,6 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
       </Fragment>}
     </ActionBar>
-    {candidate&&<AvatarConsent candidate={candidate} approve={approvePhoto} cancel={()=>setCandidate('')}/>}
   </form>;
 }
 
@@ -358,7 +347,8 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
       <div className="profile-summary">
         <Avatar person={person} large/>
         <h3>{person?<Author person={person}/>:'Гость'}</h3>
-        {user&&account.ownerEmail&&<span className="profile-email">{account.ownerEmail}</span>}
+        {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
+          <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}
