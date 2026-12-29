@@ -142,7 +142,7 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $contactFlow=in_array($boardOp,['telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
+    $contactFlow=in_array($boardOp,['telegramStatus','telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
     $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {

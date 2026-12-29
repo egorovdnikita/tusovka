@@ -47,6 +47,22 @@ final class TelegramBot {
         try {return ($this->request)($method,$params);}
         catch(Throwable){throw new ApiError(503,'telegramUnavailable');}
     }
+    // Не передаём клиенту адрес, IP, описание ошибки или данные других чатов.
+    public function webhookStatus():array {
+        $info=$this->ask('getWebhookInfo');
+        if (!is_array($info)||!is_int($info['pending_update_count']??null)) throw new ApiError(503,'telegramUnavailable');
+        $message=$info['last_error_message']??'';
+        $error=match(true) {
+            $message==='' => null,
+            preg_match('/(?:webhook|response)[^0-9]*([345][0-9]{2})\b/i',$message,$status)===1 => 'http'.$status[1],
+            preg_match('/ssl|certificate|tls/i',$message)===1 => 'tls',
+            preg_match('/timed? ?out/i',$message)===1 => 'timeout',
+            preg_match('/connect/i',$message)===1 => 'connection',
+            default => 'other'
+        };
+        return ['configured'=>($info['url']??null)===self::WEBHOOK,
+            'pending'=>$info['pending_update_count'],'error'=>$error,'errorAt'=>(int)($info['last_error_date']??0)];
+    }
     public static function setup(string $base,string $command):void {
         if (PHP_SAPI!=='cli'||!in_array($command,['telegram-check','telegram-pilot','telegram-enable'],true)) throw new RuntimeException();
         $enable=$command!=='telegram-check';

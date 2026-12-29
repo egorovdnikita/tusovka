@@ -70,6 +70,7 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/auth-api/profile'=>$a->profile($token,$data,$ownerCookie),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
+            'telegramStatus'=>$a->telegramStatus($token,$data),
             'telegramStart','telegramCheck'=>$a->telegramAction($token,$data),
             'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),

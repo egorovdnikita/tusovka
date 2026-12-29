@@ -52,6 +52,19 @@ trait TelegramBinding {
             throw new ApiError(503,'telegramUnavailable');
     }
 
+    // Проверка только для владельца в закрытом режиме. Не запускает бота и не выдаёт коды.
+    public function telegramStatus(string $token,array $data):array {
+        if ($data!==['op'=>'telegramStatus']) throw new ApiError(400,'fields');
+        $user=$this->current($token,false)['user']??null;
+        if (!$this->telegramAvailable()||!$this->bot->pilot||empty($user['moderator'])) throw new ApiError(403,'forbidden');
+        $row=$this->telegramExists()?$this->query('SELECT created,expires,delivered FROM tvs_telegram_challenges
+            WHERE owner_id=? AND session_tag=? AND consent=?',$user['id'],$this->digest('session',$token),self::CONTACTS)->fetch(PDO::FETCH_ASSOC):null;
+        $state=!$row?'none':match((int)$row['delivered']){
+            1=>'accepted',-1=>'missingUsername',-2=>'failed',default=>'waiting'
+        };
+        return ['state'=>$state,'created'=>(int)($row['created']??0),'expired'=>$row&&(int)$row['expires']<=time()]+$this->bot->webhookStatus();
+    }
+
     public function telegramAction(string $token,array $data):array {
         if (!$this->telegramAvailable()) throw new ApiError(503,'telegramUnavailable');
         $result=$this->atomic(function()use($token,$data){

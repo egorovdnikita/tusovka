@@ -71,7 +71,21 @@ check($pilot->ownerSession($owner['token'],[],null)['telegramAvailable']);
 check(!$pilot->ownerSession($other['token'],[],null)['telegramAvailable']);
 check(!$pilot->ownerSession('',[],null)['telegramAvailable']);
 denied(503,fn()=>telegramStart($pilot,$other),'telegramUnavailable');
+$status=['op'=>'telegramStatus'];
+denied(403,fn()=>$pilot->telegramStatus($other['token'],$status));
+denied(403,fn()=>$pilot->telegramStatus('',$status));
+denied(403,fn()=>$accounts->telegramStatus($owner['token'],$status));
+$bot=new TelegramBot(static function(string $op,array $params){
+    check($op==='getWebhookInfo'&&$params===[]);
+    return ['url'=>'https://example.com/not-ours','ip_address'=>'192.0.2.1','pending_update_count'=>2,
+        'last_error_date'=>12345,'last_error_message'=>'Wrong response from the webhook: 403 Forbidden private'];
+},TelegramStub::HEADER,true);
+$inspect=new Accounts($db,$key,80,$send,mailbox('host'),true,$bot);
+$info=$inspect->telegramStatus($owner['token'],$status);
+check($info===['state'=>'none','created'=>0,'expired'=>false,'configured'=>false,'pending'=>2,'error'=>'http403','errorAt'=>12345]);
 telegramStart($pilot,$owner);
+check($inspect->telegramStatus($owner['token'],$status)['state']==='waiting');
+check($inspect->telegramStatus($device['token'],$status)['state']==='none');
 $begin=time();
 $link=$start();
 $id=$link['challenge'];
