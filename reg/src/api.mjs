@@ -39,8 +39,7 @@ async function picture(kind,size,item,signal){
 }
 export const api={
   board:true,thumbnail,moderation:false,
-  reports:(profileId,mine,history,cursor,signal)=>mine?
-    call('myReports',{profileId,cursor},signal):call('queue',{profileId,history,cursor},signal),
+  reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>id?call('stop',{profileId,id}):call('stopAll',{profileId}),
   logoutOthers:profileId=>call('logoutOthers',{profileId}),

@@ -46,3 +46,11 @@ assert.ok(template.includes('«Мои данные»')&&template.includes('«П�
 assert.match(read('reg/src/profile.jsx'),/setPhoto\(await avatarPhoto\(file\)\);setPublicPhoto\(false\)/);
 assert.match(read('reg/src/profile.jsx'),/name="publicPhoto" checked=\{publicPhoto\}/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
+
+// Панель модератора не должна возвращаться в профиль или открываться из старых ссылок.
+const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
+assert.doesNotMatch(client+template,/Мои жалобы|myReports|#reports|#moderation/);
+assert.doesNotMatch(read('reg/src/profile.jsx'),/onReview|onReports|Модерация|\?admin/);
+assert.match(client,/Модерация · Тусовка/);
+assert.match(client,/Отправить и скрыть/);
+assert.match(template,/Сохраните номер обращения/);

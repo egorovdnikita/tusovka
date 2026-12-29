@@ -20,7 +20,7 @@ import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu} from './meeting-menu.jsx';
 import {Editor} from './editor.jsx';
 import {Detail} from './detail.jsx';
-import {ReviewQueue} from './moderation.jsx';
+import {Admin} from './moderation.jsx';
 
 const demoItems=examples;
 const createdNotice='Создано';
@@ -174,7 +174,6 @@ function App() {
   }
   const choosing = hash==='#communities';
   const personal=(hash==='#mine'||joining)&&!api.moderation;
-  const review=hash==='#moderation'||hash==='#reports';
   // При выборе вуза из формы сохраняем в ней даже загруженное фото.
   const editorHash = choosing ? history.state?.editor : hash;
   const editing = editorHash==='#create'||editorHash?.startsWith('#draft=')&&!!seed;
@@ -225,7 +224,7 @@ function App() {
     const key=active.theme;
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
-  const open = !!active || !!checking || editing || choosing || review || personal;
+  const open = !!active || !!checking || editing || choosing || personal;
   const showCreated=toast===createdNotice&&!open;
   const [stopping,setStopping]=useState(null);
   useEffect(()=>{setStopping(null);},[account.user?.id]);
@@ -251,7 +250,7 @@ function App() {
     notify('Профиль удалён');
   }
   const profileTitle=step==='data'&&account.user?'Мои данные':step==='code'?'Код из письма':step==='email'?'Знакомство':step==='account'?account.user?'Изменить профиль':'Знакомство':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
-  const panelTitle = personal?profileTitle:review?(hash==='#reports'?'Мои жалобы':'Модерация'):checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
+  const panelTitle = personal?profileTitle:checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
   function notify(message,ms=2600) {
     clearTimeout(timer.current);
     setToast(message);
@@ -397,14 +396,13 @@ function App() {
     } else {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
-      if (hash && hash!=='#map' && !loading && !status) notify('Встреча недоступна или удалена');
+      if (hash.startsWith('#meeting-') && !loading && !status) notify('Встреча недоступна или удалена');
     }
   },[hash,mobile,open,step]);
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
-        {personal&&step==='view'&&<ProfileMenu onReview={account.user?.moderator?()=>go('#moderation'):undefined}
-          onReports={account.user?()=>go('#reports'):undefined} onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
+        {personal&&step==='view'&&<ProfileMenu onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
         {active&&<div className="person-title"><Avatar person={author}/><Author person={author}/></div>}
         {active ? active.listed && <MeetingMenu onLogin={account.user?undefined:()=>go('#mine')} onStop={account.user&&active.mine?()=>onStop(active):undefined} notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
           : <h2>{panelTitle}</h2>}
@@ -412,8 +410,6 @@ function App() {
       </div>
       {personal&&<Profile onStop={()=>onStop(null)} onRemoved={onRemoved} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
         {...{step,setStep,go,newDraft,notify,now,status}}/>}
-      {review&&(account.checking?<Loader/>:<ReviewQueue key={hash+account.user?.id} user={account.user}
-        mine={hash==='#reports'} login={()=>go('#mine')} onHidden={id=>{forget(id);reload();}} notify={notify}/>)}
       {choosing && <CommunityList current={community} select={place=>exit(()=>selectCommunity(place))}/>}
       {editing && !joining && <Editor backRef={editorBack} key={editorHash} hidden={choosing} publish={publish} seed={seed}/>}
       {checking && (detailMessage ? <section className="mine">
@@ -442,4 +438,7 @@ function App() {
     </LikesContext.Provider>
   </BoxUIProvider>;
 }
-createRoot(document.getElementById('root')).render(<App/>);
+// Админка открывается отдельным документом. Ленту и черновики в ней не загружаем.
+const admin=new URLSearchParams(location.search).has('admin');
+if(admin)document.title='Модерация · Тусовка';
+createRoot(document.getElementById('root')).render(admin?<Admin/>:<App/>);

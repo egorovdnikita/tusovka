@@ -1,5 +1,7 @@
+import {useEmail} from './email.jsx';
+import {Loader} from './ui.jsx';
 import {api} from './api.mjs';
-import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef,Button} from '../vendor/ui.js';
+import {createElement,Fragment,BoxUIProvider,useEffect,useLayoutEffect,useState,useRef,Button} from '../vendor/ui.js';
 import {Cover} from './cards.jsx';
 import {Avatar} from './person.jsx';
 
@@ -52,7 +54,18 @@ function Report({row,choose}){
   </article>;
 }
 
-function Cases({user,mine,onHidden,notify}){
+function topOfQueue(){
+  document.getElementById('page-scroll').scrollTop=0;
+  window.scrollTo(0,0);
+}
+
+function Cases({user}){
+  const [notice,notify]=useState('');
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>notify(''),3000);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   const [history,setHistory]=useState(false),[pages,setPages]=useState([0]);
   const [result,setResult]=useState(null),[error,fail]=useState(''),[saving,setSaving]=useState(false);
   const [choice,choose]=useState(null),[version,refresh]=useState(0);
@@ -64,7 +77,7 @@ function Cases({user,mine,onHidden,notify}){
     setResult(null);fail('');choose(null);
     async function read(){
       try{
-        const data=await api.reports(user.id,mine,history,pages.at(-1),controller.signal);
+        const data=await api.reports(user.id,history,pages.at(-1),controller.signal);
         if(controller.signal.aborted||document.hidden)return;
         if(!data.items.length&&pages.length>1){setPages(p=>p.slice(0,-1));return;}
         setResult(data);
@@ -85,7 +98,7 @@ function Cases({user,mine,onHidden,notify}){
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pagehide',hide);
     };
-  },[pages,history,version,mine,user.id]);
+  },[pages,history,version,user.id]);
   useEffect(()=>{
     if(!result||choice||saving)return;
     const timer=setTimeout(reload,60000);
@@ -94,7 +107,7 @@ function Cases({user,mine,onHidden,notify}){
   function change(next){
     setHistory(next);
     setPages([0]);
-    document.getElementById('side').scrollTop=0;
+    topOfQueue();
   }
   async function save(){
     if(locked.current)return;
@@ -103,7 +116,6 @@ function Cases({user,mine,onHidden,notify}){
     const {row,decision}=choice;
     try{
       const receipt=await api.decide(user.id,row,decision);
-      if(receipt.hidden)onHidden(row.meeting);
       if(current.current){
         notify(receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
         reload();
@@ -120,25 +132,35 @@ function Cases({user,mine,onHidden,notify}){
   }
   return <section className="case-list">
     <div className="case-tools">
-      {!mine&&[false,true].map(value=><button key={String(value)} type="button" aria-pressed={history===value}
+      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={history===value}
         disabled={saving} onClick={()=>change(value)}>{value?'История':'Открытые'}</button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
     </div>
     {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
-      !result.items.length?<p role="status">{mine?'Ты ещё не отправлял жалоб':history?'Решений пока нет':'Нет открытых жалоб'}</p>:
-      result.items.map(row=><Report key={row.id} row={row} choose={mine||history||saving?null:choose}/>)}
+      !result.items.length?<p role="status">{history?'Решений пока нет':'Нет открытых жалоб'}</p>:
+      result.items.map(row=><Report key={row.id} row={row} choose={history||saving?null:choose}/>)}
     {(pages.length>1||result?.next)&&<div className="case-tools">
-      {pages.length>1&&<button type="button" disabled={saving} onClick={()=>{setPages(p=>p.slice(0,-1));document.getElementById('side').scrollTop=0;}}>Назад</button>}
-      {result?.next&&<button type="button" disabled={saving} onClick={()=>{setPages([...pages,result.next]);document.getElementById('side').scrollTop=0;}}>Дальше</button>}
+      {pages.length>1&&<button type="button" disabled={saving} onClick={()=>{setPages(p=>p.slice(0,-1));topOfQueue();}}>Назад</button>}
+      {result?.next&&<button type="button" disabled={saving} onClick={()=>{setPages([...pages,result.next]);topOfQueue();}}>Дальше</button>}
     </div>}
-    {mine&&<a href="/requisites.html#complaints" target="_blank" rel="noopener noreferrer">Как обжаловать решение</a>}
+    {notice&&<div id="toast" role="status">{notice}</div>}
     {choice&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
   </section>;
 }
 
-export function ReviewQueue({user,mine,login,...props}){
-  if(!user)return <section className="personal-data"><p>Войди в профиль, чтобы открыть раздел.</p>
-    <Button family="neutral" className="soft-pill" onClick={login}>Войти в профиль</Button></section>;
-  if(!mine&&!user.moderator)return <section className="personal-data"><p>Нет доступа к модерации.</p></section>;
-  return <Cases {...{user,mine}} {...props}/>;
+export function Admin(){
+  const {checking,user,error,refresh}=useEmail();
+  if(checking)return <Loader/>;
+  return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
+    <main className="admin-page">
+      <header><h1>Модерация</h1><a href="/">К ленте</a></header>
+      {user?.moderator?<Cases key={user.id} user={user}/>:
+        <section className="admin-access">
+          {error?<><p role="alert">{error}</p><button type="button" onClick={()=>refresh()}>Повторить</button></>:
+            user?<p>Нет доступа к модерации.</p>:
+              <><p>Войди в профиль модератора и вернись на эту вкладку.</p>
+                <a href="/#mine" target="_blank" rel="noopener noreferrer">Войти в профиль</a></>}
+        </section>}
+    </main>
+  </BoxUIProvider>;
 }

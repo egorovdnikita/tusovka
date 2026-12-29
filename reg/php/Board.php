@@ -141,7 +141,7 @@ final class Board {
 
     public function handle(array $a,string $token):array {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest','queue','decide','myReports'],true))
+        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest','queue','decide'],true))
             return $this->perform($a,$token);
         $this->db->exec('BEGIN IMMEDIATE');
         try {
@@ -157,12 +157,12 @@ final class Board {
         $op=$a['op']??null;
         $user=$this->accounts->current($token)['user'];
         $viewer=$user['id']??'';
-        if (in_array($op,['queue','decide','myReports'],true)) {
+        if (in_array($op,['queue','decide'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
-            if ($op!=='myReports'&&empty($user['moderator'])) throw new ApiError(403,'forbidden');
+            if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
             $this->reviewSchema();
-            return $op==='decide'?$this->decide($a,$viewer):$this->reports($a,$viewer);
+            return $op==='decide'?$this->decide($a,$viewer):$this->reports($a);
         }
         if ($op==='list' && count($a)!==1) throw new ApiError(400,'fields');
         if ($op==='list') return $this->get($viewer);

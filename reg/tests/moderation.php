@@ -40,15 +40,16 @@ $report=['op'=>'report','id'=>$m,'reason'=>'Другое'];
 // Жалоба предыдущей версии должна попасть в открытую очередь.
 $db->prepare('INSERT INTO tvs_board_reports(meeting_id,member_id,reason,created) VALUES(?,?,?,?)')
     ->execute([$m,$one['user']['id'],'Другое',time()]);
-foreach([$q,$history,$mine,['op'=>'decide']] as $op)denied(401,fn()=>$call($op,null));
+foreach([$q,$history,['op'=>'decide']] as $op)denied(401,fn()=>$call($op,null));
 foreach([$q,$history,['op'=>'decide']] as $op)denied(403,fn()=>$call(['moderator'=>true]+$op,$one));
-denied(409,fn()=>$call($mine,$two));
-denied(400,fn()=>$call(['member_id'=>'second']+$mine,$one));
+foreach([null,$one,$two,$mod] as $who)denied(400,fn()=>$call($mine,$who));
+denied(409,fn()=>$call(['profileId'=>$one['user']['id']]+$q,$mod));
+denied(400,fn()=>$call(['member_id'=>'second']+$q,$mod));
 check($call($report,$one)['duplicate']);
-$call($report,$two);
+$second=$call($report,$two);
 $call(['id'=>$n]+$report,$one);
 $rows=$call($q,$mod)['items'];
-check(count($rows)===3&&count($call($mine,$one)['items'])===2);
+check(count($rows)===3);
 check($rows[0]['photo']&&$rows[0]['avatar']&&!preg_match('/first|second|member_id|email|moderator|token/',json_encode($rows)));
 $decision=fn($row,$action)=>['op'=>'decide','reportId'=>$row['id'],'meeting'=>$row['meeting'],
     'decision'=>$action,'created'=>$row['created'],'profileId'=>$mod['user']['id']];
@@ -73,7 +74,7 @@ foreach(['get','avatar','cover'] as $op)denied(404,fn()=>$call(['op'=>$op,'id'=>
 check(array_column($call(['op'=>'list'],null),'id')===[$n]);
 $past=$call($history,$mod)['items'];
 check(count($past)===3&&!preg_match('/place|title|meeting|avatar|reviewer/',json_encode($past)));
-check($call(['profileId'=>$two['user']['id']]+$mine,$two)['items'][0]['verdict']==='hide');
+check(array_column($past,'verdict','id')[$second['id']]==='hide');
 $call(['op'=>'stop','id'=>$n,'profileId'=>$owner['user']['id']],$owner);
 denied(409,fn()=>$call($decision($rows[2],'keep'),$mod));
 check($call($decision($rows[2],'closed'),$mod)['count']===1);

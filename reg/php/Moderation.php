@@ -32,15 +32,14 @@ trait Moderation {
         return ['id'=>(int)$this->db->lastInsertId(),'duplicate'=>false];
     }
 
-    private function reports(array $a,string $viewer):array {
-        $mine=$a['op']==='myReports';
-        $this->fields($a,$mine?['op','profileId','cursor']:['op','profileId','cursor','history']);
+    private function reports(array $a):array {
+        $this->fields($a,['op','profileId','cursor','history']);
         $cursor=$a['cursor']??0;
         $history=$a['history']??false;
         if (!is_int($cursor)||$cursor<0||!is_bool($history)) throw new ApiError(400,'fields');
-        $ascending=!$mine&&!$history;
-        $where=$mine?'r.member_id=?':($history?'d.report_id IS NOT NULL':'d.report_id IS NULL');
-        $args=$mine?[$viewer]:[];
+        $ascending=!$history;
+        $where=$history?'d.report_id IS NOT NULL':'d.report_id IS NULL';
+        $args=[];
         if ($cursor) {
             $where.=$ascending?' AND r.id>?':' AND r.id<?';
             $args[]=$cursor;
@@ -60,10 +59,10 @@ trait Moderation {
             // Не показываем снятые материалы даже в истории решений.
             if ($active) {
                 $row['title']=$r['title'];
-                if (!$mine&&!$history) $row+=['place'=>$r['place'],'starts'=>$r['starts'],'photo'=>(bool)$r['photo'],
+                if (!$history) $row+=['place'=>$r['place'],'starts'=>$r['starts'],'photo'=>(bool)$r['photo'],
                     'avatar'=>(bool)$r['avatar'],'author'=>['name'=>$r['name'],'emoji'=>$r['emoji']]];
             }
-            if (!$mine&&!$history) $row['meeting']=$r['meeting_id'];
+            if (!$history) $row['meeting']=$r['meeting_id'];
             $items[]=$row;
         }
         return ['items'=>$items,'next'=>count($rows)>20?(int)$rows[19]['id']:null];

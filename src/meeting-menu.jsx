@@ -18,7 +18,7 @@ function Complaint({sample,dismiss,submit,onLogin}) {
       {reasons.map(text=>
         <label key={text}><input type="radio" name="reason" checked={reason===text} onChange={()=>setReason(text)}/>{text}</label>)}
     </fieldset>
-    {!sample&&<p className="notice">Жалоба попадёт в очередь. Результат появится в профиле в разделе «Мои жалобы». Встреча скроется для вас до перезагрузки.</p>}
+    {!sample&&<p className="notice">После отправки появится номер жалобы. Встреча скроется для вас до перезагрузки.</p>}
     <Action disabled={!reason} onClick={()=>submit(reason)}>{sample?'Скрыть встречу':'Отправить и скрыть'}</Action></>}
   </section>;
 }

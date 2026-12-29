@@ -37,7 +37,7 @@ trait RequestLimits {
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
             'interest'=>60, 'report'=>12, 'export'=>5, 'logoutOthers'=>5,
-            'queue','myReports'=>60, 'decide'=>30,
+            'queue'=>60, 'decide'=>30,
             default=>0
         };
         if (!$max) return;
