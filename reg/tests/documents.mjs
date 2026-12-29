@@ -71,7 +71,15 @@ for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   }
 }
 const publish=read('reg/publish.mjs');
-assert.doesNotMatch(publish,/post\(['"]\/board\.php/);
+// В GitHub можно скачать только два общих справочника. Ни ленту, ни данные встреч туда не запрашиваем.
+const calls=publish.match(/post\([^\n]+/g);
+assert.deepEqual(calls,[
+  "post('/auth-api/session',{checkBoard:true});",
+  "post('/board.php',{op:'cityCatalog'});",
+  "post('/board.php',{op:'cityMap'});"
+]);
+assert.equal(publish.match(/\/board\.php/g)?.length,2);
+assert.doesNotMatch(publish,/op:\s*['"](?:list|get|directions|participants|export)['"]/);
 assert.match(publish,/session\.boardReady/);
 assert.match(page,/«Прекратить показ»/);
 assert.match(page,/зарубежная почтовая служба/);
