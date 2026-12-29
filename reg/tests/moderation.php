@@ -21,13 +21,13 @@ $a=new Accounts($db,str_repeat('test-only',4),60,static function($address,$code)
 $b=new Board($db,$a);
 $login=function($name)use($a,&$letter){
     $id=$a->start(['email'=>mailbox($name)],'192.0.2.3')['id'];
-    return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+    return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('second');
 check($a->current($mod['token'])['user']['moderator']&&!isset($one['user']['moderator']));
 $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
     in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'','192.0.2.3');
-$save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','room'=>'room-only','community'=>'all','listed'=>true,
+$save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','room'=>'room-only','community'=>'svfu','district'=>null,'listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'profileId'=>$owner['user']['id'],'avatar'=>base64_encode(str_repeat('a',96*96*3)),
     'pixels'=>base64_encode(str_repeat('p',256*256*3))];

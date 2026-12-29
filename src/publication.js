@@ -12,8 +12,6 @@ export function publicationDraft(fields,draftId=crypto.randomUUID()){
   if(!directions)throw Object.assign(Error('Проверь данные встречи.'),{code:'fields'});
   return {draftId,title,place,date,time,community,image:image||'',listed:true,
     ...(point?{point}:{}),...directions,
-    // Восстановленная автоматическая привязка должна обновиться при смене адреса.
-    ...(fields.autoSchool===true?{autoSchool:true}:{}),
     ...(district===null||communities.some(c=>c.id===district&&c.section==='Районы')?{district}:{}),
     ...(typeof theme==='string'&&Object.hasOwn(themes,theme)?{theme}:{})};
 }

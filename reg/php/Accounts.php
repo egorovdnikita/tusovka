@@ -11,6 +11,7 @@ final class Accounts {
     use RequestLimits, ProfilePhotos;
     // Совместимость с выпущенными кодами и короткими сессиями незавершённой регистрации.
     private const LOGIN_FORMAT = '57f70dc73b09aa88:';
+    private const COMMUNITIES=['all','__SCHOOL_IDS__'];
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
     public const AVATAR = '__AVATAR_VERSION__';
@@ -197,9 +198,30 @@ final class Accounts {
         return [$name,$emoji];
     }
 
+    private static function validSchool(mixed $school):bool {
+        return $school!=='all'&&in_array($school,self::COMMUNITIES,true);
+    }
+
+    private function saveSchool(string $id,array $data):void {
+        $school=$data['school']??null;
+        if (!self::validSchool($school)) throw new ApiError(400,'school');
+        // До первого подтверждённого выбора старый профиль остаётся без учебного заведения.
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_profile_schools (
+            user_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+            school TEXT NOT NULL
+        )');
+        $this->query('INSERT INTO tvs_profile_schools(user_id,school) VALUES(?,?)
+            ON CONFLICT(user_id) DO UPDATE SET school=excluded.school',$id,$school);
+    }
+
     private function user(string $emailHash): ?array {
         $user=$this->query('SELECT id,name,emoji FROM tvs_email_users WHERE email_hash=?',$emailHash)->fetch(PDO::FETCH_ASSOC);
         if (!$user) return null;
+        $user['school']=null;
+        if ($this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn()) {
+            $school=$this->query('SELECT school FROM tvs_profile_schools WHERE user_id=?',$user['id'])->fetchColumn();
+            if (self::validSchool($school)) $user['school']=$school;
+        }
         if ($this->operator!==''&&hash_equals($this->digest('email',$this->operator),$emailHash)) $user['moderator']=true;
         return $user;
     }
@@ -220,6 +242,7 @@ final class Accounts {
         $this->query('DELETE FROM tvs_email_sessions WHERE email_hash=?',$emailHash);
         $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
         $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
+        $this->saveSchool($id,$data);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
             VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
         $this->changePhoto($id,$data);
@@ -239,7 +262,7 @@ final class Accounts {
         if ($remember) {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
-            $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
+            $fields=['id','code','name','emoji','school','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
             if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
         }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
@@ -344,7 +367,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data,mixed $ownerCookie=null): array {
-        if (array_diff(array_keys($data),['id','pendingId','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','pendingId','name','emoji','school','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
@@ -352,7 +375,8 @@ final class Accounts {
                 !is_string($data['pendingId'])||!hash_equals($this->pendingId($token),$data['pendingId']))) throw new ApiError(409,'changed');
             $user = $this->user($row['email_hash']);
             if (($user['id'] ?? null) !== ($data['id'] ?? null)) throw new ApiError(409,'changed');
-            if ($user) return $this->updateProfile($token,$row['email_hash'],$user,$data);
+            // /profile завершает только регистрацию. Правки принимает verify с одноразовым кодом.
+            if ($user) throw new ApiError(403,'verificationRequired');
             $address=OwnerEmailCookie::read($ownerCookie,$token,(int)$row['expires'],$this->pepper);
             if ($address!==null&&!hash_equals($row['email_hash'],$this->digest('email',$address))) $address=null;
             $created=$this->create($row['email_hash'],$data);
@@ -363,6 +387,7 @@ final class Accounts {
     // Всегда внутри транзакции. Ошибка фотографии откатывает и подтверждение кода.
     private function updateProfile(string $token,string $hash,array $user,array $data):array {
         [$name,$emoji]=$this->details($data,$user['emoji']);
+        $this->saveSchool($user['id'],$data);
         $this->changePhoto($user['id'],$data);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
         return $this->current($token);

@@ -13,8 +13,8 @@ $db=openLive($base);
 check((int)$db->query('PRAGMA secure_delete')->fetchColumn()===1);
 check((int)$db->query('PRAGMA foreign_keys')->fetchColumn()===1);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_email_users')->fetchColumn()===0);
-$box=[];
-$a=new Accounts($db,str_repeat('fixture-only',4),1,static function($addr,$code)use(&$box){$box[]=$code;});
+$box=[];$editCode='';
+$a=new Accounts($db,str_repeat('fixture-only',4),1,static function($addr,$code)use(&$box,&$editCode){$box[]=$editCode=$code;});
 $ip='192.0.2.1';
 $email=['email'=>mailbox('person')];
 deny(400,fn()=>$a->start(['email'=>'invalid'],$ip));
@@ -22,14 +22,14 @@ $id=$a->start($email,$ip)['id'];
 check(count($box)===1);
 deny(429,fn()=>$a->start(['email'=>mailbox('second')],$ip));
 deny(400,fn()=>$a->verify(['id'=>$id,'code'=>$box[0]==='000000'?'111111':'000000'],''));
-$verify=['id'=>$id,'code'=>$box[0],'name'=>'Тест','emoji'=>'🐙','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$verify=['id'=>$id,'code'=>$box[0],'name'=>'Тест','emoji'=>'🐙','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 $r=$a->verify($verify,'');
 check($r['created'] && $a->current($r['token'])['user']['name']==='Тест');
 deny(410,fn()=>$a->verify($verify,''));
 $store=$db;
 $b=new Board($store,$a);$token=$r['token'];
 $now=time();
-$draft=['op'=>'save','profileId'=>$r['user']['id'],'draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Пробная встреча','place'=>'Площадь','community'=>'all','date'=>gmdate('Y-m-d',$now+36000),'time'=>gmdate('H:i',$now+36000),'listed'=>true];
+$draft=['op'=>'save','profileId'=>$r['user']['id'],'draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Пробная встреча','place'=>'Площадь','community'=>'svfu','date'=>gmdate('Y-m-d',$now+36000),'time'=>gmdate('H:i',$now+36000),'listed'=>true];
 check($b->handle(['op'=>'list'],'')===[]);
 deny(401,fn()=>$b->handle($draft,''));
 deny(401,fn()=>$b->handle($draft,str_repeat('a',64)));
@@ -39,9 +39,13 @@ deny(400,fn()=>$b->handle(['author'=>'other']+$draft,$token));
 deny(400,fn()=>$b->handle(['date'=>'2001-01-01']+$draft,$token));
 deny(400,fn()=>$b->handle(['pixels'=>'fake']+$draft,$token));
 foreach (['all','svfu','unknown','',false,1,['auto']] as $bad)
-    deny(400,fn()=>$b->handle(['district'=>$bad]+$draft,$token));
+    deny(409,fn()=>$b->handle(['district'=>$bad]+$draft,$token));
 foreach (['center',null] as $district)
-    deny(400,fn()=>$b->handle(['community'=>'auto','district'=>$district]+$draft,$token));
+    deny(409,fn()=>$b->handle(['community'=>'auto','district'=>$district]+$draft,$token));
+foreach (['all','unknown','agatu','center',null,false,['svfu']] as $bad)
+    deny(409,fn()=>$b->handle(['community'=>$bad]+$draft,$token));
+deny(409,fn()=>$b->handle(array_diff_key($draft,['community'=>true]),$token));
+check($b->handle(['op'=>'list'],'')===[]);
 // Только у сохранения встречи допускается вложенная пара чисел.
 $pin=['lng'=>129.7234568,'lat'=>62.1234562];
 $parse=fn($data)=>parseRequest('/board.php',json_encode($data,JSON_THROW_ON_ERROR));
@@ -73,7 +77,7 @@ check($m['point']===null&&$m===$b->handle(['district'=>null,'point'=>null]+$draf
 $exported=$b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['meetings'][0];
 check($exported['district']===null&&$exported['point']===null);
 $id=$m['id'];
-foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],['district'=>'center'],['point'=>$pin],
+foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'agatu'],['district'=>'center'],['point'=>$pin],
     ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))],
     ['avatar'=>base64_encode(str_repeat('a',96*96*3))]] as $change) {
     $conflict=$b->handle($change+$draft,$token);
@@ -101,20 +105,29 @@ check((int)$store->query('SELECT COUNT(*) FROM tvs_board_meetings')->fetchColumn
 deny(404,fn()=>$b->handle(['op'=>'get','id'=>$id],$token));
 // Район старого клиента остаётся в community даже после появления новой таблицы.
 $legacy=['draftId'=>'3572fb80-cc3e-435e-956a-2ceff164bce0','community'=>'center']+$draft;
+$oldId=$b->handle(['community'=>'svfu']+$legacy,$token)['id'];
+$store->prepare("UPDATE tvs_board_meetings SET community='center' WHERE id=?")->execute([$oldId]);
 $old=$b->handle($legacy,$token);
 check($old['community']==='center'&&$old['district']===null);
 check(!$store->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_districts'")->fetchColumn());
 $communities=['all','svfu','agatu','aguikki','ypk','ymk','all','svfu'];
 $districts=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
+$store->exec('CREATE TABLE tvs_board_districts (meeting_id TEXT PRIMARY KEY NOT NULL
+    REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,district TEXT NOT NULL)');
 foreach ($districts as $i=>$district) {
     $new=['draftId'=>sprintf('%08x-cc3e-435e-956a-2ceff164bce0',$i+1),'community'=>$communities[$i],
         'district'=>$district,'theme'=>'music']+$draft;
-    $saved=$b->handle($new,$token);
+    deny(409,fn()=>$b->handle($new,$token));
+    $past=$b->handle(['community'=>'svfu','district'=>null]+$new,$token)['id'];
+    $store->prepare('UPDATE tvs_board_meetings SET community=? WHERE id=?')->execute([$communities[$i],$past]);
+    $store->prepare('INSERT INTO tvs_board_districts VALUES (?,?)')->execute([$past,$district]);
+    $saved=$b->handle(['op'=>'get','id'=>$past],$token);
     check($saved===$b->handle($new,$token));
     check($saved['community']===$communities[$i]&&$saved['district']===$district&&$saved['theme']==='music');
     check($b->handle(['op'=>'get','id'=>$saved['id']],'')['district']===$district);
-    foreach ([['district'=>null],['district'=>$districts[($i+1)%8]],['community'=>$communities[($i+1)%8]]] as $change)
+    foreach ([['district'=>$districts[($i+1)%8]],['community'=>$communities[($i+1)%8]]] as $change)
         check($b->handle($change+$new,$token)===($saved+['draftConflict'=>true]));
+    check($b->handle(['community'=>'svfu','district'=>null]+$new,$token)===$saved);
 }
 check($b->handle(['op'=>'get','id'=>$old['id']],$token)===$old);
 check($b->handle(['community'=>'all','district'=>'center']+$legacy,$token)===$old);
@@ -123,11 +136,12 @@ $list=$b->handle(['op'=>'list'],'');
 check(count($list)===9&&count(array_unique(array_column($list,'id')))===9);
 check(!array_diff($districts,array_column($list,'district')));
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_districts')->fetchColumn()===8);
-// Сбой записи района откатывает публикацию и её категорию.
-$store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_districts BEGIN SELECT RAISE(ABORT,'test'); END");
+$new=['district'=>null,'theme'=>'music']+$draft;
+// Сбой записи категории откатывает публикацию.
+$store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_themes BEGIN SELECT RAISE(ABORT,'test'); END");
 try {
     $b->handle(['draftId'=>'4572fb80-cc3e-435e-956a-2ceff164bce0']+$new,$token);
-    throw new RuntimeException('Ожидался откат записи района');
+    throw new RuntimeException('Ожидался откат записи категории');
 } catch (PDOException) {}
 $store->exec('DROP TRIGGER fail');
 check($b->handle(['op'=>'list'],'')===$list);
@@ -189,19 +203,28 @@ check($b->handle(['op'=>'list'],'')===$list);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_points')->fetchColumn()===5);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_directions')->fetchColumn()===1);
 // Проверяем весь справочник в одноразовой базе. Разносим группы по времени с учётом лимита.
-$schools=array_diff((new ReflectionClass(Board::class))->getConstant('COMMUNITIES'),['all']);
+$schools=array_diff((new ReflectionClass(Accounts::class))->getConstant('COMMUNITIES'),['all']);
 check(count($schools)>=33);
 foreach (array_chunk($schools,16) as $group=>$names) {
     $store->exec('UPDATE tvs_board_meetings SET created=created-3601');
     foreach ($names as $i=>$name) {
         $request=['draftId'=>sprintf('ac%06x-cc3e-435e-956a-2ceff164bce0',$group*16+$i),
             'community'=>$name,'district'=>null,'theme'=>'study','room'=>'302']+$draft;
+        $changed=confirmedEdit($a,$db,$r,$email['email'],['name'=>'Тест','school'=>$name],$editCode);
+        check($changed['user']['school']===$name);
         $meeting=$b->handle($request,$token);
         check($b->handle($request,$token)===$meeting);
         $public=$b->handle(['op'=>'get','id'=>$meeting['id']],'');
         check($public['community']===$name&&$public['district']===null&&!array_key_exists('room',$public));
     }
 }
+check($b->handle(['op'=>'get','id'=>$old['id']],$token)===$old);
 check(!array_diff($schools,array_column($b->handle(['op'=>'list'],''),'community')));
+// При исключении кода из справочника нельзя незаметно назначить другую учебную ленту.
+$store->exec("UPDATE tvs_profile_schools SET school='retired'");
+check($a->current($token)['user']['school']===null);
+deny(409,fn()=>$b->handle(['draftId'=>'99ab1234-cc3e-435e-956a-2ceff164bce0','community'=>'retired']+$draft,$token));
+check($b->handle($request,$token)===$meeting);
+check($store->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='retired');
 $a->logout($token);deny(401,fn()=>$b->handle($draft,$token));
 echo "Вход, профиль, публикация во всех учебных лентах, прежние районы, координаты, повторы, права, реакции, фото и сроки проверены\n";

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
-import {meetingLink,mergeMembers,stopState} from '../src/event-model.mjs';
 
 // Повторяем только разрешение общих импортов REG-сборки, не меняя DOM и прод.
 const overlay=registerHooks({resolve(specifier,context,next){
@@ -11,6 +10,7 @@ const overlay=registerHooks({resolve(specifier,context,next){
   }
   return next(specifier,context);
 }});
+const {meetingLink,meetingMapLink,mergeMembers,stopState}=await import('../src/event-model.mjs');
 const {drawInvitation}=await import('../src/event-poster.mjs');
 const {api}=await import('../src/api.mjs');
 overlay.deregister();
@@ -23,6 +23,21 @@ assert.equal(link,'https://example.com/#meeting-'+id);
 for(const fields of [{listed:false},{hidden:true},{snapshot:true},{id:'../draft'},{id:id+'?private=1'}])
   assert.throws(()=>meetingLink({...item,...fields},'https://example.com'));
 assert.throws(()=>meetingLink(item,'file:///index.html'));
+
+// Ссылки на 2ГИС формируются без запросов к картам и без закрытых полей.
+const withAddress={...item,place:'ул. Белинского, 58/1 #вход? a=1&b=2',entrance:'door-only',floor:'floor-only',room:'room-only'};
+const pin={lat:62.0234563,lng:129.7234568};
+assert.equal(meetingMapLink({...withAddress,point:pin}),'https://2gis.ru/geo/129.723457,62.023456');
+const lookup=meetingMapLink(withAddress);
+assert.equal(lookup,'https://2gis.ru/search/'+encodeURIComponent('Якутск, '+withAddress.place));
+assert.equal(meetingMapLink({...withAddress,place:'Якутск, '+withAddress.place}),lookup);
+for(const point of [null,{...pin,lng:130},{...pin,extra:'private'}])
+  assert.equal(meetingMapLink({...withAddress,point}),lookup);
+for(const fields of [{listed:false},{hidden:true},{snapshot:true}])
+  assert.equal(meetingMapLink({...withAddress,point:pin,...fields}),null);
+assert.equal(meetingMapLink({...item,place:'  '}),null);
+assert.equal(new URL(lookup).search+new URL(lookup).hash,'');
+
 const self={publicId:'d'.repeat(32),name:'Я',mine:true};
 const rows=mergeMembers(mergeMembers([],[item.author]),[self,{...item.author,name:'Новый',email:'hidden@example.com',id:user}]);
 assert.equal(rows.length,2);

@@ -39,16 +39,13 @@ assert.equal(selectedTheme(fields.title,fields.theme),'music');
 assert.equal(selectedTheme(fields.title,'__proto__'),'games');
 const {places}=await import('../src/places.mjs');
 const {schools,inCommunity}=await import('../src/communities.mjs');
-const {formatPlace,matchPlace,suggestPlaces,schoolForAddress,mapSearch}=await import('../src/location.mjs');
+const {formatPlace,matchPlace,suggestPlaces}=await import('../src/location.mjs');
 assert.equal(new Set(places.map(p=>p.id)).size,places.length);
 assert.deepEqual(new Set(places.map(p=>p.community).filter(Boolean)),new Set(schools.map(c=>c.id)));
 for(const point of places){
   const place=formatPlace(point);
   assert.ok(place.length<=120);
   assert.equal(matchPlace(place),point);
-  const map=new URL(mapSearch(place));
-  assert.equal(map.origin,'https://yandex.ru');
-  assert.equal(map.searchParams.get('text'),'Якутск, '+point.address);
 }
 const guk=suggestPlaces('гук')[0],campus={district:'october',community:'svfu'};
 assert.equal(guk.id,'svfu-guk');
@@ -60,10 +57,8 @@ assert.equal(suggestPlaces('несуществующее место').length,0);
 assert.equal(suggestPlaces('🌲').length,0);
 assert.equal(suggestPlaces('СК «Триумф»')[0].id,'triumph');
 assert.equal(matchPlace('г. Якутск, ул. Кулаковского, 42'),undefined);
-assert.equal(schoolForAddress(null,'г. Якутск, ул. Кулаковского, д. 42'),'svfu');
 for(const raw of ['ГУК','Кулаковского 4','Орджоникидзе 4 г','Орджоникидзе, 4 Д','Ойунского 27','Кулаковского 42, квартира 11','']){
-  assert.equal(schoolForAddress(null,raw),'all');
-  assert.equal(mapSearch(raw),null);
+  assert.equal(matchPlace(raw),undefined);
 }
 assert.equal(inCommunity({},'svfu'),false);
 assert.equal(inCommunity({community:'gubin'},'gubin'),false);
@@ -71,7 +66,7 @@ assert.equal(inCommunity({community:'svfu'},'svfu'),true);
 const board=[campus,{community:'ymk',district:'stroitel'}];
 for(const [id,count] of [['all',0],['svfu',1],['october',0],['gubin',0]])
   assert.equal(board.filter(event=>inCommunity(event,id)).length,count);
-console.log('Проверены адреса, одно здание с разными местами, карта, ручной выбор и фильтрация лент');
+console.log('Проверены адреса, одно здание с разными местами и фильтрация лент');
 const guest=publicationDraft({...fields,place:formatPlace(guk),...campus});
 const cache=new Map();
 const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
@@ -85,9 +80,12 @@ try{
   assert.equal(restorePublication().theme,'music');
   assert.equal(restorePublication().community,campus.community);
   assert.equal(restorePublication().district,campus.district);
-  assert.equal(restorePublication().autoSchool,undefined);
-  assert.ok(rememberPublication({...guest,autoSchool:true}));
-  assert.equal(restorePublication().autoSchool,true);
+  // Адрес ГУК не должен менять явно выбранную ленту или возвращать старый флаг привязки.
+  const legacy={...guest,community:'agatu',autoSchool:true};
+  const cleaned={...guest,community:'agatu'};
+  assert.deepEqual(publicationDraft(legacy,guest.draftId),cleaned);
+  assert.ok(rememberPublication(legacy));
+  assert.deepEqual(restorePublication(),cleaned);
   const removed=publicationDraft({...guest,district:null,community:'all'});
   assert.ok(rememberPublication(removed));
   assert.equal(restorePublication().community,'all');
@@ -118,9 +116,18 @@ assert.equal(profileStep('code',pending),'code');
 for(const step of ['view','email','code','intro'])assert.equal(profileStep(step,signedIn),'view');
 for(const step of ['account','editCode'])assert.equal(profileStep(step,signedIn),step);
 console.log('Проверены вход, знакомство после кода, повторный вход и редактирование');
-const original={name:'Гость Клуба',emoji:'🌙',photo:'old'};
+const original={name:'Гость Клуба',emoji:'🌙',photo:'old',school:'svfu'};
 assert.equal(profileNeedsCode(original,' Гость  Клуба ','🌙'),false);
-assert.equal(profileNeedsCode({...original,photo:'changed'},'Гость Клуба','🌙'),false);
+assert.equal(profileNeedsCode(original,original.name,original.emoji,'svfu',false),false);
+assert.equal(profileNeedsCode(null,original.name,original.emoji,'svfu',true),false);
+for(const school of ['agatu',null]){
+  assert.equal(profileNeedsCode(original,original.name,original.emoji,school),true);
+}
+assert.equal(profileNeedsCode({...original,school:null},original.name,original.emoji,'svfu'),true);
+for(const photo of ['new','']){
+  assert.equal(profileNeedsCode(original,original.name,original.emoji,original.school,photo!==original.photo),true);
+}
+assert.equal(profileNeedsCode({...original,photo:''},original.name,original.emoji,original.school,true),true);
 assert.equal(profileNeedsCode(original,'Друг Клуба','🌙'),true);
 assert.equal(profileNeedsCode(original,'Гость Клуба','🌞'),true);
 const edit={email:'author@example.com',editProfileId:'owner'};
@@ -146,7 +153,7 @@ for(const change of [{route:'verify'},{ownerId:'other'},{ownerId:undefined},{cre
 }
 console.log('Проверены уведомления после локального сбоя, отдельное редактирование, вход и новый профиль');
 
-const {normalizePoint,pointLink,normalizeDirections}=await import('../../src/point.mjs');
+const {normalizePoint,normalizeDirections}=await import('../../src/point.js');
 const selectedPoint={lng:129.7234568,lat:62.1234562};
 const roundedPoint={lat:62.123456,lng:129.723457};
 assert.deepEqual(normalizePoint(selectedPoint),roundedPoint);
@@ -154,13 +161,11 @@ assert.deepEqual(normalizePoint({lat:62.0000005,lng:129.5000005}),{lat:62.000001
 for(const edge of [{lat:61.77,lng:129.38},{lat:62.275,lng:129.97}]){
   assert.deepEqual(normalizePoint(edge),edge);
 }
-assert.equal(pointLink(selectedPoint),'https://yandex.ru/maps/?ll=129.723457,62.123456&z=18&pt=129.723457,62.123456,pm2rdm');
 for(const point of [undefined,null,0,false,'62,129.5',[62,129.5],{},Object.create(selectedPoint),
   {lat:62},{lng:129.5},{...selectedPoint,extra:'private'},{lat:'62',lng:129.5},{lat:62,lng:true},
   {lat:Infinity,lng:129.5},{lat:62,lng:NaN},{lat:61.7699999,lng:129.5},{lat:62.2750001,lng:129.5},
   {lat:62,lng:129.3799999},{lat:62,lng:129.9700001}]){
   assert.equal(normalizePoint(point),null);
-  assert.equal(pointLink(point),null);
   assert.ok(!Object.hasOwn(publicationDraft({...fields,point}),'point'));
 }
 {
@@ -196,4 +201,4 @@ for(const point of [undefined,null,0,false,'62,129.5',[62,129.5],{},Object.creat
     else delete globalThis.sessionStorage;
   }
 }
-console.log('Проверены координаты, границы карты, ссылка на метку и черновик до и после входа');
+console.log('Проверены координаты, границы карты и черновик до и после входа');

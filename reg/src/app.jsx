@@ -14,7 +14,7 @@ import {Notification,ActionBar,EmptyState,Button} from './product.jsx';
 import {useMeetings} from './use-meetings.jsx';
 import {api} from '../src/api.mjs';
 import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, Fragment} from '../vendor/ui.js';
-import {feeds, inCommunity, loadCommunity} from '../src/communities.mjs';
+import {feeds, inCommunity, loadCommunity, schoolById, publicationFeed} from '../src/communities.mjs';
 import {fromMessage} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
 import {compact, Loader} from './ui.jsx';
@@ -64,6 +64,9 @@ function App() {
   useEffect(()=>{document.title='Тусовка · '+community.name;},[community]);
   function selectCommunity(place){
     close();
+    activateFeed(place);
+  }
+  function activateFeed(place){
     try{localStorage.setItem('tusovki-community',place.id);}catch{}
     if(community.id===place.id){reload();return;}
     setCommunity(place);reset();
@@ -118,7 +121,7 @@ function App() {
   const [hash,setHash] = useState(location.hash);
   const [editorPage,setEditorPage]=useState(()=>{
     const page=history.state?.editorPage;
-    return location.hash==='#create'&&['address','search','map'].includes(page)?page:'';
+    return location.hash==='#create'&&['address','search'].includes(page)?page:'';
   });
   function openEditorPage(page){
     if(location.hash!=='#create'||page===editorPage||history.state?.editorPage===page)return;
@@ -333,7 +336,7 @@ function App() {
   async function publish(data) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
-    const draft=publicationDraft(data,seed?.draftId);
+    const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
     setSaved(draft);
     setSeed(draft);
     const stored=rememberPublication(draft,owner);
@@ -343,7 +346,7 @@ function App() {
       return;
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
-    if(account.user){
+    if(schoolById(account.user?.school)){
       try{return await sendDraft(draft,account.user);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
@@ -353,17 +356,20 @@ function App() {
     }
     intent.current=draft;
     setJoining(true);
-    setStep('view');
+    setStep(account.user?'account':'view');
   }
   async function finishProfile(user,warning,created){
     const draft=intent.current;
+    const school=schoolById(user.school);
     if(!draft){
+      if(school)activateFeed(school);
       if(history.state?.from)history.back();else leavePanel();
       setStep('view');
       if(warning||created)notify(warning||'Профиль создан',3000,undefined,undefined,user.id);
       return;
     }
     if(location.hash!=='#create'||sending.current)return;
+    if(!school){setStep('account');return;}
     try{await sendDraft(draft,user,true,warning);}
     catch(error){
       if(intent.current!==draft)return;
@@ -378,7 +384,7 @@ function App() {
       const {draftId,...data}=draft;
       const ticket={profileId:user.id,draftId};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
-      await saveMeeting({...data,author:publicationAuthor(user)},ticket,warning);
+      await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;
       forgetPublication(user.id);
       setSaved(undefined);
@@ -402,7 +408,10 @@ function App() {
     accept(item,started);
     if(item.listed){
       const destination=feeds.find(feed=>feed.id===item.community);
-      if(ticket&&destination)setCommunity(destination);
+      if(ticket&&destination){
+        setCommunity(destination);
+        try{localStorage.setItem('tusovki-community',destination.id);}catch{}
+      }
       reset();
     }
     tick(Date.now());
@@ -419,7 +428,7 @@ function App() {
     const navigate = ()=>{
       returning.current=true;
       const page=location.hash==='#create'?history.state?.editorPage:'';
-      setEditorPage(['address','search','map'].includes(page)?page:'');
+      setEditorPage(['address','search'].includes(page)?page:'');
       if(location.hash==='#create'&&editorBack.current)return;
       stopJoining();
       if(location.hash==='#create')setSeed(restorePublication(viewer.current));
@@ -469,11 +478,11 @@ function App() {
         {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile}/>}
       </PageHeader>
-      {personal&&<Profile finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
+      {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
         account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor currentFeed={community.id} {...{editorPage,openEditorPage}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!joining&&<Editor {...{editorPage,openEditorPage}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
       {checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>

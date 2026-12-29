@@ -35,7 +35,7 @@ $start=static function($address)use($a,&$code){
     return ['id'=>$c['id'],'code'=>$code];
 };
 $both=['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
-$details=['name'=>'Тест','emoji'=>'🐱'];
+$details=['name'=>'Тест','emoji'=>'🐱','school'=>'svfu'];
 $invalid=[[],['agreement'=>Accounts::AGREEMENT],['privacy'=>Accounts::PRIVACY],
     ['privacy'=>false]+$both,['agreement'=>'old']+$both,['privacy'=>true]+$both,['agreement'=>[]]+$both];
 foreach($both as $hash)ensure(preg_match('/^[a-f0-9]{64}$/D',$hash)===1);
@@ -45,9 +45,21 @@ ensure(preg_match('/^[a-f0-9]{64}$/D',Accounts::AVATAR)===1&&!in_array(Accounts:
 $legacy=$start('existing');
 $db->exec("INSERT INTO tvs_email_users SELECT email_hash,'existing','Автор','🐙' FROM tvs_email_challenges");
 $s=$a->verify($legacy,'');
-ensure(!$s['created']&&$s['user']['id']==='existing');
+ensure(!$s['created']&&$s['user']['id']==='existing'&&$s['user']['school']===null);
+ensure(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_profile_schools'")->fetchColumn());
+function needSchool(int $status,Closure $action):void {
+    try {$action();} catch(ApiError $e){
+        ensure($e->getCode()===$status&&$e->getMessage()==='school');
+        return;
+    }
+    throw new RuntimeException('Пропущена проверка учебного заведения');
+}
 $first=$start('direct')+$details;
 foreach($invalid as $bad)needConsent(fn()=>$a->verify($first+$bad,''));
+$missing=array_diff_key($first,['school'=>true]);
+needSchool(400,fn()=>$a->verify($missing+$both,''));
+foreach ([null,'','all','center','SVFU',' svfu','absent',1,true,['svfu']] as $unknown)
+    needSchool(400,fn()=>$a->verify(['school'=>$unknown]+$first+$both,''));
 ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===1);
 $before=time();
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
@@ -62,16 +74,20 @@ ensure($one['created']&&$one['user']['name']==='Тест');
 $pending=$a->verify($start('later'),'');
 ensure(!$pending['created']&&!$pending['user']);
 foreach($invalid as $bad)needConsent(fn()=>$a->profile($pending['token'],$details+$bad));
+needSchool(400,fn()=>$a->profile($pending['token'],['name'=>'Тест']+$both));
+needSchool(400,fn()=>$a->profile($pending['token'],['school'=>'all']+$details+$both));
 ensure(!$a->current($pending['token'])['user']);
 $two=$a->profile($pending['token'],$details+$both+$upload+['avatarConsent'=>Accounts::AVATAR]);
 ensure($two['user']['id']!==$one['user']['id']);
+ensure($two['user']['school']==='svfu'&&$one['user']['school']==='svfu');
+ensure($a->current($s['token'])['user']===$s['user']);
 ensure($two['user']['publicPhoto']===true&&$two['user']['avatarConsent']===Accounts::AVATAR);
 ensure($two['user']['avatarAcceptedAt']>=$before&&$two['user']['avatarAcceptedAt']<=time());
 ensure(empty($a->current($one['token'])['user']['publicPhoto']));
 // Первый выход в ленту после кода и «Знакомства». Обложка и аватар независимы.
 $board=new Board($db,$a);
 $draft=['op'=>'save','draftId'=>'224196fd-023b-453c-ac54-502b29194dfa','listed'=>true,
-    'title'=>'Кто в парк?','place'=>'У входа','community'=>'all',
+    'title'=>'Кто в парк?','place'=>'У входа','community'=>'svfu','district'=>null,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000)];
 $thumbnail=base64_encode(str_repeat('rgb',96*96));
 $author=$a->current($two['token'])['user'];
@@ -87,12 +103,12 @@ $privatePost=$board->handle($draft+['profileId'=>$one['user']['id']],$one['token
 ensure(!$privatePost['hasAvatar']&&!$privatePost['photo']);
 echo "Первую встречу видно гостю с публичным аватаром, личное фото осталось закрытым\n";
 foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
-    $saved=$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);
+    $saved=confirmedEdit($a,$db,$two,mailbox('later'),['emoji'=>$face]+$details,$code);
     ensure($saved['user']['emoji']===$face);
     ensure($saved['user']['publicPhoto']===true&&$saved['user']['photoRevision']===1);
 }
 foreach (['abc','1','😊😊'] as $face) {
-    try {$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);ensure(false);}
+    try {confirmedEdit($a,$db,$two,mailbox('later'),['emoji'=>$face]+$details,$code);ensure(false);}
     catch(ApiError $e){ensure($e->getMessage()==='emoji');}
 }
 $records=$db->query('SELECT * FROM tvs_registration_consents')->fetchAll(PDO::FETCH_ASSOC);
@@ -102,7 +118,12 @@ foreach($records as $row){
     ensure($row['privacy_version']===Accounts::PRIVACY&&$row['agreement_version']===Accounts::AGREEMENT);
     ensure($row['accepted_at']>=$before&&$row['accepted_at']<=time());
 }
-$a->profile($s['token'],['id'=>'existing','name'=>'Обновлённый профиль','emoji'=>'🐱']);
+$legacyDraft=$draft+['profileId'=>'existing'];
+needSchool(409,fn()=>$board->handle($legacyDraft,$s['token']));
+ensure($board->handle(['op'=>'export','profileId'=>'existing'],$s['token'])['profile']['school']===null);
+$updated=confirmedEdit($a,$db,$s,mailbox('existing'),['name'=>'Обновлённый профиль']+$details,$code);
+ensure($updated['user']['school']==='svfu'&&$updated['user']['id']==='existing');
+ensure($board->handle($legacyDraft,$s['token'])['community']==='svfu');
 $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
 $again=$a->verify($start('direct'),'');
 ensure(!$again['created']&&$again['user']['id']===$one['user']['id']);
@@ -112,4 +133,5 @@ $db->exec("CREATE TRIGGER fail_record BEFORE INSERT ON tvs_registration_consents
 $failed=$start('rollback')+$details+$both;
 try{$a->verify($failed,'');throw new RuntimeException('Ожидался откат');}catch(PDOException $e){ensure(str_contains($e->getMessage(),'fixture'));}
 ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===3);
+ensure((int)$db->query('SELECT count(*) FROM tvs_profile_schools')->fetchColumn()===3);
 echo "Обе регистрации, отказ без отметок, версия, прежний профиль, повторный вход и откат проверены\n";

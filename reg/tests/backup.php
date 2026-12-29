@@ -32,6 +32,12 @@ $db->exec("PRAGMA journal_mode=WAL;
     INSERT INTO tvs_email_sends VALUES ('hash','sample',1,'test')");
 $a=new Accounts($db,$key,1,static function(){throw new RuntimeException();});
 $a->limitRequests('/auth-api/start',[],'','192.0.2.1');
+// Сохраняем и проверяем также старую базу, в которой ещё нет таблицы выбора.
+Backup::run($base,$key,'backup','',$now-86400,$upload);
+Backup::run($base,$key,'verify',(string)($now-86400));
+$db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
+    REFERENCES tvs_email_users(id) ON DELETE CASCADE,school TEXT NOT NULL);
+    INSERT INTO tvs_profile_schools VALUES ('owner','svfu')");
 Backup::run($base,$key,'backup','',$now,$upload);
 check(Backup::ready($base,$now)&&!Backup::ready($base,$now+108000));
 $archive="$dir/$stamp.tvs";
@@ -49,10 +55,12 @@ foreach ([substr($bytes,0,-1),$bytes.'x',substr_replace($bytes,~$bytes[75],75,1)
 }
 file_put_contents($archive,$bytes);
 clearstatcache();
-$db->exec("UPDATE tvs_email_users SET name='Другое имя'");
+$db->exec("UPDATE tvs_email_users SET name='Другое имя'; UPDATE tvs_profile_schools SET school='agatu'");
 Backup::run($base,$key,'restore-copy',$stamp);
 blocked(fn()=>Backup::run($base,$key,'restore-copy',$stamp));
 $recovered=new PDO("sqlite:$dir/restored-$stamp.sqlite");
+check($recovered->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===['owner'=>'svfu']);
+check($db->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='agatu');
 check($recovered->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Участник');
 check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
 check((int)$recovered->query('SELECT length(cover) FROM tvs_board_meetings WHERE starts=0')->fetchColumn()===140000);

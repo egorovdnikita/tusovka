@@ -4,7 +4,7 @@ import {BottomSheet} from './sheets.jsx';
 import {compact} from './ui.jsx';
 import {Button} from './product.jsx';
 
-export async function copyEventText(value,notify,place=false){
+export async function copyEventText(value,notify){
   try{
     await navigator.clipboard.writeText(value);
   }catch{
@@ -24,17 +24,17 @@ export async function copyEventText(value,notify,place=false){
       last?.focus({preventScroll:true});
     }
   }
-  notify(place?'Место скопировано':'Ссылка скопирована',3000,place?'📍':'🔗');
+  notify('Ссылка скопирована',3000,'🔗');
   return true;
 }
 
-export function ManualCopy({value,close,place=false}){
-  const title=place?'Скопируй место':'Скопируй ссылку';
+export function ManualCopy({value,close}){
+  const title='Скопируй ссылку';
   return <BottomSheet label={title} close={close} centered={!compact.matches}>
     {hide=><section className="action-sheet event-manual">
-      <div className="illustration" aria-hidden="true"><FluentEmoji symbol={place?'📍':'🔗'}/></div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol="🔗"/></div>
       <h2>{title}</h2>
-      <textarea readOnly value={value} aria-label={place?'Место встречи':'Ссылка на встречу'}
+      <textarea readOnly value={value} aria-label="Ссылка на встречу"
         onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
       <Button family="neutral" fullWidth onClick={hide}>Закрыть</Button>
     </section>}

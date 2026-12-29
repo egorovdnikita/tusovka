@@ -71,6 +71,8 @@ final class Backup {
         self::ensure($db->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN)===['ok']);
         self::ensure($db->query('PRAGMA foreign_key_check')->fetch()===false);
         $db->query('SELECT id,email_hash,name,emoji FROM tvs_email_users LIMIT 0');
+        if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn())
+            $db->query('SELECT user_id,school FROM tvs_profile_schools LIMIT 0');
         $db->query('SELECT id,reason,member_id,meeting_id FROM tvs_board_reports LIMIT 0');
         foreach (self::transientTables($db) as $table) {
             self::ensure(!$db->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn());

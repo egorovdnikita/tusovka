@@ -50,6 +50,11 @@ const server=readFileSync('.data/reg/core.php','utf8');
 const ids=server.match(/const COMMUNITIES=\[([^\]]+)\]/)[1].split(',').map(id=>id.slice(1,-1));
 assert.deepEqual(ids,['all',...feeds.map(feed=>feed.id)]);
 assert.equal(feeds[0].name,'СВФУ');
+assert.deepEqual(feeds.filter(f=>f.section==='Вузы').slice(0,3).map(f=>f.id),['svfu','agatu','aguikki']);
+assert.deepEqual(feeds.filter(f=>f.section==='Колледжи').slice(0,3).map(f=>f.id),['ymk','ypk','yakit']);
+assert.match(read('src/feed.jsx'),/feeds\.filter\(place=>place\.section===section\)/);
+assert.doesNotMatch(read('src/location-picker.jsx')+read('src/editor.jsx'),/schoolForAddress|autoSchool|CommunityList|currentFeed/);
+assert.match(read('src/profile.jsx'),/<SchoolField choice=/);
 assert.ok(read('index.html').includes('<title>Тусовка · '+feeds[0].name+'</title>'));
 const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
 try{

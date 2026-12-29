@@ -45,7 +45,7 @@ export function CardFace({item,top,own=false,viewer}){
         </div>
         <h2>{top&&<><span role="img" aria-label="В топе"><FluentEmoji symbol="🔥"/></span>{' '}</>}{item.title}</h2>
         <div className="event-meta">
-          <Time item={item}/><span>·</span><span className="event-place">{item.shortPlace||item.place}</span>
+          <Time item={item}/>{'\u00a0· '}<span className="event-place">{item.place||item.shortPlace}</span>
         </div>
       </div>
   </>;

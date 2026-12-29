@@ -1,7 +1,7 @@
 import {enabled as emailEnabled} from './email.jsx';
 import {Avatar,Glyph} from './person.jsx';
 import {Button,EmptyState} from './product.jsx';
-import {createElement, Fragment, useLayoutEffect, useRef} from '../vendor/ui.js';
+import {createElement, Fragment, useLayoutEffect, useRef, useState} from '../vendor/ui.js';
 import {feeds} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
@@ -33,19 +33,30 @@ function CommunityTitle({current,open,toggle,profile,go}) {
   </div>;
 }
 
-export function CommunityList({current,select}) {
-  return <div className="communities">
-    {feeds.map((place,i)=><Fragment key={place.id}>
-      {place.section && feeds[i-1]?.section!==place.section && <h3>{place.section}</h3>}
-      <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={current.id===place.id} data-community={place.id}
-        title={current.id===place.id?'Обновить ленту':undefined}
-        onClick={()=>select(place)}>
-        <CommunityMark place={place}/>
-        <span>{place.name}{place.about && <small>{place.about}</small>}</span>
-        {current.id===place.id && <Glyph name="check-circle" size={24}/>}
-      </button>
-    </Fragment>)}
-  </div>;
+export function CommunityList({current,select,profile=false}) {
+  const [section,setSection]=useState(current?.section||'Вузы');
+  const tabs=useRef();
+  function show(group){
+    if(group===section)return;
+    tabs.current.closest('.school-scroll,#side').scrollTop=0;
+    setSection(group);
+  }
+  return <>
+    <div className="school-tabs" role="group" aria-label="Тип учебного заведения" ref={tabs}>
+      {['Вузы','Колледжи'].map(group=><Button key={group} size="xxs" family={section===group?'static':'neutral'}
+        className="chip" aria-pressed={section===group} onClick={()=>show(group)}>{group}</Button>)}
+    </div>
+    <div className="communities">
+      {feeds.filter(place=>place.section===section).map(place=>
+        <button key={place.id} type="button" data-appearance="ghost" data-box-control="" aria-pressed={current?.id===place.id}
+          data-community={place.id} title={!profile&&current?.id===place.id?'Обновить ленту':undefined}
+          onClick={()=>select(place)}>
+          <CommunityMark place={place}/>
+          <span>{place.name}{place.about && <small>{place.about}</small>}</span>
+          {current?.id===place.id && <Glyph name="check-circle" size={24}/>}
+        </button>)}
+    </div>
+  </>;
 }
 
 export function ChoiceRow({id,label,value,children}) {
@@ -67,7 +78,7 @@ export function ChoiceRow({id,label,value,children}) {
     if(!chip)return;
     const {left,right}=chip.getBoundingClientRect(),frame=bar.getBoundingClientRect();
     const delta=!value?-bar.scrollLeft:left<frame.left+32?left-frame.left-32:Math.max(0,right-frame.right+32);
-    // Сразу показываем выбранный вуз после возврата из поиска, даже в конце длинного ряда.
+    // Прокручиваем ряд до выбранной категории.
     if(!delta)return;
     const instant=Math.abs(delta)>bar.clientWidth/2||matchMedia('(prefers-reduced-motion: reduce)').matches;
     bar.scrollBy({left:delta,behavior:instant?'instant':'smooth'});

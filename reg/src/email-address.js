@@ -17,10 +17,10 @@ export function remainingTime(seconds){
   return [Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
 }
 
-// Пробелы нормализуем так же, как Accounts::details. Смена фото
-// не требует письма, для имени и эмодзи нужен код владельца.
-export function profileNeedsCode(original,name,emoji){
-  return !!original&&(original.name!==name.trim().replace(/\s+/gu,' ')||original.emoji!==emoji);
+// Первое «Знакомство» уже связано с подтверждённой почтой через pendingId.
+export function profileNeedsCode(original,name,emoji,school=original?.school,photoEdit=false){
+  return !!original&&(original.name!==name.trim().replace(/\s+/gu,' ')||original.emoji!==emoji||
+    (original.school||'')!==(school||'')||photoEdit);
 }
 
 // Код входа нельзя повторно использовать для редактирования, и наоборот.

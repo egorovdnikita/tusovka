@@ -30,7 +30,7 @@ foreach(['maіl.ru','mail.ru.',"mail.ru\n",'mail.ru@example.com'] as $bad)
 check(!$letters);
 foreach(['tvs_email_sends','tvs_email_challenges','tvs_email_users'] as $table)
     check(!(int)$db->query("SELECT COUNT(*) FROM $table")->fetchColumn());
-$details=['name'=>'Тест','emoji'=>'🐱','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$details=['name'=>'Тест','emoji'=>'🐱','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 foreach(['example.com','example.org','sub.example.net','example.info','example.ru','ya.ru','yandex.ru','rambler.ru','ro.ru'] as $i=>$domain){
     $email=mailbox('valid',$domain);
     check(Accounts::address(' '.strtoupper($email).' ')===$email);
@@ -51,9 +51,13 @@ rejectAs('expired',fn()=>$a->verify(['id'=>$id,'code'=>'123456']+$details,''));
 rejectAs('expired',fn()=>$a->profile($token,$details));
 check((int)$db->query('SELECT COUNT(*) FROM tvs_email_users')->fetchColumn()===9);
 $db->prepare('INSERT INTO tvs_email_users VALUES(?,?,?,?)')->execute([$hash,'existing','Тест','🐱']);
-check($a->current($token)['user']['id']==='existing');
+$legacy=$a->current($token)['user'];
+check($legacy['id']==='existing'&&$legacy['school']===null);
+rejectAs('verificationRequired',fn()=>$a->profile($token,['id'=>'existing','name'=>'Без кода','school'=>'agatu']));
 $entry=$a->start(['email'=>'old@example.com'],$ip);
-$new=$a->verify(['id'=>$entry['id'],'code'=>$last],'');
+// Устаревший клиент может прислать имя при входе. Такой код не меняет существующий профиль.
+$new=$a->verify(['id'=>$entry['id'],'code'=>$last,'name'=>'Другое имя','emoji'=>'🌼']+$details,'');
+check($new['user']===$legacy&&$a->current($token)['user']===$legacy);
 check(!$new['created']&&$new['user']['id']==='existing');
 check($a->current($token)['user']['id']==='existing'&&$letters===10);
 rejectAs('wait',fn()=>$a->requestRemoval(['email'=>'old@example.com','profileId'=>'existing'],$token,'192.0.2.2'));

@@ -44,6 +44,10 @@ export function MapControls({initial,onMove,draw}){
     if(moved)callbacks.current.onMove(center);
   }
   const zoom=factor=>move(origin,origin,factor);
+  function selectCenter(){
+    const {lat,lng}=view.current;
+    callbacks.current.onMove({lat,lng});
+  }
 
   useLayoutEffect(()=>{
     const node=canvas.current;
@@ -72,9 +76,6 @@ export function MapControls({initial,onMove,draw}){
       const unit=e.deltaMode===1?16:e.deltaMode===2?node.clientHeight:1;
       move(at,at,Math.exp(-e.deltaY*unit*.002));
     }
-    // Свайп по карте не должен одновременно тянуть нижнюю шторку.
-    const keepOpen=e=>e.stopPropagation();
-    node.addEventListener('touchstart',keepOpen,{passive:true});
     node.addEventListener('wheel',wheel,{passive:false});
     const observer=new ResizeObserver(schedule);
     observer.observe(node);
@@ -83,7 +84,6 @@ export function MapControls({initial,onMove,draw}){
     return ()=>{
       cancelAnimationFrame(frame);
       observer.disconnect();
-      node.removeEventListener('touchstart',keepOpen);
       node.removeEventListener('wheel',wheel);
       window.removeEventListener('resize',schedule);
       theme.removeEventListener('change',schedule);
@@ -110,7 +110,11 @@ export function MapControls({initial,onMove,draw}){
   }
   function end(e){
     if(!points.delete(e.pointerId))return;
-    if(tap.current&&e.type==='pointerup')move(offset(e));
+    if(tap.current&&e.type==='pointerup'){
+      const at=offset(e);
+      if(at.x||at.y)move(at);
+      else selectCenter();
+    }
     tap.current=null;
   }
   function keyboard(e){
@@ -121,11 +125,12 @@ export function MapControls({initial,onMove,draw}){
       move({x:direction[0]*step,y:direction[1]*step});
     }else if(e.key==='+'||e.key==='=')zoom(2);
     else if(e.key==='-')zoom(.5);
+    else if(e.key==='Enter'||e.key===' ')selectCenter();
     else return;
     e.preventDefault();
   }
   return <div className="map-surface">
-    <canvas ref={canvas} tabIndex={0} role="application" aria-label="Карта Якутска. Стрелки перемещают точку, плюс и минус меняют масштаб."
+    <canvas ref={canvas} tabIndex={0} role="application" aria-label="Карта Якутска. Стрелки перемещают точку, плюс и минус меняют масштаб, Enter выбирает центр."
       onKeyDown={keyboard} onPointerDown={start} onPointerMove={drag}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>
     <div className="map-zoom">

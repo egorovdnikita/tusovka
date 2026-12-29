@@ -6,6 +6,7 @@ import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {meetingLink} from './event-model.mjs';
 import {copyEventText,ManualCopy} from './event-copy.jsx';
+import {ShareIcons,Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
 
 function ReportReason({reason,selected,choose,busy}){
@@ -84,6 +85,7 @@ export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}){
     if(!await copyEventText(meetingLink(item,location.href),notify))setSheet('copy');
   }
   const items=[
+    {label:<Fragment>Поделиться<ShareIcons/></Fragment>,icon:'share',onClick:()=>setSheet('story')},
     {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
     {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
   ];
@@ -91,6 +93,7 @@ export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}){
   if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
   return <Fragment>
     <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>
+    {sheet==='story'&&item.listed&&<Story item={item} close={close}/>}
     {sheet==='report'&&<ReportSheet {...{item,report,mobile,notify,onLogin,close}}/>}
     {sheet==='copy'&&<ManualCopy value={meetingLink(item,location.href)} close={close}/>}
   </Fragment>;

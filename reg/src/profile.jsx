@@ -8,6 +8,8 @@ import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
 import {CreateButton} from './create-button.jsx';
 import {Meeting} from './cards.jsx';
+import {CommunityList,CommunityMark} from './feed.jsx';
+import {schoolById} from './communities.mjs';
 import {BottomSheet} from './sheets.jsx';
 import {Button,ContextMenu,InlineAlert,EmptyState,ActionBar,Notification} from './product.jsx';
 
@@ -65,6 +67,27 @@ function ResendButton({seconds,busy,send,early}){
 
 const alerts={address:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
 
+function SchoolField({choice,disabled,select}){
+  const [open,setOpen]=useState(false);
+  const label='Вуз или колледж';
+  return <>
+    <button type="button" className="float-field school-field" data-empty={!choice||undefined}
+      disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+      {choice&&<CommunityMark place={choice}/>}
+      <span>{choice?<><small>Лента новых встреч</small>{choice.name}</>:label}</span>
+      <Glyph name="alt-arrow-right" size={20}/>
+    </button>
+    {open&&<BottomSheet label={label} close={()=>setOpen(false)} centered={!compact.matches}>
+      {(_,exit)=><section className="school-picker">
+        <h2>{label}</h2>
+        <div className="school-scroll">
+          <CommunityList current={choice} profile select={place=>exit(()=>{select(place.id);setOpen(false);})}/>
+        </div>
+      </section>}
+    </BottomSheet>}
+  </>;
+}
+
 function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const original=useRef(initial).current;
   const registration=step==='intro',login=step==='email';
@@ -85,12 +108,15 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
   const active=useRef(0),running=useRef(false),redirectNotice=useRef();
-  const changingIdentity=profileNeedsCode(original,name,emoji);
+  const [school,setSchool]=useState(initial?.school||'');
+  const choice=schoolById(school);
+  const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
+  const changingIdentity=profileNeedsCode(original,name,emoji,school,photoEdit);
+  const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
   const missingConsent=registration&&(!agreement||!privacy);
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
@@ -140,7 +166,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         else input.current?.focus({preventScroll:true});
       }
       if(error.reason==='consent')clearConsent();
-      if((confirm&&['consent','name','emoji','image','changed','address'].includes(error.reason))||error.status===401){
+      if((confirm&&['consent','name','emoji','school','image','changed','address'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -158,7 +184,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   }
   function submit(e){
     e.preventDefault();
-    if(locked||missingConsent||!enabled||(!confirm&&waiting))return;
+    if(locked||incomplete||missingConsent||!enabled||(!confirm&&waiting))return;
     if(!confirm&&needsCode){
       if(challenge&&seconds&&challenge.email===email){
         setCode('');setNotice(null);setStep(targetStep);
@@ -181,9 +207,9 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         if(!email)throw Object.assign(Error('Проверь адрес почты'),{reason:'email'});
         await account.rememberEmail(initial.id,email);
         if(!current())return;
-        if(!photoEdit)return finish('Почта сохранена');
+        return finish('Почта сохранена');
       }
-      const details={name:name.trim(),emoji};
+      const details={name:name.trim(),emoji,school};
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
@@ -193,7 +219,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       }
       const {warning,user,created,reviewPhoto}=confirm
         ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,email)
-        :await account.change('profile',{id:initial?.id,...details},photo);
+        :await account.change('profile',details,photo);
       if(current()){
         setCode('');
         if(reviewPhoto&&!publishing)showStorageNotice(warning);
@@ -215,10 +241,10 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     </ActionBar>
   </form>;
 
-  const invalid=['email','address','limit','paused','name','consent'].includes(notice?.reason);
+  const invalid=['email','address','limit','paused','name','school','consent'].includes(notice?.reason);
   const label=waiting?'Повторить через '+remainingTime(seconds):login?
     (challenge&&seconds?'Продолжить':'Получить код'):
-    initial?(changingIdentity||(!photoEdit&&!restoreAddress&&notice?.reason!=='image')?'Продолжить':'Сохранить'):'Создать профиль';
+    initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration} data-saved={!!storageNotice}>
       {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
@@ -228,6 +254,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
             setName(e.target.value);setNotice(null);
           }}/>
+        <SchoolField choice={choice} disabled={locked} select={id=>{setSchool(id);setNotice(null);}}/>
       </>}
       {(login||initial)&&<FloatingField name="email" label={initial?'Почта профиля':'Напиши свою почту'}
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
@@ -254,7 +281,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       </Fragment>:<Fragment>
         {warning}
         <Button family="static" className="primary-pill" type="submit" loading={busy}
-          disabled={!enabled||locked||invalid||missingConsent||waiting||(needsCode&&!address.trim())||(!login&&!name.trim())}
+          disabled={!enabled||locked||invalid||missingConsent||waiting||(needsCode&&!address.trim())||incomplete}
           endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
       </Fragment>}
     </ActionBar>
@@ -301,13 +328,15 @@ function ProfileEvents({status,created,go}){
   </div>;
 }
 
-export function Profile({account,profile,created,go,newDraft,notify,step,setStep,status,finishProfile,publishing,resume}){
-  const user=account.user,person=user||profile;
+export function Profile({account,profile,created,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume}){
+  const user=account.user,person=user||profile,school=schoolById(user?.school);
   const editing=step==='account'||step==='editCode';
   if(step!=='view')return <ProfileForm key={editing&&user?user.id:step==='intro'?account.pendingId:'email'}
     initial={editing?user:null} {...{account,step,setStep,publishing}}
     finish={(warning,verified,created)=>{
       if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning,created);
+      const selected=schoolById(verified?.school);
+      if(selected&&selected.id!==user?.school)onSchool(selected);
       setStep('view');notify(warning||'Профиль обновлён');
     }}/>;
   return <section className="profile-body">
@@ -315,6 +344,7 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
       <div className="profile-summary">
         <Avatar person={person} large/>
         <h3>{person?<Author person={person}/>:'Гость'}</h3>
+        {school&&<span className="profile-school">{school.name}</span>}
         {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
           <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"

@@ -1,47 +1,47 @@
 import {createElement,Fragment,useEffect,useRef,useState,useLayoutEffect} from '../vendor/ui.js';
-import {compact,FloatingField} from './ui.jsx';
+import {FloatingField} from './ui.jsx';
 import {Button,ActionBar,Notification} from './product.jsx';
-import {BottomSheet} from './sheets.jsx';
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {Glyph} from './person.jsx';
-import {CommunityMark,ChoiceRow} from './feed.jsx';
-import {schools} from './communities.mjs';
 import {MapControls} from './map-controls.jsx';
 import {cityPainter} from './city-draw.mjs';
 import {cityData,pinLabel,withinCity,mapCenter,searchCity,findPoint} from './city.mjs';
-import {schoolForAddress} from './location.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 
-function MapPanel({value,point,confirmed,select}){
-  const [atlas,setAtlas]=useState(null),[retry,setRetry]=useState(0);
-  const [position,move]=useState(null);
+// Каталог нужен и без графики. Слой карты не пересобираем при каждом поиске.
+function useAtlas(){
+  const [city,setCity]=useState(),[draw,setDraw]=useState(),[attempt,setAttempt]=useState(0);
   useEffect(()=>{
     let active=true;
-    Promise.all([cityData('cityCatalog'),cityData('cityMap')]).then(([city,layers])=>{
+    const catalog=cityData('cityCatalog');
+    catalog.then(data=>{if(active)setCity(data);},()=>{if(active)setCity(null);});
+    Promise.all([catalog,cityData('cityMap')]).then(([data,layers])=>{
       if(!active)return;
-      const start=point||mapCenter(city,value)||{lat:62.0272,lng:129.7322};
-      setAtlas({city,draw:cityPainter(layers,city.osm),start});
-    }).catch(()=>{if(active)setAtlas(false);});
+      const paint=cityPainter(layers,data.osm);
+      setDraw(()=>paint);
+    }).catch(()=>{if(active)setDraw(null);});
     return ()=>{active=false;};
-  },[retry]);
-  if(atlas===false)return <div className="map-state" role="status">Карта не загрузилась
-    <Button family="neutral" onClick={()=>{setAtlas(null);setRetry(v=>v+1);}}>Повторить</Button>
+  },[attempt]);
+  function retry(){
+    if(!city)setCity(undefined);
+    setDraw(undefined);
+    setAttempt(v=>v+1);
+  }
+  return {city,draw,retry};
+}
+
+function MapPanel({city,draw,retry,place,point,move,outside}){
+  if(draw===null)return <div className="map-state" role="status">Карта не загрузилась
+    <Button family="neutral" onClick={retry}>Повторить</Button>
   </div>;
-  if(!atlas)return <div className="map-state" role="status" aria-label="Загрузка карты"><span className="spinner"/></div>;
-  const target=position||atlas.start;
-  const inside=withinCity(atlas.city,target);
-  const ready=inside&&!!(point||position);
-  const full=target.lat.toFixed(6)+', '+target.lng.toFixed(6);
-  const place=pinLabel(atlas.city,value,point,target,confirmed);
-  const prompt=inside?'Укажи точку на карте':'Выбери точку в Якутске';
-  return <div className="city-map">
-    <div className="map-frame">
-      <MapControls initial={atlas.start} onMove={move} draw={atlas.draw}/>
-      <span className="map-pin"><Glyph name="map-point" size={40}/></span>
-      <a className="map-credit" href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
-    </div>
-    <div className="pin-description">{ready?place:prompt}<small>{ready&&!place.includes(full)?full:'Перемести карту или нажми на нужное место'}</small></div>
-    <Button fullWidth disabled={!ready} onClick={()=>select(place,target)}>Выбрать точку</Button>
-  </div>;
+  if(!draw)return <div className="map-state" role="status" aria-label="Загрузка карты"><span className="spinner"/></div>;
+  const start=point||mapCenter(city,place)||{lat:62.0272,lng:129.7322};
+  return <>
+    <MapControls initial={start} onMove={move} draw={draw}/>
+    <span className="map-pin"><FluentEmoji symbol="📍"/></span>
+    {outside&&<span className="map-warning" role="status">Выбери точку в Якутске</span>}
+    <a className="map-credit" href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+  </>;
 }
 
 export function PlaceSummary({value,edit}){
@@ -77,37 +77,23 @@ function PlaceSuggestions({options,active,pick,city,retry}){
   </div>;
 }
 
-function SchoolRows({value,select}){
-  return <>{['Вузы','Колледжи'].map(section=>
-    <ChoiceRow key={section} label={section} value={value}>
-      {schools.filter(s=>s.section===section).map(school=>
-        <Button key={school.id} size="xxs" family="neutral" className="chip" data-community={school.id}
-          aria-pressed={value===school.id} title={school.about} startIcon={<CommunityMark place={school}/>}
-          onClick={()=>select(value===school.id?'all':school.id)}>{school.name}</Button>)}
-    </ChoiceRow>)}</>;
-}
-
-// Только «Сохранить» меняет родительскую форму. У поиска и карты свой шаг истории.
-export function AddressPage({value,page,open,feed,save,hidden}){
+// В истории отдельный шаг только у поиска. Родитель получает адрес по «Сохранить».
+export function AddressPage({value,page,open,save,hidden}){
   const [draft,setDraft]=useState(value);
   const [query,setQuery]=useState(value.place);
   const [active,setActive]=useState(-1);
   const [error,setError]=useState(null);
-  const [city,setCity]=useState();
+  const [outside,setOutside]=useState(false);
+  const {city,draw,retry}=useAtlas();
   const form=useRef();
+  const anchor=useRef({place:value.place,point:value.point});
   const search=page==='search';
-  const {place,point,directions,school}=draft;
-  const community=school??schoolForAddress(city,place,point);
-  const results=search?searchCity(city,query,feed,40):[];
-  useEffect(()=>{
-    if(city!==undefined)return;
-    let alive=true;
-    cityData('cityCatalog').then(data=>{if(alive)setCity(data);}).catch(()=>{if(alive)setCity(null);});
-    return ()=>{alive=false;};
-  },[city]);
+  const {place,point,directions}=draft;
+  const results=search?searchCity(city,query,'all',40):[];
   useLayoutEffect(()=>{
     if(hidden)return;
     const input=form.current.elements.place;
+    form.current.querySelector('.address-fields').scrollTop=0;
     setError(null);
     if(search){
       input.focus({preventScroll:true});
@@ -125,6 +111,7 @@ export function AddressPage({value,page,open,feed,save,hidden}){
   function begin(){
     if(page!=='address')return;
     change(place);
+    setOutside(false);
     open('search');
   }
   function validStreet(text){
@@ -140,10 +127,27 @@ export function AddressPage({value,page,open,feed,save,hidden}){
     if(!validStreet(next))return;
     const changed=place.trim()!==next;
     const pin=coords===undefined?(changed?findPoint(city,next):point):coords;
-    setDraft({...draft,place:next,point:normalizePoint(pin),
-      directions:changed&&place.trim()?{}:directions,school:changed&&school==='all'?undefined:school});
+    anchor.current={place:next,point:normalizePoint(pin)};
+    setDraft({...anchor.current,directions:changed&&place.trim()?{}:directions});
     change(next);
     history.back();
+  }
+  function move(target){
+    const pin=normalizePoint(target);
+    setError(null);
+    const inside=pin&&withinCity(city,pin);
+    setOutside(!inside);
+    if(!inside)return;
+    // Сравниваем с выбранным зданием, а не с предыдущим пикселем перетаскивания.
+    const source=anchor.current;
+    const name=pinLabel(city,source.place,source.point,pin,!!source.place);
+    setDraft(prev=>({place:name,point:pin,directions:prev.place&&prev.place!==name?{}:prev.directions}));
+  }
+  function removePin(){
+    const text=place.startsWith('Точка на карте · ')?'':place;
+    anchor.current={place:text,point:null};
+    setOutside(false);
+    setDraft({...anchor.current,directions:text?directions:{}});
   }
   function pick(row){
     if(!row.street){accept(row.value,row.point);return;}
@@ -176,15 +180,10 @@ export function AddressPage({value,page,open,feed,save,hidden}){
   function submit(event){
     event.preventDefault();
     if(search){finishQuery();return;}
-    if(page!=='address'||!validStreet(place.trim()))return;
-    if(community==='all'){
-      setError({message:'Выбери вуз или колледж',emoji:'📍'});
-      form.current.querySelector('.choice-row button')?.focus();
-      return;
-    }
+    if(page!=='address'||outside||!validStreet(place.trim()))return;
     const details=normalizeDirections(directions);
     if(!details){setError({message:'Проверь данные адреса',emoji:'📍'});return;}
-    save({...draft,community,directions:details});
+    save({place,point,directions:details});
   }
   function detail(name,label,maxLength){
     return <FloatingField name={name} label={label} maxLength={maxLength} autoComplete="off"
@@ -194,34 +193,27 @@ export function AddressPage({value,page,open,feed,save,hidden}){
   return <form id="form" data-stage="address" data-searching={search} tabIndex={-1} ref={form}
     noValidate hidden={hidden} onKeyDown={keyDown} onSubmit={submit}>
     <div className="creation-fields address-fields form-scroll">
-      <FloatingField name="place" className="address-input" label="Улица и дом" value={search?query:place}
-        showLabel={!search} autoComplete="off" maxLength={120} enterKeyHint="done" role="combobox"
-        aria-autocomplete="list" aria-expanded={search} aria-controls={search?'place-suggestions':undefined}
-        aria-activedescendant={results[active]?'suggestion-'+active:undefined}
-        onFocus={begin} onChange={e=>change(e.target.value)}
-        action={search&&query.trim()?<button type="submit" className="accept-place" aria-label="Применить адрес">
-          <Glyph name="check" size={24}/></button>:null}/>
-      {search?<PlaceSuggestions options={results} active={active} pick={pick} city={city} retry={()=>setCity(undefined)}/>:<>
-        <div className="pair">{detail('entrance','Подъезд',12)}{detail('floor','Этаж',12)}</div>
-        {detail('room','Комната или кабинет',40)}
-        <div className="creation-tags">
-          <Button family="neutral" className="chip" size="xxs" aria-haspopup="dialog" aria-expanded={page==='map'}
-            startIcon={<Glyph name="map-point" size={20}/>} onClick={()=>open('map')}>
-            {point?'Уточнить точку':'На карте'}
-          </Button>
-          {point&&<button type="button" className="remove-pin" aria-label="Убрать точку с карты"
-            onClick={()=>setDraft({...draft,point:null})}><Glyph name="close" size={18}/></button>}
-        </div>
-        <SchoolRows value={community} select={id=>{setDraft({...draft,school:id});setError(null);}}/>
-      </>}
+      {!search&&<div className="map-frame">
+        <MapPanel city={city} draw={draw} retry={retry} place={place} point={point} move={move} outside={outside}/>
+      </div>}
+      <div className="address-panel">
+        <FloatingField name="place" className="address-input" label="Улица и дом" value={search?query:outside?'':place}
+          showLabel={!search} autoComplete="off" maxLength={120} enterKeyHint="done" role="combobox"
+          aria-autocomplete="list" aria-expanded={search} aria-controls={search?'place-suggestions':undefined}
+          aria-activedescendant={results[active]?'suggestion-'+active:undefined}
+          onFocus={begin} onChange={e=>change(e.target.value)}
+          action={search?query.trim()&&<button type="submit" className="accept-place" aria-label="Применить адрес">
+            <Glyph name="check" size={24}/></button>:point&&!outside&&<button type="button" className="remove-pin"
+            aria-label="Убрать точку с карты" title="Убрать точку с карты" onClick={removePin}>
+            <Glyph name="close" size={18}/></button>}/>
+        {search?<PlaceSuggestions options={results} active={active} pick={pick} city={city} retry={retry}/>:<>
+          <div className="pair">{detail('entrance','Подъезд',12)}{detail('floor','Этаж',12)}</div>
+          {detail('room','Комната или кабинет',40)}
+        </>}
+      </div>
     </div>
     {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
     {!search&&<ActionBar className="form-actions"><Button className="primary-pill" type="submit"
-      startIcon={<Glyph name="check" size={24}/>} disabled={!place.trim()}>Сохранить</Button></ActionBar>}
-    {page==='map'&&<BottomSheet label="Точка на карте" centered={!compact.matches} close={()=>history.back()}>
-      {(hide,exit)=><section className="location-sheet"><h2>Точка на карте</h2>
-        <MapPanel value={place} point={point} confirmed={!!place} select={(label,pin)=>exit(()=>accept(label,pin))}/>
-      </section>}
-    </BottomSheet>}
+      startIcon={<Glyph name="check" size={24}/>} disabled={outside||!place.trim()}>Сохранить</Button></ActionBar>}
   </form>;
 }

@@ -11,44 +11,52 @@ function denied(int $status,Closure $fn):void {
 $db=new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON');
 foreach(['profile','schema'] as $name)$db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
-$box=[];
-$a=new Accounts($db,str_repeat('test-only',4),80,static function($addr,$code,$delete)use(&$box){$box[]=[$code,$delete];});
+$box=[];$editCode='';
+$a=new Accounts($db,str_repeat('test-only',4),80,static function($addr,$code,$delete,$editing)use(&$box,&$editCode){
+    if ($editing) $editCode=$code;
+    else $box[]=[$code,$delete];
+});
 $b=new Board($db,$a);
 $ip='192.0.2.3';
 $login=function($name)use($a,&$box,$ip){
     $id=$a->start(['email'=>mailbox($name)],$ip)['id'];
     [$code,$deleting]=end($box);
     check(!$deleting);
-    return $a->verify(compact('id','code','name')+['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+    return $a->verify(compact('id','code','name')+['school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $x=$login('first');$y=$login('second');
 $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
     in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'',$ip);
 // Две сессии одного владельца и чужой профиль. Картинка — рисунок из тестового canvas.
 $image='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-$edit=['id'=>$x['user']['id'],'name'=>'first','emoji'=>$x['user']['emoji']];
+$edit=['id'=>$x['user']['id'],'school'=>'svfu','name'=>'first','emoji'=>$x['user']['emoji']];
 $upload=$edit+['syncPhoto'=>true,'profilePhoto'=>$image,'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0];
 check(parseRequest('/auth-api/profile',json_encode($upload,JSON_UNESCAPED_SLASHES))===$upload);
 denied(413,fn()=>parseRequest('/auth-api/start',json_encode($upload)));
 denied(413,fn()=>parseRequest('/auth-api/profile',json_encode(['extra'=>str_repeat('z',4096)]+$upload)));
 denied(409,fn()=>$a->profile($y['token'],$upload));
-denied(400,fn()=>$a->profile($x['token'],$edit+['profilePhoto'=>$image]));
-denied(400,fn()=>$a->profile($x['token'],$edit+['avatarConsent'=>Accounts::AVATAR]));
-denied(400,fn()=>$a->profile($x['token'],['profilePhoto'=>str_repeat('x',5000)]+$upload));
-denied(422,fn()=>$a->profile($x['token'],['photoPrivacy'=>'old']+$upload));
+denied(403,fn()=>$a->profile($x['token'],$upload));
+$verified=static function(array $fields)use($a,$db,$x,&$editCode){
+    unset($fields['id']);
+    return confirmedEdit($a,$db,$x,mailbox('first'),$fields,$editCode);
+};
+denied(400,fn()=>$verified($edit+['profilePhoto'=>$image]));
+denied(400,fn()=>$verified($edit+['avatarConsent'=>Accounts::AVATAR]));
+denied(400,fn()=>$verified(['profilePhoto'=>str_repeat('x',5000)]+$upload));
+denied(422,fn()=>$verified(['photoPrivacy'=>'old']+$upload));
 check(!isset($a->current($x['token'])['user']['photo']));
-$stored=$a->profile($x['token'],$upload)['user'];
+$stored=$verified($upload)['user'];
 check($stored['photo']===$image&&$stored['syncedPhoto']&&$stored['photoRevision']===1);
 check(empty($stored['publicPhoto'])&&!isset($stored['avatarAcceptedAt']));
 check(!isset($a->current($y['token'])['user']['photo']));
 check(!isset($a->current('')['user']['photo']));
-check($a->profile($x['token'],$edit)['user']['photo']===$image);
+check($verified($edit)['user']['photo']===$image);
 $off=$edit+['syncPhoto'=>false,'photoRevision'=>1];
-denied(422,fn()=>$a->profile($x['token'],$off+['avatarConsent'=>Accounts::AVATAR]));
-check(!isset($a->profile($x['token'],$off)['user']['photo']));
-denied(409,fn()=>$a->profile($x['token'],$upload));
+denied(422,fn()=>$verified($off+['avatarConsent'=>Accounts::AVATAR]));
+check(!isset($verified($off)['user']['photo']));
+denied(409,fn()=>$verified($upload));
 $allow=['avatarConsent'=>Accounts::AVATAR];
-$public=$a->profile($x['token'],['photoRevision'=>2]+$upload+$allow)['user'];
+$public=$verified(['photoRevision'=>2]+$upload+$allow)['user'];
 check($public['publicPhoto']===true&&$public['photoRevision']===3&&$public['avatarConsent']===Accounts::AVATAR);
 check(!isset($a->current($y['token'])['user']['publicPhoto']));
 check(!isset($a->current($x['token'],false)['user']['publicPhoto']));
@@ -62,8 +70,8 @@ $previous='9a5a207ba5fe53ee0cccd3a075c177ec2cb4488916b27fece328a645a3819fea';
 $accepted=$public['avatarAcceptedAt']-3600;
 $db->prepare('UPDATE tvs_avatar_consents SET avatar_version=?,accepted_at=? WHERE user_id=?')
     ->execute([$previous,$accepted,$edit['id']]);
-denied(422,fn()=>$a->profile($x['token'],['photoRevision'=>3,'avatarConsent'=>$previous]+$upload));
-$preserved=$a->profile($x['token'],$edit)['user'];
+denied(422,fn()=>$verified(['photoRevision'=>3,'avatarConsent'=>$previous]+$upload));
+$preserved=$verified($edit)['user'];
 check($preserved['publicPhoto']===true&&$preserved['photoRevision']===3&&$preserved['photo']===$image);
 check($preserved['avatarConsent']===$previous&&$preserved['avatarAcceptedAt']===$accepted);
 check($a->avatarAcceptedAt($edit['id'],3)===$accepted&&$a->avatarAcceptedAt($edit['id'],2)===null);
@@ -78,10 +86,10 @@ check(!isset($a->current($x['token'])['user']['photo'])&&$a->avatarAcceptedAt($e
 $db->rollBack();
 $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
-$save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'all','listed'=>true,
+$save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'svfu','district'=>null,'listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'pixels'=>base64_encode(str_repeat('p',256*256*3)),'avatar'=>base64_encode(str_repeat('a',96*96*3))];
-$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3,'district'=>'center',
+$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3,
     'entrance'=>'2а','floor'=>'0','room'=>'owner-only','point'=>['lat'=>62.10101,'lng'=>129.523456]]+$save+$own;
 denied(400,fn()=>$call(['avatarRevision'=>'3']+$draft,$x));
 denied(400,fn()=>$call(['avatar'=>'']+$draft,$x));
@@ -89,19 +97,24 @@ denied(409,fn()=>$call(['avatarRevision'=>1]+$draft,$x));
 denied(409,fn()=>$call($other+$draft,$y));
 $first=$call($draft,$x)['id'];
 // Замена даже на те же байты без отдельного согласия не переносит разрешение.
-$private=$a->profile($x['token'],['photoRevision'=>3]+$upload)['user'];
+$private=$verified(['photoRevision'=>3]+$upload)['user'];
 check($private['photoRevision']===4&&empty($private['publicPhoto']));
 check(!isset($private['avatarConsent'])&&!isset($private['avatarAcceptedAt'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 check($call($draft,$x)['id']===$first);
 check($call(['op'=>'avatar','id'=>$first],null)['pixels']===$save['avatar']);
-$next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','district'=>'gagarin']+$draft;
+$next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0']+$draft;
 denied(409,fn()=>$call($next,$x));
 denied(409,fn()=>$call(['avatarRevision'=>4]+$next,$x));
-$a->profile($x['token'],['photoRevision'=>4]+$upload+$allow);
+$verified(['photoRevision'=>4]+$upload+$allow);
 $second=$call(['avatarRevision'=>5]+$next,$x)['id'];
 // Старый клиент отдельно передавал публичное изображение без ревизии.
-$third=$call(['draftId'=>$draft['draftId'],'district'=>'auto','room'=>'other-only','point'=>['lat'=>62,'lng'=>129.6]]+$other+$save,$y)['id'];
+$third=$call(['draftId'=>$draft['draftId'],'room'=>'other-only','point'=>['lat'=>62,'lng'=>129.6]]+$other+$save,$y)['id'];
+// Моделируем прежние районные записи для проверки выгрузки и очистки.
+$db->exec('CREATE TABLE tvs_board_districts (meeting_id TEXT PRIMARY KEY NOT NULL
+    REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,district TEXT NOT NULL)');
+foreach ([$first=>'center',$second=>'gagarin',$third=>'auto'] as $meeting=>$district)
+    $db->prepare('INSERT INTO tvs_board_districts VALUES (?,?)')->execute([$meeting,$district]);
 $export=['op'=>'export']+$own;
 $stop=['op'=>'stop','id'=>$first]+$own;
 $all=['op'=>'stopAll']+$own;
@@ -140,6 +153,7 @@ foreach ($copy['meetings'] as $item) {
 }
 check(!str_contains(json_encode($call(['op'=>'export']+$other,$y)),'owner-only'));
 check($copy['meetings'][0]['stopped']>0&&$copy['registration']['accepted_at']>0);
+check($copy['profile']['school']==='svfu');
 check($copy['profile']['avatarConsent']===Accounts::AVATAR&&$copy['profile']['photoRevision']===5);
 check(count($copy['reports'])===1&&$copy['reports'][0]['meeting_id']===$third&&$copy['reactions']===[$third]);
 check(!preg_match('/second|email_hash|proof|token|source|member_id|pixels|owner_id/',json_encode($copy)));
@@ -177,6 +191,7 @@ check($call($export,$x)===$copy);
 $db->exec('DROP TRIGGER fail');
 check($call($remove,$x)===['removed'=>true]);
 check($a->photo($edit['id'])===[]);
+check($db->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===[$y['user']['id']=>'svfu']);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 denied(401,fn()=>$call($remove,$x));
 check(!$a->current($secondSession['token'])['user']&&!$a->current($x['token'])['user']);

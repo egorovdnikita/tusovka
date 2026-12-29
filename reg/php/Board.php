@@ -4,7 +4,6 @@ declare(strict_types=1);
 // Имя и эмодзи берутся из профиля.
 final class Board {
     use Moderation, Participation;
-    private const COMMUNITIES=['all','__SCHOOL_IDS__'];
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
     public function __construct(private PDO $db, private Accounts $accounts) {}
     private function query(string $sql, ...$args): PDOStatement {
@@ -28,7 +27,7 @@ final class Board {
         if ($b===false || strlen($b)!==3*$side*$side) throw new ApiError(400,'image');
         return $b;
     }
-    // Таблица появляется с первым явно выбранным районом. Чтение не меняет старые базы.
+    // Районы остаются только у ранее опубликованных встреч.
     private function districtColumn():string {
         return $this->hasTable('tvs_board_districts')?
             '(SELECT district FROM tvs_board_districts d WHERE d.meeting_id=m.id) AS district':'NULL AS district';
@@ -124,7 +123,7 @@ final class Board {
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
     }
-    private function publish(string $owner,array $a):array {
+    private function publish(string $owner,?string $school,array $a):array {
         $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
@@ -139,9 +138,7 @@ final class Board {
             throw new ApiError(400,'fields');
         $community=$a['community']??null;
         $district=$a['district']??null;
-        $legacy=!array_key_exists('district',$a)&&in_array($community,self::DISTRICTS,true);
-        if (!$legacy&&!in_array($community,self::COMMUNITIES,true)) throw new ApiError(400,'fields');
-        if ($district!==null&&!in_array($district,self::DISTRICTS,true)) throw new ApiError(400,'fields');
+        $currentFeed=$school!==null&&$community===$school&&$district===null;
         $local=$this->text($a['date']??null,10).' '.$this->text($a['time']??null,5);
         $start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$local,new DateTimeZone('+09:00'));
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
@@ -152,13 +149,18 @@ final class Board {
         if ($prior) {
             // После потери ответа идентичный повтор безопасен. Другую редакцию не выдаём за сохранённую.
             $item=$this->get($owner,$prior['id']);
-            if (self::audience($prior['community'],$item['district'])!==self::audience($community,$district)
+            // При смене учебного заведения возвращаем прежнюю публикацию даже по новому выбору.
+            $sameFeed=$currentFeed||(is_string($community)&&($district===null||is_string($district))
+                &&self::audience($prior['community'],$item['district'])===self::audience($community,$district));
+            if (!$sameFeed
                 || $item['point']!==self::pointDegrees($point)
                 || $this->storedDirections($prior['id'])!==$directions
                 || [$prior['title'],$prior['place'],(int)$prior['starts'],$prior['cover'],$prior['avatar'],$item['theme']]
                 !==[$title,$place,$start->getTimestamp(),$cover,$avatar,$theme]) $item['draftConflict']=true;
             return $item;
         }
+        // Клиент подтверждает ожидаемую ленту. Новую публикацию привязывает сервер.
+        if (!$currentFeed) throw new ApiError(409,'school');
         // Прежние клиенты отправляют самостоятельно выбранное изображение без ревизии.
         // Новый клиент ссылается на разрешённую фотографию из серверного профиля.
         if (array_key_exists('avatarRevision',$a)) {
@@ -170,16 +172,11 @@ final class Board {
         if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
         $id=bin2hex(random_bytes(16));
         $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
-            VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
+            VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school,$cover,$avatar);
         if ($theme!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, theme TEXT NOT NULL)');
             $this->query('INSERT INTO tvs_board_themes(meeting_id,theme) VALUES(?,?)',$id,$theme);
-        }
-        if ($district!==null) {
-            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_districts (
-                meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, district TEXT NOT NULL)');
-            $this->query('INSERT INTO tvs_board_districts(meeting_id,district) VALUES(?,?)',$id,$district);
         }
         if ($point!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_points (
@@ -205,7 +202,7 @@ final class Board {
             original_start INTEGER NOT NULL, stopped INTEGER NOT NULL)');
     }
 
-    private function personal(array $a,string $owner):array {
+    private function personal(array $a,string $owner,?string $school):array {
         $op=$a['op'];
         $this->fields($a,$op==='stop'?['op','profileId','id']:['op','profileId']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
@@ -226,7 +223,7 @@ final class Board {
             }
             unset($meeting);
             return [
-                'profile'=>$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
+                'profile'=>['school'=>$school]+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
                 'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
                     FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
                 'meetings'=>$meetings,
@@ -303,11 +300,11 @@ final class Board {
         if ($op==='list') return $this->get($viewer);
         if (in_array($op,['stop','stopAll','export'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
-            return $this->personal($a,$viewer);
+            return $this->personal($a,$viewer,$user['school']);
         }
         if ($op==='save') {
             if (!$viewer) throw new ApiError(401,'profile');
-            return $this->publish($viewer,$a);
+            return $this->publish($viewer,$user['school'],$a);
         }
         $id=$a['id']??null;
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');

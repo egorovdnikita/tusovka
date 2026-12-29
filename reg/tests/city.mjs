@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync,gzipSync} from 'node:zlib';
 import {directory,searchCity,findPoint,nearestHouse,pinLabel,withinCity,cityData} from '../src/city.mjs';
-import {schoolForAddress} from '../src/location.mjs';
 
 const base='.data/reg/web/';
 const files=Object.fromEntries(readdirSync(base).map(f=>[f,readFileSync(base+f,'utf8')]));
@@ -25,7 +24,6 @@ assert.equal(first('Кулаков').street,true);
 for(const raw of ['Кулаковского 42','Кулаковского, д. 42','ул. Кулаковского 42','Якутск, улица Кулаковского, 42']){
   const {value,point}=first(raw);
   assert.equal(value,'улица Кулаковского, 42');
-  assert.equal(schoolForAddress(city,value),'svfu');
   assert.deepEqual(findPoint(city,value),point);
   assert.equal(withinCity(city,point),true);
   assert.equal(nearestHouse(city,point),value);
@@ -35,8 +33,9 @@ for(const raw of ['Кулаковского 42','Кулаковского, д. 4
 assert.equal(first('Кулаковского 42/1').value,'улица Кулаковского, 42/1');
 assert.equal(first('50 лет Советской Армии 23').value,'улица 50 лет Советской Армии, 23');
 assert.equal(first('пр-т Ленина 5 к. 1').value,'проспект Ленина, 5 к. 1');
-assert.equal(schoolForAddress(city,first('Ленина 5').value),'ypk');
-assert.equal(schoolForAddress(city,first('ул. Ленина 5').value),'all');
+assert.equal(first('Ленина 5').value,'проспект Ленина, 5');
+assert.equal(first('ул. Ленина 5').value,'улица Ленина, 5');
+assert.notDeepEqual(first('Ленина 5').point,first('ул. Ленина 5').point);
 assert.equal(findPoint(city,'улица Ленина, 5'),null);
 assert.equal(withinCity(city,{lat:61.78,lng:129.4}),false);
 assert.equal(first('ГУК').name,'Главный учебный корпус СВФУ');

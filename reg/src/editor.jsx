@@ -11,7 +11,6 @@ import {FloatingField} from './ui.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 import {EntryRow} from './create-button.jsx';
 import {AddressPage,PlaceSummary} from './location-picker.jsx';
-import {schools} from './communities.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 import {firstStage,canAdvance} from './creation.js';
 
@@ -36,6 +35,7 @@ function ScheduleField({type,label,value,onChange,compact,...props}) {
 // Если нужно исправить данные или подождать, повторная публикация
 // недоступна до изменения поля или закрытия сообщения об ошибке.
 function formWarning(reason){
+  if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
   if(reason==='changed')return {emoji:'📷',message:'Аватар изменился. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};
@@ -53,7 +53,7 @@ function PublicationNote(){
   </div>;
 }
 
-export function Editor({currentFeed,editorPage,openEditorPage,publish,discardConflict,hidden,seed={},backRef}) {
+export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden,seed={},backRef}) {
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
   const draftOnly=!emailEnabled;
@@ -63,9 +63,7 @@ export function Editor({currentFeed,editorPage,openEditorPage,publish,discardCon
   const manual=useRef(new Set(seed.draftId?['date','time','place']:[]));
   const formRef=useRef();
   const [address,setAddress]=useState(()=>({
-    place:seed.place||'',point:normalizePoint(seed.point),directions:normalizeDirections(seed)||{},
-    school:seed.draftId&&!seed.autoSchool&&schools.some(s=>s.id===seed.community)?seed.community:undefined,
-    community:schools.find(s=>s.id===seed.community)?.id||'all'
+    place:seed.place||'',point:normalizePoint(seed.point),directions:normalizeDirections(seed)||{}
   }));
   const placeName=address.place;
   const onAddress=!!editorPage;
@@ -122,7 +120,6 @@ export function Editor({currentFeed,editorPage,openEditorPage,publish,discardCon
     }
     if(stage==='place'){openEditorPage('address');return;}
     if(review){
-      if(!schools.some(s=>s.id===address.community)){openEditorPage('address');return;}
       if(event.nativeEvent.submitter)create();
       return;
     }
@@ -150,8 +147,7 @@ export function Editor({currentFeed,editorPage,openEditorPage,publish,discardCon
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
-      await publish({...details,theme,community:address.community,autoSchool:!address.school,
-        district:null,point:address.point,...address.directions});
+      await publish({...details,theme,point:address.point,...address.directions});
     } catch(error) {
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
@@ -164,7 +160,7 @@ export function Editor({currentFeed,editorPage,openEditorPage,publish,discardCon
       onChange={value=>{manual.current.add('time');setTime(value);}}/>
   </div>;
   if(onAddress)return <AddressPage key="address" value={address} page={editorPage} open={openEditorPage}
-    feed={currentFeed} hidden={hidden} save={saveAddress}/>;
+    hidden={hidden} save={saveAddress}/>;
   const attached=!!photo&&!pendingPhoto;
   return <form id="form" data-stage={stage} data-conflict={!!conflict} aria-busy={busy} hidden={hidden} ref={formRef}
     noValidate onSubmit={submit} onKeyDown={onKeyDown} onInput={()=>setError(null)}>

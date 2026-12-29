@@ -8,4 +8,6 @@
 - [Microsoft Fluent UI Emoji](https://github.com/microsoft/fluentui-emoji/tree/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets) — 3D.
 - [Лицензия Microsoft](../../assets/Fluent-Emoji-LICENSE.txt).
 
+На карте используется [Round pushpin 3D](https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Round%20pushpin/3D/round_pushpin_3d.png) с локальной CSS-анимацией.
+
 Сопоставление с системными символами задаёт icons.json. Сборка включает графику в стили. В браузере нет обращений к внешним источникам. В отдельную страницу документов входит только значок конверта.

@@ -5,6 +5,17 @@ import {Button,IconButton,InlineAlert} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {compact} from './ui.jsx';
 import {BottomSheet} from './sheets.jsx';
+import instagram from './icons/instagram-share.svg';
+import telegram from './icons/telegram-share.svg';
+import whatsapp from './icons/whatsapp-share.svg';
+
+export function ShareIcons(){
+  return <span className="share-icons" aria-hidden="true">
+    <span><img src={instagram} alt=""/></span>
+    <span><img src={telegram} alt=""/></span>
+    <span className="whatsapp"><img src={whatsapp} alt=""/></span>
+  </span>;
+}
 
 function initialStory(){
   return {manual:!navigator.share||!navigator.canShare};

@@ -27,7 +27,7 @@ $login=function(string $label,string $name)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
     $id=$accounts->start(['email'=>mailbox($label,'example.com')],'192.0.2.1')['id'];
     return $accounts->verify(['id'=>$id,'code'=>$box,'name'=>$name,'emoji'=>'📋',
-        'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+        'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $host=$login('host','Организатор');
 $guest=$login('member',str_repeat('Я',40));
@@ -35,7 +35,7 @@ $other=$login('other','Участник');
 $hostId=$host['user']['id'];
 $guestId=$guest['user']['id'];
 $otherId=$other['user']['id'];
-$save=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Встреча','place'=>'Парк','community'=>'all',
+$save=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Встреча','place'=>'Парк','community'=>'svfu','district'=>null,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),'listed'=>true,'profileId'=>$hostId];
 $where=['entrance'=>'door-only','floor'=>'floor-only','room'=>'room-only'];
 $card=$board->handle($where+$save,$host['token']);
@@ -93,14 +93,14 @@ denied(400,fn()=>$public($person['publicId']));
 denied(404,fn()=>$public($guestKey));
 // Частная картинка профиля никогда не выдаётся в списке.
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-$accounts->profile($guest['token'],['id'=>$guestId,'name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
-    'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0]);
+confirmedEdit($accounts,$db,$guest,mailbox('member','example.com'),['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
+    'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0],$box);
 $private=$board->handle($members,'')['participants'][0];
 check($private['name']==='Новое имя'&&!isset($private['avatarMeeting']));
 foreach ([$card,$organizer,$board->handle($members,''),$board->handle(['op'=>'list'],''),
     $board->handle($detail,$host['token']),$board->handle($detail,$guest['token']),$board->handle($detail,'')] as $payload) {
     $json=json_encode($payload,JSON_UNESCAPED_SLASHES);
-    foreach ([$guestId,$guestKey,$hostId,$guest['token'],'@','data:image','email','phone','member_id','owner_id','profileId','moderator','privacy_version','entrance','floor','room',...array_values($where)] as $secret)
+    foreach ([$guestId,$guestKey,$hostId,$guest['token'],'@','data:image','email','phone','member_id','owner_id','profileId','school','moderator','privacy_version','entrance','floor','room',...array_values($where)] as $secret)
         check(!str_contains($json,$secret));
 }
 $second=$login('member','Повторный вход');

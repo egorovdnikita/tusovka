@@ -1,3 +1,16 @@
+import {normalizePoint} from './point.js';
+
+// 2ГИС принимает долготу перед широтой. В поиск попадает только публичное место.
+export function meetingMapLink({point,place,listed,hidden,snapshot}){
+  if(!listed||hidden||snapshot)return null;
+  const pin=normalizePoint(point);
+  if(pin)return 'https://2gis.ru/geo/'+pin.lng+','+pin.lat;
+  const address=typeof place==='string'?place.trim():'';
+  if(!address)return null;
+  const query=/^(?:г\.?\s*)?якутск(?:[\s,]|$)/iu.test(address)?address:'Якутск, '+address;
+  return 'https://2gis.ru/search/'+encodeURIComponent(query);
+}
+
 // Не копируем query, хеш формы или состояние профиля в ссылку/QR.
 export function meetingLink(item,origin){
   if(!item?.listed||item.snapshot||item.hidden||!/^[a-f0-9]{32}$/.test(item.id))throw Error('Встреча недоступна.');
