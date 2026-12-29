@@ -71,15 +71,21 @@ final class Board {
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
         $cover=$this->pixels($a['pixels']??'',256);
         $avatar=$this->pixels($a['avatar']??'',96);
-        $id=$this->query('SELECT id FROM tvs_board_meetings WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetchColumn();
-        if (!$id) {
-            $now=time();
-            if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');
-            if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
-            $id=bin2hex(random_bytes(16));
-            $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
-                VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
+        $prior=$this->query('SELECT id,title,place,community,starts,cover,avatar FROM tvs_board_meetings
+            WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetch(PDO::FETCH_ASSOC);
+        if ($prior) {
+            // После потери ответа идентичный повтор безопасен. Другую редакцию не выдаём за сохранённую.
+            $item=$this->get($owner,$prior['id']);
+            if ([$prior['title'],$prior['place'],$prior['community'],(int)$prior['starts'],$prior['cover'],$prior['avatar']]
+                !==[$title,$place,$community,$start->getTimestamp(),$cover,$avatar]) $item['draftConflict']=true;
+            return $item;
         }
+        $now=time();
+        if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');
+        if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
+        $id=bin2hex(random_bytes(16));
+        $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
+            VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
         return $this->get($owner,$id);
     }
     // При откате старый PHP тоже отфильтрует starts=0. Точное время хранится отдельно.

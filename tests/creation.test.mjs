@@ -48,6 +48,21 @@ test('Черновик восстанавливается с фото на по�
   assert.equal(restorePublication(),undefined);
   forgetPublication();
   assert.equal(entries.size,0);
+  rememberPublication(draft,'first');
+  assert.equal(restorePublication('second'),undefined);
+  assert.equal(restorePublication(null),undefined);
+  assert.deepEqual(restorePublication('first'),draft);
+  const guest=publicationDraft({...fields,title:'Гость'});
+  rememberPublication(guest,null);
+  forgetPublication('first');
+  assert.deepEqual(restorePublication(null),guest);
+  assert.equal(restorePublication('first'),undefined);
+  forgetPublication(null);
+  entries.set('tusovki.publication.v1',JSON.stringify(draft));
+  assert.equal(restorePublication(null),undefined);
+  assert.equal(restorePublication('second'),undefined);
+  forgetPublication('second');
+  assert.equal(entries.size,0);
 });
 
 test('Меню встречи в обеих сборках сохраняет ссылку и жалобу, форма только публикует',()=>{
@@ -56,4 +71,15 @@ test('Меню встречи в обеих сборках сохраняет с
     assert.doesNotMatch(js,/Повторить встречу|Повтор встречи|Изменить встречу|Удалить встречу|Сохранить изменения|repeatDraft/);
     for(const label of ['Опубликовать','Скопировать ссылку','Скачать картинку','Пожаловаться'])assert.ok(js.includes(label));
   }
+});
+
+test('Прямая ссылка на пропавшую встречу предупреждает один раз после успешной загрузки',async()=>{
+  const {missingMeeting}=await import('../src/publication.js');
+  const hash='#meeting-'+'0'.repeat(32);
+  assert.equal(missingMeeting(hash,false,true,''),false);
+  assert.equal(missingMeeting(hash,false,false,'Нет сети'),false);
+  assert.equal(missingMeeting(hash,false,false,''),true);
+  assert.equal(missingMeeting(hash,false,false,'',hash),false);
+  assert.equal(missingMeeting(hash,true,false,''),false);
+  assert.equal(missingMeeting('#mine',false,false,''),false);
 });

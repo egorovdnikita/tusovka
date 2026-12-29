@@ -8,6 +8,7 @@ const messages={
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   email:'Проверьте адрес почты.',
   consent:'Условия обновились. Обновите страницу и подтвердите новую редакцию документов.',
+  emoji:'Выбери один эмодзи.',
   name:'Укажите имя длиной до 40 символов.',
   code:'Код не подошёл. Попробуйте ещё раз.',
   limit:'Лимит отправок исчерпан. Попробуйте позже.',
@@ -100,7 +101,7 @@ export function useEmail(){
       }catch{warning='Фото не сохранилось на устройстве.';}
     }
     const user=withPhoto(next.user);
-    setState({...next,user});
+    setState({...next,user,signedInHere:route==='verify'||next.created===true});
     channel.current?.postMessage('refresh');
     return {warning,user,pending:!!next.expires&&!next.user};
   }

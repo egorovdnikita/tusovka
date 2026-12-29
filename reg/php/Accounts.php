@@ -173,10 +173,12 @@ final class Accounts {
         if ($name==='' || mb_strlen($name,'UTF-8')>40 || preg_match('/[\p{Cc}\p{Cf}]/u',$name))
             throw new ApiError(400,'name');
         $emoji = $data['emoji'] ?? '';
-        if (!is_string($emoji) || strlen($emoji)>128 || !preg_match('/^\X$/uD',$emoji) ||
-            !preg_match('/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u',$emoji)) {
+        if ($emoji==='') {
             $options = ['😄','🐱','🦊','🐙','🐼','🌻','🍊','🎧','⚽','🦋'];
             $emoji = $prior ?? $options[random_int(0,count($options)-1)];
+        } elseif (!is_string($emoji) || strlen($emoji)>128 || !preg_match('/^\X$/uD',$emoji) ||
+            !preg_match('/[\p{Extended_Pictographic}\p{Regional_Indicator}]|^[0-9#*]\x{FE0F}\x{20E3}$/uD',$emoji)) {
+            throw new ApiError(400,'emoji');
         }
         return [$name,$emoji];
     }

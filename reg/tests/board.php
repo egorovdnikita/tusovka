@@ -42,6 +42,13 @@ $m=$b->handle($draft,$token);
 check($m['mine']&&!$m['photo']&&$m['author']['name']==='Тест');
 check($m===$b->handle($draft,$token));
 $id=$m['id'];
+foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],
+    ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))],
+    ['avatar'=>base64_encode(str_repeat('a',96*96*3))]] as $change) {
+    $conflict=$b->handle($change+$draft,$token);
+    check($conflict===($m+['draftConflict'=>true]));
+}
+check($b->handle($draft,$token)===$m);
 $list=$b->handle(['op'=>'list'],'');check(count($list)===1&&!$list[0]['mine']);
 check(!isset($list[0]['owner_id'],$list[0]['profileId']));
 check($b->handle(['op'=>'get','id'=>$id],$token)['mine']);

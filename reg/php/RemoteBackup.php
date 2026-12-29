@@ -18,7 +18,6 @@ final class RemoteBackup {
     public static function ready(string $base,string $record):bool {
         $config=$base.self::CONFIG;
         $receipt=$base.'/backups/uploaded';
-        if (!file_exists($config)&&!is_link($config)&&!file_exists($receipt)&&!is_link($receipt)) return true;
         return self::safe($config)&&self::safe($receipt)&&filesize($receipt)<128
             &&file_get_contents($receipt)===$record;
     }

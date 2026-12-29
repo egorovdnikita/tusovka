@@ -52,6 +52,14 @@ foreach($invalid as $bad)needConsent(fn()=>$a->profile($pending['token'],$detail
 ensure(!$a->current($pending['token'])['user']);
 $two=$a->profile($pending['token'],$details+$both);
 ensure($two['user']['id']!==$one['user']['id']);
+foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
+    $saved=$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);
+    ensure($saved['user']['emoji']===$face);
+}
+foreach (['abc','1','😊😊'] as $face) {
+    try {$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);ensure(false);}
+    catch(ApiError $e){ensure($e->getMessage()==='emoji');}
+}
 $records=$db->query('SELECT * FROM tvs_registration_consents')->fetchAll(PDO::FETCH_ASSOC);
 ensure(count($records)===2);
 foreach($records as $row){

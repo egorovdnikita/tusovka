@@ -21,7 +21,7 @@ export function guestEmoji(){
 // Одна последовательность Unicode, в том числе флаги, тона кожи и составные эмодзи.
 let singleEmoji;
 try{singleEmoji=new RegExp('^(?:\\p{RGI_Emoji})$','v');}
-catch{singleEmoji=/^\p{Extended_Pictographic}\uFE0F?$/u;}
+catch{singleEmoji=/^(?:\p{Extended_Pictographic}\uFE0F?|[0-9#*]\uFE0F\u20E3|\p{Regional_Indicator}{2})$/u;}
 export function validEmoji(value){
   return typeof value==='string'&&value.length<=64&&(legacyFaces.includes(value)||singleEmoji.test(value));
 }

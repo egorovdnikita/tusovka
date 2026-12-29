@@ -29,7 +29,7 @@ function ScheduleField({type,label,value,onChange,compact,...props}) {
   </div>;
 }
 
-export function Editor({publish,hidden,seed={},backRef}) {
+export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
   useCreationViewport();
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
@@ -46,6 +46,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
   const source=board?photo:photoSource({image:photo,coverId});
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(seed.error||'');
+  const [conflict,setConflict]=useState(seed.conflict);
   const fileInput = useRef(),fromEntry=useRef(false);
   const [date,setDate]=useState(seed.date||'');
   const [time,setTime]=useState(seed.time||'');
@@ -138,6 +139,7 @@ export function Editor({publish,hidden,seed={},backRef}) {
       await publish(meetingSubmission({title,date,time,place,image:photo,coverId}));
     } catch(error) {
       setError(error.message);
+      setConflict(error.conflict);
     } finally {setBusy(false);}
   }
   const schedule=<div className={review?'pair':'schedule-row'} role="group" aria-label="Дата и время" tabIndex={review?undefined:-1}>
@@ -175,7 +177,12 @@ export function Editor({publish,hidden,seed={},backRef}) {
       {review&&emailEnabled&&<p className="legal-note">Встречу, имя и аватар увидят все. Не указывай личные адреса и чужие данные. <a href="/requisites.html#rules" target="_blank" rel="noopener noreferrer">Правила</a> · <a href="/requisites.html#distribution" target="_blank" rel="noopener noreferrer">Формы согласий</a></p>}
     </div>
     <div className={'bar create-actions'+(review?'':' creation-entry')}>
-      {error&&<p className="form-error" role="alert">{error}</p>}
+      {error&&<div className="form-error" role="alert">{error}
+        {conflict&&<div className="draft-conflict">
+          <a href={'/#meeting-'+conflict.id} target="_blank" rel="noopener noreferrer">Открыть публикацию</a>
+          <button type="button" disabled={busy} onClick={discardConflict}>Отменить правки</button>
+        </div>}
+      </div>}
       {staticDemo&&<small role="status">Демо без публикации. Введённые данные исчезнут при закрытии формы.</small>}
       {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?source:''} removePhoto={clearPhoto}
         nextLabel={stage==='title'?'Указать место':stage==='place'?'Выбрать дату и время':'Проверить встречу'}

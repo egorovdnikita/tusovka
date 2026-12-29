@@ -121,7 +121,7 @@ final class Backup {
         } finally { fclose($in); fclose($out); }
     }
 
-    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null):void {
+    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):void {
         self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','restore-copy'],true));
         self::ensure($command==='backup' ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
         umask(0077);
@@ -170,7 +170,7 @@ final class Backup {
             }
             if (file_exists($dir.'/failed')) self::ensure(unlink($dir.'/failed'));
             $localReady=true;
-            RemoteBackup::upload($base,$record);
+            RemoteBackup::upload($base,$record,$upload);
         } catch (Throwable $e) {
             if ($command==='backup' && !$localReady && !file_exists($dir.'/failed')) {
                 $marker=@fopen($dir.'/failed','xb');

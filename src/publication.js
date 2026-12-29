@@ -1,22 +1,27 @@
 // Только явно отправленный новый черновик, отдельно от старых встреч и данных входа.
-const key='tusovki.publication.v1';
+// Старый черновик v1 не содержал владельца. Его нельзя выдавать следующему посетителю.
+const key=owner=>'tusovki.publication.v2.'+(owner||'guest');
 export function publicationDraft(fields,draftId=crypto.randomUUID()){
   const {title,place,date,time,community,image}=fields;
   return {draftId,title,place,date,time,community,image:image||'',listed:true};
 }
-export function restorePublication(){
+export function restorePublication(owner){
   try{
-    const item=JSON.parse(sessionStorage.getItem(key));
+    const item=JSON.parse(sessionStorage.getItem(key(owner)));
     if(item?.listed!==true||typeof item.draftId!=='string'||!/^[a-f0-9-]{36}$/.test(item.draftId)||
        !['title','place','date','time','community','image'].every(k=>typeof item[k]==='string')||
        item.image&&!item.image.startsWith('data:image/bmp;base64,'))return;
     return publicationDraft(item,item.draftId);
   }catch{}
 }
-export function rememberPublication(draft){
-  try{sessionStorage.setItem(key,JSON.stringify(draft));return true;}
+export function rememberPublication(draft,owner){
+  try{sessionStorage.setItem(key(owner),JSON.stringify(draft));return true;}
   catch{return false;}
 }
-export function forgetPublication(){
-  try{sessionStorage.removeItem(key);}catch{}
+export function forgetPublication(owner){
+  try{sessionStorage.removeItem(key(owner));sessionStorage.removeItem('tusovki.publication.v1');}catch{}
+}
+
+export function missingMeeting(hash,found,loading,error,warned){
+  return hash.startsWith('#meeting-')&&!found&&!loading&&!error&&warned!==hash;
 }

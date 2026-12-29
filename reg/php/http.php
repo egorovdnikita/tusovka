@@ -30,6 +30,14 @@ function privateStorage(string $home):array {
 function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
+        if (count($args)===2&&$args[1]==='monitor') {
+            $path=__DIR__.'/requisites.html';
+            $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
+            $operator=Accounts::operator($html,'__MODERATOR_PIN__');
+            [$base]=privateStorage(dirname(__DIR__,2));
+            Watchdog::run($base,$operator,time());
+            return 0;
+        }
         [$base,$secret]=privateStorage(dirname(__DIR__,2));
         Backup::run($base,$secret,$args[1]??'',$args[2]??'');
         return 0;
@@ -42,7 +50,7 @@ function runMaintenance(array $args):int {
             $e instanceof PDOException=>'sqlite',
             default=>'storage'
         };
-        fwrite(STDERR,"Backup failed: $cause\n");
+        fwrite(STDERR,"Maintenance failed: $cause\n");
         return 1;
     }
 }
@@ -82,6 +90,7 @@ function runLive():void {
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
     if ($route==='/auth-api/session') {
+        if (!empty($out['user']['moderator'])) $out['monitor']=Watchdog::status($base);
         $out+=['mailReady'=>$ready,'moderationReady'=>$operator!=='','documentsReady'=>$documentsReady,'active'=>$active,'revision'=>'__REG_REVISION__'];
         if ($token==='' && $data===['checkBoard'=>true]) {
             // Та же выборка, что при открытии ленты, без выдачи карточек проверке выпуска.

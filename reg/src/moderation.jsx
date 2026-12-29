@@ -149,11 +149,18 @@ function Cases({user}){
 }
 
 export function Admin(){
-  const {checking,user,error,refresh}=useEmail();
+  const {checking,user,error,refresh,monitor}=useEmail();
   if(checking)return <Loader/>;
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <main className="admin-page">
       <header><h1>Модерация</h1><a href="/">К ленте</a></header>
+      {user?.moderator&&monitor&&<p className="profile-note" role="status">
+        {!monitor.checked||Date.now()-monitor.checked*1000>25*60000?'Нет свежей проверки хостинга':
+          monitor.issues.length?monitor.issues.map(code=>({site:'Сбой сайта или резервной копии',late:'Плановая проверка GitHub задерживается',unknown:'Статус GitHub недоступен'})[code]).join(' · '):
+          'Сайт и расписание GitHub проверены'}
+        {monitor.checked?' · '+new Date(monitor.checked*1000).toLocaleTimeString('ru-RU'):''}
+        {monitor.mailFailed?' · Не удалось отправить уведомление':''}
+      </p>}
       {user?.moderator?<Cases key={user.id} user={user}/>:
         <section className="admin-access">
           {error?<><p role="alert">{error}</p><button type="button" onClick={()=>refresh()}>Повторить</button></>:

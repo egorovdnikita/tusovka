@@ -1147,3 +1147,6 @@ body main #seller {scroll-margin-top:36px}
 .admin-access {display:grid;justify-items:center;text-align:center;gap:20px;margin:64px 20px;line-height:1.4}
 .admin-access a,.admin-access button {background:var(--main);color:var(--contrast)}
 .admin-page :is(a,button):focus-visible {outline:2px solid var(--main);outline-offset:3px}
+.draft-conflict {display:flex;flex-wrap:wrap;gap:4px 16px}
+.draft-conflict :is(a,button) {display:inline-flex;align-items:center;min-height:44px;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px}
+.draft-conflict button {appearance:none;background:transparent;border:none;padding:0;cursor:pointer}

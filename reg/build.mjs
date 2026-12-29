@@ -72,13 +72,13 @@ const header='<?php\ndeclare(strict_types=1);';
 if(!mailDomains.length||new Set(mailDomains).size!==mailDomains.length||
    !mailDomains.every(domain=>/^[a-z0-9-]+[.]ru$/.test(domain)))throw Error('Проверьте домены почты');
 const mailPolicy=sha(JSON.stringify([...mailDomains].sort())).slice(0,16);
-const lib=['Security','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup'].map(name=>{
+const lib=['Security','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length).replace('__MAIL_DOMAINS__',JSON.stringify(mailDomains)).replace('__MAIL_POLICY__',mailPolicy);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 writeFileSync(out+'/core.php',header+'\n'+lib);
-const server=read('reg/php/http.php').replace('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`
+const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`
 if (PHP_SAPI==='cli') exit(runMaintenance($argv));
 try { runLive(); }
 catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter); }

@@ -4,7 +4,7 @@ import {StopDialog} from './personal-data.jsx';
 import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
-import {publicationDraft,restorePublication,rememberPublication,forgetPublication} from './publication.js';
+import {missingMeeting,publicationDraft,restorePublication,rememberPublication,forgetPublication} from './publication.js';
 import {loadProfile,meetingAuthor,publicationAuthor} from './identity.js';
 import {samples,presentExamples} from './samples.js';
 import {useMeetings} from './use-meetings.jsx';
@@ -61,15 +61,6 @@ function App() {
   const [prefs,setPrefs]=useState(()=>board?{likes:fixtures.length?{[occurrence(fixtures[3])]:true}:{},views:{}}:loadPrefs());
   const account=useEmail();
   const viewer=useRef();
-  useEffect(()=>{
-    if(account.checking)return;
-    const next=account.user?.id||null;
-    if(viewer.current!==undefined&&viewer.current!==next){
-      reload();
-      setReports({});
-    }
-    viewer.current=next;
-  },[account.checking,account.user?.id]);
   const [profile,setProfile]=useState(loadProfile);
   // Локальный профиль нужен старым карточкам. Он не подтверждает вход.
   const localProfile=emailEnabled?null:profile;
@@ -87,8 +78,10 @@ function App() {
     if(board)return;
     try{localStorage.setItem('tusovki-community',place.id);}catch{}
   }
-  const [saved,setSaved]=useState(()=>board&&!api.moderation?restorePublication():undefined);
-  const [seed,setSeed]=useState(()=>location.hash==='#create'?saved:incomingDraft());
+  const [saved,setSaved]=useState();
+  const [seed,setSeed]=useState(incomingDraft);
+  const [draftReady,setDraftReady]=useState(false);
+  const owner=account.user?.id||null;
   // Ожидание публикации существует только до явной отмены или ухода со страницы.
   // Восстановление вкладки и обычный вход по плюсу никогда не отправляют черновик.
   const intent=useRef(null),sending=useRef(false);
@@ -98,6 +91,29 @@ function App() {
     setJoining(false);
     setStep('view');
   }
+  // До ответа сервера не открываем форму из истории и не читаем чужой черновик.
+  useLayoutEffect(()=>{
+    if(account.checking)return;
+    const previous=viewer.current;
+    if(previous===owner)return;
+    viewer.current=owner;
+    setDraftReady(true);
+    if(previous!==undefined){
+      reload();
+      setReports({});
+      if(previous===null&&owner&&account.signedInHere&&intent.current){
+        rememberPublication(intent.current,owner);
+        forgetPublication(null);
+        return;
+      }
+      if(!account.error)forgetPublication(previous);
+      stopJoining();
+      if(location.hash==='#create'||history.state?.editor==='#create')leavePanel();
+    }
+    const restored=restorePublication(owner);
+    setSaved(restored);
+    setSeed(location.hash==='#create'&&previous===undefined?restored:undefined);
+  },[account.checking,account.error,owner]);
   function resume(){
     setSeed(saved);
     go('#create');
@@ -176,7 +192,7 @@ function App() {
   const personal=(hash==='#mine'||joining)&&!api.moderation;
   // При выборе вуза из формы сохраняем в ней даже загруженное фото.
   const editorHash = choosing ? history.state?.editor : hash;
-  const editing = editorHash==='#create'||editorHash?.startsWith('#draft=')&&!!seed;
+  const editing = draftReady&&(editorHash==='#create'||editorHash?.startsWith('#draft=')&&!!seed);
   const selected = items.find(item=>hash==='#meeting-'+item.id)||(!board&&readInvitation(hash));
   // Чужую карточку открываем только после проверки по ID. Обновление ленты
   // не должно само снимать блокировку после ошибки или простоя.
@@ -296,11 +312,12 @@ function App() {
   async function publish(fields) {
     const data={...fields,community:seed?.community||community.id};
     if(!board)return saveMeeting(data);
+    if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft(data,seed?.draftId);
     setSaved(draft);
     setSeed(draft);
-    const stored=rememberPublication(draft);
+    const stored=rememberPublication(draft,owner);
     if(!emailEnabled){
       leavePanel();
       notify(stored?'Черновик сохранён':'Черновик сохранён до обновления страницы',4000);
@@ -312,7 +329,7 @@ function App() {
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
-        if(error.status===409)throw error;
+        throw error;
       }
     }
     intent.current=draft;
@@ -332,7 +349,7 @@ function App() {
     try{await sendDraft(draft,user,true);}
     catch(error){
       if(intent.current!==draft)return;
-      setSeed({...draft,error:error.message});
+      setSeed({...draft,error:error.message,conflict:error.conflict});
       stopJoining();
     }
   }
@@ -344,14 +361,26 @@ function App() {
       const ticket={profileId:user.id,draftId};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
       await saveMeeting({...data,author:publicationAuthor(user)},ticket);
-      forgetPublication();
+      if(viewer.current!==user.id)return;
+      forgetPublication(user.id);
       setSaved(undefined);
       stopJoining();
     }finally{sending.current=false;}
   }
+  function discardConflict(){
+    forgetPublication(owner);
+    setSaved(undefined);
+    setSeed(undefined);
+    leavePanel();
+  }
   async function saveMeeting(data,ticket){
     const started=revision();
     const item=await api.save(data,ticket);
+    if(ticket&&viewer.current!==ticket.profileId)return;
+    if(item.draftConflict){
+      reload();
+      throw Object.assign(Error('Уже опубликована другая версия встречи. Правки остались в черновике.'),{conflict:item});
+    }
     accept(item,started);
     if(item.listed){
       if(ticket)setCommunity(communities.find(c=>c.id===item.community)||communities[0]);
@@ -371,7 +400,7 @@ function App() {
     const navigate = ()=>{
       stopJoining();
       if(location.hash.startsWith('#draft='))setSeed(incomingDraft());
-      else if(location.hash==='#create')setSeed(board?restorePublication():undefined);
+      else if(location.hash==='#create')setSeed(board?restorePublication(viewer.current):undefined);
       setHash(location.hash);
     };
     compact.addEventListener('change',resize);
@@ -396,9 +425,16 @@ function App() {
     } else {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
-      if (hash.startsWith('#meeting-') && !loading && !status) notify('Встреча недоступна или удалена');
     }
   },[hash,mobile,open,step]);
+  // Прямая ссылка проверяется после первого успешного ответа, отдельно от фокуса панели.
+  const warned=useRef('');
+  useEffect(()=>{
+    if(!hash.startsWith('#meeting-')||selected){warned.current='';return;}
+    if(!missingMeeting(hash,!!selected,loading,status,warned.current))return;
+    warned.current=hash;
+    notify('Встреча недоступна или удалена',5000);
+  },[hash,!!selected,loading,status]);
   function content(dismiss,exit=after=>after()){
     return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
       <div className="panel-controls">
@@ -411,7 +447,7 @@ function App() {
       {personal&&<Profile onStop={()=>onStop(null)} onRemoved={onRemoved} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
         {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {choosing && <CommunityList current={community} select={place=>exit(()=>selectCommunity(place))}/>}
-      {editing && !joining && <Editor backRef={editorBack} key={editorHash} hidden={choosing} publish={publish} seed={seed}/>}
+      {editing && !joining && <Editor backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish} discardConflict={discardConflict} seed={seed}/>}
       {checking && (detailMessage ? <section className="mine">
         <p role="status">{detailMessage}</p>
         <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>
@@ -420,7 +456,7 @@ function App() {
     </aside>;
   }
   // Готовую ленту и открытые формы не перекрываем при обновлении в фоне.
-  if(loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')))return <Loader/>;
+  if((!draftReady&&account.checking&&hash==='#create')||loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')))return <Loader/>;
   return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
     <LikesContext.Provider value={prefs.likes}>
     <div className={open?'layout split':'layout'}>
@@ -429,7 +465,7 @@ function App() {
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
         {showCreated
           ? <div className="created-notice" role="status"><Glyph name="check" size={24}/>{toast}</div>
-          : <CreateButton newDraft={newDraft} resume={saved?resume:undefined}/>}
+          : <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>}
       </nav>}
       {open && content(close)}
     </div>
