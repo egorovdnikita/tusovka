@@ -100,6 +100,12 @@ function App() {
       if(previous===null&&owner&&account.signedInHere&&intent.current){
         rememberPublication(intent.current,owner);
         forgetPublication(null);
+        // Передаём черновик профилю до очистки намерения, даже если React
+        // объединил ответ регистрации и возврат к форме в один рендер.
+        if(account.phoneRequired&&schoolById(account.user.school)){
+          setSeed(intent.current);
+          stopJoining();
+        }
         return;
       }
       if(!account.error)forgetPublication(previous);
@@ -335,7 +341,7 @@ function App() {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data) {
+  async function publish(data,contactRevision,prepareOnly=false) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -348,8 +354,9 @@ function App() {
       return;
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
+    if(prepareOnly)return;
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user);}
+      try{return await sendDraft(draft,account.user,false,'',contactRevision);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -372,6 +379,15 @@ function App() {
     }
     if(location.hash!=='#create'||sending.current)return;
     if(!school){setStep('account');return;}
+    // После входа гость подтверждает показ конкретного номера в черновике.
+    if(account.phoneRequired){
+      if(viewer.current===user.id){
+        setSeed(draft);
+        stopJoining();
+      }
+      if(warning)notify(warning);
+      return;
+    }
     try{await sendDraft(draft,user,true,warning);}
     catch(error){
       if(intent.current!==draft)return;
@@ -379,12 +395,12 @@ function App() {
       stopJoining();
     }
   }
-  async function sendDraft(draft,user,afterLogin=false,warning=''){
+  async function sendDraft(draft,user,afterLogin=false,warning='',contactRevision){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
-      const ticket={profileId:user.id,draftId};
+      const ticket={profileId:user.id,draftId,contactRevision};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
       await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;
@@ -484,13 +500,13 @@ function App() {
         account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor {...{editorPage,openEditorPage}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
       {checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
         <ActionBar><Button fullWidth family="neutral" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Button></ActionBar>
       </Fragment>:<Loader/>)}
-      {active&&<Detail key={active.id} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
+      {active&&<Detail key={active.id+':'+owner+':'+account.expires} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
     </aside>;
   }
   if(showLoader)return <Loader/>;

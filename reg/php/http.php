@@ -41,6 +41,12 @@ function runMaintenance(array $args):int {
             return 0;
         }
         [$base,$secret]=privateStorage(dirname(__DIR__,2));
+        if (count($args)===2&&$args[1]==='sms-check') {
+            try { SmsAero::check($base); }
+            catch (Throwable) { fwrite(STDERR,"Проверка SMS Aero не прошла. Проверьте sms.json, права и cURL.\n");return 1; }
+            echo "Тестовый запрос принят. Модерация, баланс и доставка не проверялись.\n";
+            return 0;
+        }
         Backup::run($base,$secret,$args[1]??'',$args[2]??'');
         return 0;
     } catch (Throwable $e) {
@@ -91,11 +97,16 @@ function runLive():void {
     $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
-    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining;
-    if ($auth||$review||$requiresDocuments) {
+    $boardOp=$route==='/board.php'?($data['op']??null):null;
+    $phoneFlow=in_array($boardOp,['phoneStart','phoneVerify','contacts'],true);
+    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$phoneFlow||$boardOp==='save';
+    $contacts=false;
+    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','interest'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
-        $documentsReady=Accounts::documentsMatch($html);
+        $contacts=Accounts::documentsMatch($html,true);
+        $documentsReady=$contacts||Accounts::documentsMatch($html);
+        if ($phoneFlow&&!$contacts) reject(503,'phonePaused');
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
@@ -103,7 +114,11 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator);
+    // Редакция с телефоном включает проверку даже при временном сбое шлюза.
+    // Возврат к старым правилам при отсутствии ключа недопустим.
+    $gateway=$contacts&&($auth||in_array($boardOp,['phoneStart','phoneVerify'],true))?SmsAero::load($base):null;
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,
+        $gateway?$gateway->send(...):null,$gateway?->dailyMax??0,$contacts);
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {

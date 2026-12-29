@@ -48,7 +48,7 @@ trait ProfilePhotos {
         if ($data['photoRevision']!==($old['photoRevision']??0)) throw new ApiError(409,'changed');
         $jpeg=null;
         if ($save) {
-            if (($data['photoPrivacy']??null)!==self::PRIVACY) throw new ApiError(422,'consent');
+            if (($data['photoPrivacy']??null)!==$this->privacyVersion()) throw new ApiError(422,'consent');
             $image=$data['profilePhoto']??null;
             $prefix='data:image/jpeg;base64,';
             if (!is_string($image)||strlen($image)>180000||!str_starts_with($image,$prefix)) throw new ApiError(400,'image');
@@ -67,7 +67,7 @@ trait ProfilePhotos {
         $this->query('INSERT INTO tvs_profile_photos VALUES (?,CAST(? AS BLOB),?,?,?)
             ON CONFLICT(user_id) DO UPDATE SET jpeg=excluded.jpeg,revision=excluded.revision,
             accepted_at=excluded.accepted_at,privacy_version=excluded.privacy_version',
-            $id,$jpeg,$revision,$save?$now:null,$save?self::PRIVACY:null);
+            $id,$jpeg,$revision,$save?$now:null,$save?$this->privacyVersion():null);
         // Не расширяем tvs_profile_photos: прежний PHP вставляет в неё ровно пять значений.
         // Изменение фото и разрешения фиксируется в одной транзакции профиля.
         if ($public) {

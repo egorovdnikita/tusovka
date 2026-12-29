@@ -9,7 +9,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use RequestLimits, ProfilePhotos;
+    use RequestLimits, ProfilePhotos, PhoneBinding;
     // Совместимость с выпущенными кодами и короткими сессиями незавершённой регистрации.
     private const LOGIN_FORMAT = '57f70dc73b09aa88:';
     private const COMMUNITIES=['all','__SCHOOL_IDS__'];
@@ -18,10 +18,12 @@ final class Accounts {
     public const AVATAR = '__AVATAR_VERSION__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
-    public static function documentsMatch(string $html): bool {
+    public static function documentsMatch(string $html,bool $phone=false): bool {
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
-        foreach (['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY,'avatar'=>self::AVATAR] as $id=>$version) {
+        $versions=$phone?['agreement'=>'__PHONE_AGREEMENT__','privacy'=>'__PHONE_PRIVACY__','phone'=>self::PHONE]:
+            ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
+        foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
             if (hash('sha256',$text)!==$version) return false;
@@ -39,7 +41,8 @@ final class Accounts {
     }
 
     public function __construct(
-        private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator=''
+        private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
+        private ?Closure $sms=null, private int $smsDailyMax=0, public readonly bool $contactsEnabled=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -74,6 +77,10 @@ final class Accounts {
 
     public function cleanup(): void {
         $now = time();
+        if ($this->phoneTable()) {
+            $this->query('DELETE FROM tvs_phone_challenges WHERE expires<=?',$now);
+            $this->query('DELETE FROM tvs_phone_sends WHERE sent<=?',$now-86400);
+        }
         $this->query('DELETE FROM tvs_email_sends WHERE sent <= ?', $now-86400);
         foreach (['tvs_email_sessions','tvs_email_challenges'] as $table)
             $this->query("DELETE FROM $table WHERE expires <= ?", $now);
@@ -228,7 +235,7 @@ final class Accounts {
     }
 
     private function create(string $emailHash,array $data): array {
-        if (($data['agreement'] ?? null)!==self::AGREEMENT || ($data['privacy'] ?? null)!==self::PRIVACY)
+        if (($data['agreement'] ?? null)!==$this->agreementVersion() || ($data['privacy'] ?? null)!==$this->privacyVersion())
             throw new ApiError(422,'consent');
         [$name,$emoji] = $this->details($data);
         $id=bin2hex(random_bytes(32));
@@ -245,7 +252,7 @@ final class Accounts {
         $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
         $this->saveSchool($id,$data);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
-            VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
+            VALUES(?,?,?,?)',$id,$this->agreementVersion(),$this->privacyVersion(),time());
         $this->changePhoto($id,$data);
         return $this->user($emailHash);
     }
@@ -343,6 +350,11 @@ final class Accounts {
         $row=$this->session($token);
         $result=$this->sessionResult($row,true);
         if ($data===['checkBoard'=>true]) return $result;
+        if ($this->contactsEnabled) $result['phoneRequired']=true;
+        if ($result['user']&&($this->contactsEnabled||$this->phoneTable())) {
+            $state=$this->ownPhone($result['user']['id']);
+            if ($this->contactsEnabled||$state['number']) $result['phone']=$state;
+        }
         $remember=array_key_exists('rememberEmail',$data);
         if (!$result['user']) {
             if ($remember) throw new ApiError(401,'profile');

@@ -8,6 +8,7 @@ import {meetingMapLink} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
+import {OrganizerContact} from './organizer-contact.jsx';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
 
@@ -28,6 +29,9 @@ function EventInfo({item,now}){
 
 function EventActions({item,user,like,onLogin,notify,now}){
   const [busy,setBusy]=useState(false);
+  const [showContact,setContact]=useState(false);
+  const contact=!!(user&&item.liked&&item.canContact&&!item.mine&&!item.hidden);
+  useEffect(()=>{if(!contact)setContact(false);},[contact]);
   const [limit,setLimit]=useState(null);
   const pending=useRef(false);
   useEffect(()=>{if(item.liked)setLimit(null);},[item.liked]);
@@ -46,14 +50,18 @@ function EventActions({item,user,like,onLogin,notify,now}){
     finally{pending.current=false;setBusy(false);}
   }
   return <Fragment><ActionBar className="event-actions">
+    {contact&&<Button family="static" fullWidth disabled={busy} aria-haspopup="dialog" onClick={()=>setContact(true)}>
+      Посмотреть контакты
+    </Button>}
     <Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
       aria-pressed={item.liked} onClick={toggle}>
-      Я бы пошёл
-      <span className="count" aria-live="polite" aria-atomic="true">
+      {contact?'Отказаться от участия':'Я бы пошёл'}
+      {!contact&&<span className="count" aria-live="polite" aria-atomic="true">
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
-      </span>
+      </span>}
     </Button>
   </ActionBar>
+    {contact&&showContact&&<OrganizerContact id={item.id} profileId={user.id} close={()=>setContact(false)}/>}
     {limit&&!item.liked&&<ParticipationLimit {...{item,like,limit,now,notify}} close={()=>setLimit(null)}/>}
   </Fragment>;
 }

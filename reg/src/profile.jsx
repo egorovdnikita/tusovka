@@ -2,7 +2,9 @@ import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
-import {normalizeEmail,codeDigits,remainingTime,profileNeedsCode} from './email-address.js';
+import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
+import {PhoneSettings,displayNumber} from './phone.jsx';
+import {normalizeEmail,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
@@ -15,54 +17,6 @@ import {Button,ContextMenu,InlineAlert,EmptyState,ActionBar,Notification} from '
 
 function DocumentLink({id,children}){
   return <a href={'/requisites.html#'+id} target="_blank" rel="noopener noreferrer">{children}</a>;
-}
-
-function Checkbox({children,...props}){
-  return <div className="round-check">
-    <input {...props} type="checkbox" id={'consent-'+props.name}/>
-    <span aria-hidden="true"><Glyph name="check" size={16}/></span>
-    <label htmlFor={'consent-'+props.name}>{children}</label>
-  </div>;
-}
-
-function CodeDigit({value,active}){
-  return <span className="code-digit" data-focus={active} aria-hidden="true">{value}</span>;
-}
-
-// Один нативный input сохраняет автозаполнение, выделение и системную клавиатуру.
-function CodeInput({value,onChange,input,locked,error}){
-  useLayoutEffect(()=>{input.current?.focus({preventScroll:true});},[input]);
-  const [cursor,setCursor]=useState(0);
-  const [focused,setFocused]=useState(false);
-  function position(e){setCursor(e.currentTarget.selectionStart??value.length);}
-  function update(text){
-    const digits=codeDigits(text);
-    onChange(digits);
-    setCursor(digits.length);
-  }
-  return <div className="code-boxes">
-    {Array.from({length:6},(_,index)=><CodeDigit key={index} value={value[index]}
-      active={!locked&&focused&&index===Math.min(5,value.length,cursor)}/>)}
-    <input aria-label="Код из почты" aria-invalid={!!error} ref={input}
-      type="text" autoComplete="one-time-code" inputMode="numeric" spellCheck={false}
-      readOnly={locked} value={value} onChange={e=>update(e.target.value)}
-      onPaste={e=>{e.preventDefault();if(!locked)update(e.clipboardData.getData('text'));}}
-      onFocus={e=>{setFocused(true);position(e);}} onBlur={()=>setFocused(false)} onSelect={position}
-      onClick={event=>{
-        const field=event.currentTarget;
-        if(!event.detail||field.selectionStart!==field.selectionEnd)return;
-        const {left,width}=field.getBoundingClientRect();
-        const i=Math.max(0,Math.min(value.length,Math.floor(6*(event.clientX-left)/width)));
-        field.setSelectionRange(i,Math.min(value.length,i+1));setCursor(i);
-      }}/>
-  </div>;
-}
-
-function ResendButton({seconds,busy,send,early}){
-  return <Button type="button" size="xs" family="neutral" className="resend-button"
-    disabled={busy||seconds>0} onClick={send}>
-    {seconds?'Запросить новый через'+(early?' ':': ')+remainingTime(seconds):'Запросить новый код'}
-  </Button>;
 }
 
 const alerts={address:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
@@ -210,12 +164,13 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school};
-      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoSelected));
+      const privacy=account.phoneRequired?'__PHONE_PRIVACY__':'__PRIVACY_VERSION__';
+      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
-        details.agreement='__AGREEMENT_VERSION__';
-        details.privacy='__PRIVACY_VERSION__';
+        details.agreement=account.phoneRequired?'__PHONE_AGREEMENT__':'__AGREEMENT_VERSION__';
+        details.privacy=privacy;
       }
       const {warning,user,created,reviewPhoto}=confirm
         ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,email)
@@ -320,6 +275,19 @@ export function ProfileMenu({onLogout}){
   </>;
 }
 
+function PrivatePhone({account,notify}){
+  const [open,setOpen]=useState(false);
+  const {user,phone,refreshPhone}=account;
+  if(!phone||(!account.phoneRequired&&!phone.number))return null;
+  return <>
+    <button type="button" className="profile-email profile-phone" aria-haspopup="dialog"
+      aria-expanded={open} onClick={()=>setOpen(true)}>
+      {displayNumber(phone.number)||'Привязать номер'}
+    </button>
+    {open&&<PhoneSettings {...{user,phone,notify}} refresh={refreshPhone} close={()=>setOpen(false)}/>}
+  </>;
+}
+
 function ProfileEvents({status,created,go}){
   if(status)return <InlineAlert>{status}</InlineAlert>;
   if(!created.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
@@ -347,6 +315,7 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
         {school&&<span className="profile-school">{school.name}</span>}
         {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
           <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
+        {user&&<PrivatePhone key={user.id+':'+account.expires} {...{account,notify}}/>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}

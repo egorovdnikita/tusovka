@@ -14,6 +14,16 @@ const messages={
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
   reportLimit:'Достигнут лимит жалоб за час',
+  phone:'Проверь мобильный номер.',
+  phonePaused:'Сейчас привязать номер нельзя. Попробуй позже.',
+  phoneDelivery:'Не удалось подтвердить отправку СМС. Проверь номер и попробуй позже.',
+  phoneCode:'Неверный код. Попробуй ещё раз.',
+  phoneExpired:'Код истёк. Запроси новый.',
+  phoneWait:'Подожди перед повторной отправкой.',
+  phoneLimit:'Лимит СМС исчерпан. Попробуй позже.',
+  phoneTaken:'Этот номер уже привязан к профилю.',
+  phoneChanged:'Проверь номер в профиле и подтверди показ участникам.',
+  consent:'Условия изменились. Обнови страницу.',
   activeLimit:'Сначала откажись от одной из встреч.',
   dayLimit:'Сегодня лимит встреч исчерпан. Новые места появятся в полночь по Якутску.',
   staleInterest:'Список встреч изменился. Нажми «Я бы пошёл» ещё раз.'
@@ -29,7 +39,8 @@ async function call(op,data={},signal){
     if(signal?.aborted)throw error;
     throw Error(navigator.onLine?'Нет ответа от сервера. Попробуй ещё раз.':'Нет подключения к интернету.');
   }
-  if(!r.ok)throw Object.assign(Error(op==='directions'&&result?.error==='forbidden'?
+  if(!r.ok)throw Object.assign(Error(op==='contacts'&&[403,404].includes(r.status)?
+    'Контакт больше недоступен.':op==='directions'&&result?.error==='forbidden'?
     'Подробности доступны участникам встречи.':messages[result?.error]||'Не удалось выполнить действие. Попробуй позже.'),
     {status:r.status,code:result?.error,retryAfter:r.headers.get('Retry-After'),
       choices:result?.error==='activeLimit'?result.choices:undefined});
@@ -51,6 +62,10 @@ export const api={
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
+  phoneStart:(profileId,number)=>call('phoneStart',{profileId,number,phoneConsent:'__PHONE_VERSION__'}),
+  phoneVerify:(profileId,id,number,code)=>call('phoneVerify',{profileId,id,number,code}),
+  phoneRemove:(profileId,revision)=>call('phoneRemove',{profileId,revision}),
+  contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
   publicProfile:(publicId,signal)=>call('publicProfile',{publicId},signal),
@@ -64,6 +79,10 @@ export const api={
     if(!directions)throw Error(messages.fields);
     const {profileId,draftId}=identity;
     const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
+    if(identity.contactRevision){
+      data.contactRevision=identity.contactRevision;
+      data.contactConsent='__PHONE_VERSION__';
+    }
     if(input.point!=null){
       const point=normalizePoint(input.point);
       if(!point)throw Error(messages.fields);

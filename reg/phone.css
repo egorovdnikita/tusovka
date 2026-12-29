@@ -1,0 +1,12 @@
+.phone-settings{--form-control-fill:var(--surface-base-fill-layer-subtle)}
+.phone-settings :is(.float-field,.round-check){width:100%;text-align:left}
+.phone-settings .round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.phone-settings strong{font:var(--label);font-variant-numeric:tabular-nums}
+
+.profile-phone{color:var(--main);min-height:var(--size-32);font-variant-numeric:tabular-nums}
+.phone-notice{padding:var(--gap);color:var(--muted);font:var(--small-label);text-align:center}
+.creation-fields .round-check{margin-top:var(--gap)}
+.creation-fields .round-check strong{white-space:nowrap;font:inherit;color:var(--main)}
+.creation-fields .round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.organizer-contact h2{padding-inline:var(--size-32)}
+.organizer-contact a{display:block;padding-block:var(--spacing-xs);font:var(--headline);color:var(--main);font-variant-numeric:tabular-nums}

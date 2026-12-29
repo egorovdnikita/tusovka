@@ -70,6 +70,9 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/auth-api/profile'=>$a->profile($token,$data,$ownerCookie),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
+            'phoneStart'=>$a->phoneStart($data,$token,$ip),
+            'phoneVerify'=>$a->phoneVerify($data,$token),
+            'phoneRemove'=>$a->phoneRemove($data,$token),
             'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),
             'removeProfile'=>$a->remove($data,$token,$board),

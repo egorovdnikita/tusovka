@@ -135,6 +135,8 @@ export function useEmail(){
         throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
       }
       next.ownerEmail=check.ownerEmail;
+      next.phoneRequired=check.phoneRequired;
+      next.phone=check.phone;
     }
     let feedback={warning:'',reviewPhoto:false};
     if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
@@ -149,7 +151,10 @@ export function useEmail(){
     const user=withPhoto(next.user);
     // В базе хранится только контрольное значение почты. Адрес показываем самому
     // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
-    setState(previous=>({...next,user,signedInHere:(route==='verify'&&!editing)||next.created===true,
+    setState(previous=>({...next,user,
+      phoneRequired:editing||route==='logout'?previous.phoneRequired:next.phoneRequired,
+      phone:editing&&previous.user?.id===user?.id?previous.phone:next.phone,
+      signedInHere:(route==='verify'&&!editing)||next.created===true,
       ownerEmail:next.ownerEmail||(route==='verify'&&user?verifiedAddress:
         route==='profile'&&user&&previous.user?.id===user.id?previous.ownerEmail:undefined)}));
     channel.current?.postMessage('refresh');
@@ -176,5 +181,9 @@ export function useEmail(){
     setState({});
     channel.current?.postMessage('refresh');
   }
-  return {...state,refresh,rememberEmail,change,start,removed};
+  function refreshPhone(){
+    channel.current?.postMessage('refresh');
+    return refresh();
+  }
+  return {...state,refresh,refreshPhone,rememberEmail,change,start,removed};
 }

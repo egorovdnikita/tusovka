@@ -4,7 +4,9 @@ import {ActionBar,Button,Notification} from './product.jsx';
 import {FilterBar} from './feed.jsx';
 import {meetingIssue,creationWarning,selectedTheme} from './meeting-form.mjs';
 import {boardLastDate} from '../src/validation.mjs';
-import {createElement, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
+import {PhoneSettings,displayNumber} from './phone.jsx';
+import {Checkbox} from './verification.jsx';
+import {createElement, Fragment, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
 import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
 import {FloatingField} from './ui.jsx';
@@ -35,16 +37,27 @@ function ScheduleField({type,label,value,onChange,compact,...props}) {
 // Если нужно исправить данные или подождать, повторная публикация
 // недоступна до изменения поля или закрытия сообщения об ошибке.
 function formWarning(reason){
+  if(reason==='phoneChanged')return {emoji:'📲',message:'Проверь номер и подтверди показ участникам.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
   if(reason==='changed')return {emoji:'📷',message:'Аватар изменился. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};
 }
 
-export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden,seed={},backRef}) {
+export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden,seed={},backRef,account,notify}) {
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
   const draftOnly=!emailEnabled;
+  const [binding,setBinding]=useState(false);
+  const [approved,setApproved]=useState(null);
+  const {phone,user,phoneRequired}=account;
+  const requireContact=phoneRequired&&user?.school&&!draftOnly;
+  const needsPhone=requireContact&&!phone?.number;
+  const share=requireContact&&!needsPhone;
+  const approvedNow=share&&!!phone.revision&&approved===phone.revision;
+  useLayoutEffect(()=>{setApproved(null);},[phone?.revision,user?.id,account.expires,review]);
+  const submitLabel=draftOnly?'Сохранить черновик':needsPhone?'Привязать номер':
+    phoneRequired&&!user?'Войти и продолжить':'Опубликовать';
   const [pendingPhoto,setPendingPhoto]=useState(false);
   const list=useRef();
   const [title,setTitle]=useState(seed.title||'');
@@ -131,11 +144,13 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     if(free('place'))setAddress(prev=>({...prev,place:found.place||''}));
   }
   async function create() {
+    if((share&&!approvedNow)||binding)return;
     setBusy(true);
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
-      await publish({...details,theme,point:address.point,...address.directions});
+      await publish({...details,theme,point:address.point,...address.directions},approvedNow?approved:undefined,needsPhone);
+      if(needsPhone)setBinding(true);
     } catch(error) {
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
@@ -150,7 +165,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   if(onAddress)return <AddressPage key="address" value={address} page={editorPage} open={openEditorPage}
     hidden={hidden} save={saveAddress}/>;
   const attached=!!photo&&!pendingPhoto;
-  return <form id="form" data-stage={stage} aria-busy={busy} hidden={hidden} ref={formRef}
+  return <Fragment><form id="form" data-stage={stage} aria-busy={busy} hidden={hidden} ref={formRef}
     noValidate onSubmit={submit} onKeyDown={onKeyDown} onInput={()=>setError(null)}>
     <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
       setError={message=>setError(message?{message,emoji:'📷'}:null)}
@@ -173,6 +188,12 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         {review&&schedule}
       </fieldset>}
       {stage!=='title'&&!conflict&&<FilterBar topic={theme} setTopic={value=>{setCategory(value);setError(null);}} disabled={busy}/>}
+      {review&&!conflict&&share&&<Checkbox name="contacts" required checked={approvedNow} disabled={busy}
+        onChange={e=>setApproved(e.target.checked?phone.revision:null)}>
+        Разрешаю показать мой номер <strong>{displayNumber(phone.number)}</strong> всем, кто присоединится к этой встрече.{' '}
+        <a href="/requisites.html#phone" target="_blank" rel="noopener noreferrer">Условия</a>
+      </Checkbox>}
+      {review&&!conflict&&needsPhone&&<p className="phone-notice">Для публикации подтверди номер. Его увидят только участники этой встречи.</p>}
     </div>
     {(stage!=='place'||error)&&<ActionBar className={'form-actions create-actions'+(review?'':' creation-entry')}>
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
@@ -188,9 +209,12 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           required maxLength={90} enterKeyHint="next" aria-label="Что будем делать?" placeholder="Что будем делать?"/>:
           schedule}
       </EntryRow>}
-      {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
-        {draftOnly?'Сохранить черновик':'Опубликовать'}
+      {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled||(share&&!approvedNow)} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
+        {submitLabel}
       </Button>}
     </ActionBar>}
-  </form>;
+  </form>
+    {binding&&needsPhone&&<PhoneSettings user={user} phone={phone} notify={notify}
+      refresh={account.refreshPhone} close={()=>setBinding(false)}/>}
+  </Fragment>;
 }
