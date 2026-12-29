@@ -213,22 +213,31 @@
 /* Почта и код делят одну строку сетки. Клавиатура меняет место под ней. */
 .profile-fields[data-login],.verification-form{
   --field-height:var(--control-height);
-  --auth-top:calc(var(--size-80) + var(--size-6));
+  --auth-top:minmax(calc(var(--size-80) + var(--size-6)),max-content);
   display:grid;grid-template-columns:minmax(0,1fr);
-  grid-template-rows:minmax(min-content,var(--auth-top)) var(--control-height) minmax(var(--size-40),1fr);
+  grid-template-rows:var(--auth-top) var(--control-height) minmax(min-content,1fr);
   gap:var(--spacing-xs);padding-bottom:var(--spacing-m);place-items:start center;
 }
 @media(min-width:1024px){
-  .profile-fields[data-login],.verification-form{--auth-top:1fr}
+  .profile-fields[data-login],.verification-form{--auth-top:minmax(min-content,1fr)}
 }
 .profile-fields[data-login] .email-field{width:100%}
 .login-illustration,.code-recipient{align-self:end}
-/* В низком окне сжимаем иллюстрацию и оставляем место для повторного запроса кода. */
-.login-illustration{
-  contain:size;width:var(--size-80);height:100%;min-height:var(--size-40);max-height:var(--size-80);
-  font-size:var(--size-80);line-height:1;
+.login-illustration{font-size:var(--size-80);line-height:1}
+@media(max-width:1023px){
+  #side:has(.profile-fields[data-login],.verification-form){container:auth / size}
 }
-.login-illustration .fluent-emoji{height:100%}
+/* При высокой клавиатуре уменьшаем отступы, оставляя кнопки и значок в полном размере. */
+@container auth (height < 390px){
+  .profile-fields[data-login],.verification-form{
+    --auth-top:minmax(var(--size-80),max-content);
+    gap:var(--gap);padding-bottom:var(--gap);
+  }
+  .panel-controls,.profile-form,.code-form{
+    --auth-stack:calc(var(--size-80) + 2 * var(--control-height) + var(--size-40) + 3 * var(--gap) + var(--bottom));
+    --header-height:clamp(calc(var(--size-44) + var(--safe-top)),100cqh - var(--auth-stack),calc(var(--size-76) + var(--safe-top)));
+  }
+}
 
 /* Код заполняется одним нативным полем без ограничения на формат вставки. */
 .code-recipient{

@@ -3,19 +3,24 @@
 <head>
   <meta charset="utf-8">
   <title>Правила и документы · Тусовка</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" href="data:,">
   <style>
     /* BOX_UI */
     :root{color-scheme:light dark;overflow-wrap:anywhere}
     *{box-sizing:border-box}
-    html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+    html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;background:var(--surface-base-fill-page)}
     body,h1,h2,h3,p,dd,dl,ul{margin:0}
     body{background:var(--surface-base-fill-page);color:var(--surface-base-content-strong);font:var(--font-weight-medium) var(--type-body-l-font-size)/var(--type-body-l-line-height) ui-rounded,"SF Pro Rounded","Inter Tight",var(--font-fallback);letter-spacing:var(--type-body-l-letter-spacing)}
     main{max-width:672px;padding-inline:var(--spacing-16);margin:auto;padding-bottom:calc(var(--spacing-24) + env(safe-area-inset-bottom))}
-    body::after{content:"";pointer-events:none;position:fixed;inset:auto 0 0;height:var(--size-20);background:linear-gradient(transparent,var(--surface-base-fill-page));z-index:1}
-    header{position:sticky;z-index:2;top:0;display:grid;grid-template-columns:var(--size-40) 1fr var(--size-40);align-items:center;min-height:var(--size-76);background:linear-gradient(var(--surface-base-fill-page),color-mix(in srgb,var(--surface-base-fill-page) 90%,transparent) 50%,transparent)}
+    @media screen{
+      html{overflow:hidden}
+      body{height:100vh;height:100dvh;overflow:auto;overscroll-behavior:contain;padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
+    }
+    body::after{content:"";pointer-events:none;position:fixed;inset:auto 0 0;height:calc(var(--size-20) + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,var(--surface-base-fill-page) var(--size-20));z-index:1}
+    header{position:sticky;z-index:2;top:0;display:grid;grid-template-columns:var(--size-40) 1fr var(--size-40);align-items:center;min-height:calc(var(--size-76) + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);background:var(--surface-base-fill-page)}
+    header::after{content:"";position:absolute;inset:100% 0 auto;height:var(--spacing-8);background:linear-gradient(var(--surface-base-fill-page),transparent);pointer-events:none}
     header a{display:grid;place-items:center;width:var(--size-40);height:var(--size-40);border-radius:50%}
     h1,h2{font-weight:var(--font-weight-bold);font-size:var(--font-size-20);line-height:var(--line-height-28);letter-spacing:var(--type-h4-letter-spacing)}
     h1{text-align:center}
@@ -24,7 +29,7 @@
     a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     svg{width:var(--size-24);height:var(--size-24);flex:none}
     svg.sprite{position:absolute;width:0;height:0}
-    [id]{scroll-margin-top:var(--size-76)}
+    [id]{scroll-margin-top:calc(var(--size-76) + env(safe-area-inset-top,0px))}
     .group+.group{margin-top:var(--spacing-24)}
     .stack{margin-top:var(--spacing-8);padding-block:var(--spacing-4);background:var(--surface-base-fill-raised);border-radius:var(--rounding-26)}
     .action,.button{display:flex;align-items:center;gap:var(--spacing-12);padding-inline:var(--spacing-16);min-height:var(--size-52);font-weight:var(--font-weight-semibold);text-decoration:none;border-radius:var(--rounding-22)}
@@ -62,16 +67,16 @@
       main:has(>#complaints:target) .support-title{display:block}
       main:has(>#complaints:target) .title{display:none}
     }
-    @media screen and (max-width:600px){html{scrollbar-width:none}}
+    @media screen and (max-width:600px){body{scrollbar-width:none}}
     @media screen and (prefers-reduced-motion:no-preference){
       .button,.action,header a{transition:scale 130ms ease-out,box-shadow 130ms}
       :is(.button,.action,header a):active{scale:.98}
       main>section:target,main>section:has(:target),nav:target{animation:open-doc 180ms ease-out}
-      @keyframes open-doc{from{opacity:.42;translate:0 var(--spacing-8)}}
+      @keyframes open-doc{from{opacity:.42}}
     }
     @media print{
       :root{color-scheme:light}
-      body,main>section,.notice,blockquote{background:white;color:black}
+      html,body,main>section,.notice,blockquote{background:white;color:black}
       body::after,header,nav{display:none}
       main,main>section{max-width:none;padding:0}
       .blank{break-before:page}

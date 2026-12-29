@@ -116,6 +116,13 @@ img{max-width:100%}
 }
 #feed>header{--solid:var(--header-height);pointer-events:none}
 #feed>header :is(button,#filters){pointer-events:auto}
+.panel-controls{
+  --solid:calc(var(--header-height) - var(--size-32));
+  --fade:var(--page),color-mix(in srgb,var(--page) 94%,transparent) 25%,
+    color-mix(in srgb,var(--page) 56%,transparent) 60%,color-mix(in srgb,var(--page) 12%,transparent) 86%,transparent;
+  pointer-events:none;
+}
+.panel-controls :is(button,.context-menu){pointer-events:auto}
 .feed-title,.panel-controls{display:flex;align-items:center;gap:var(--gap);min-height:calc(var(--size-2xl) + 2 * var(--spacing-2xs));font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
 .feed-title{justify-content:space-between;padding-inline:var(--inset)}
 #side{position:fixed;inset:0;z-index:5;height:100dvh;width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:calc(var(--safe-top) + 80px) calc(var(--bottom) + var(--control-height))}
@@ -131,6 +138,8 @@ img{max-width:100%}
 #side>.action-bar{margin-top:auto}
 @media(max-width:1023px){
   #page-scroll:has(.split){overflow:hidden}
+  /* Сохраняем позицию ленты, но не рисуем её под прозрачными панелями iOS. */
+  .split #feed{visibility:hidden}
   #side{top:var(--view-top,0px)}
   #side>*{width:var(--column);margin-inline:auto}
 }
@@ -158,6 +167,15 @@ img{max-width:100%}
 #dock::before{top:auto;min-width:100%;width:min(100vw,560px);left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));height:calc(var(--edge) + var(--bottom));z-index:-1;background:linear-gradient(to top,var(--fade))}
 #side[data-after] .action-bar::after,#side:has(:is(.profile-content,.profile-fields,.verification-form,.creation-fields)[data-after]) .action-bar::after{opacity:1}
 #page-scroll[data-after] #dock::before{opacity:.24}
+/* У списков без панели действий нижний край остаётся над прокруткой. */
+#side[data-screen=communities]::after,.public-profile::after{
+  content:"";position:sticky;bottom:0;z-index:2;flex:none;pointer-events:none;
+  height:calc(var(--edge) + var(--safe-bottom));margin-top:calc(-1 * (var(--edge) + var(--safe-bottom)));
+  background:linear-gradient(to top,var(--fade)) top/100% var(--edge) no-repeat,
+    linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
+  opacity:0;transition:opacity 180ms ease-in-out;
+}
+#side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after{opacity:1}
 #filters,.face-options,.menu-list,.emoji-grid{--from:0px;--to:0px}
 :is(#filters,.face-options,.menu-list,.emoji-grid)[data-before]{--from:var(--spacing-s)}
 :is(#filters,.face-options,.menu-list,.emoji-grid)[data-after]{--to:var(--spacing-s)}
@@ -189,7 +207,7 @@ h3 .author strong{white-space:normal;overflow-wrap:anywhere}
 h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 
 /* Каталог лент и фильтры. */
-.select-community{display:flex;align-items:center;gap:var(--spacing-4xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}
+.select-community{display:flex;align-items:center;gap:var(--spacing-4xs);padding-right:var(--spacing-2xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}
 .select-community>span:not(.place-mark){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .place-mark{width:var(--size-40);height:var(--size-40);border-radius:50%;object-fit:contain;display:grid;place-items:center;flex:none}
 .select-community .place-mark{margin-right:var(--spacing-4xs)}
