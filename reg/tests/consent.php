@@ -68,6 +68,24 @@ ensure($two['user']['id']!==$one['user']['id']);
 ensure($two['user']['publicPhoto']===true&&$two['user']['avatarConsent']===Accounts::AVATAR);
 ensure($two['user']['avatarAcceptedAt']>=$before&&$two['user']['avatarAcceptedAt']<=time());
 ensure(empty($a->current($one['token'])['user']['publicPhoto']));
+// Первый выход в ленту после кода и «Знакомства». Обложка и аватар независимы.
+$board=new Board($db,$a);
+$draft=['op'=>'save','draftId'=>'224196fd-023b-453c-ac54-502b29194dfa','listed'=>true,
+    'title'=>'Кто в парк?','place'=>'У входа','community'=>'all',
+    'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000)];
+$thumbnail=base64_encode(str_repeat('rgb',96*96));
+$author=$a->current($two['token'])['user'];
+ensure($author['photo']===$picture&&$author['syncedPhoto']&&$author['publicPhoto']);
+$post=$board->handle($draft+['profileId'=>$author['id'],'avatar'=>$thumbnail,
+    'avatarRevision'=>$author['photoRevision']],$two['token']);
+$guest=$board->handle(['op'=>'list'],'');
+ensure(count($guest)===1&&$guest[0]['id']===$post['id']&&!$guest[0]['mine']);
+ensure($guest[0]['hasAvatar']&&!$guest[0]['photo']&&$guest[0]['author']['emoji']===$author['emoji']);
+ensure($board->handle(['op'=>'avatar','id'=>$post['id']],'')['pixels']===$thumbnail);
+ensure(!str_contains(json_encode($guest,JSON_UNESCAPED_SLASHES),$picture));
+$privatePost=$board->handle($draft+['profileId'=>$one['user']['id']],$one['token']);
+ensure(!$privatePost['hasAvatar']&&!$privatePost['photo']);
+echo "Первую встречу видно гостю с публичным аватаром, личное фото осталось закрытым\n";
 foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
     $saved=$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);
     ensure($saved['user']['emoji']===$face);

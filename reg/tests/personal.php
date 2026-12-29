@@ -12,7 +12,7 @@ $db=new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON');
 foreach(['profile','schema'] as $name)$db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
 $box=[];
-$a=new Accounts($db,str_repeat('test-only',4),80,static function($addr,$code,$delete)use(&$box){$box[]=[$code,$delete];},mailbox('first'));
+$a=new Accounts($db,str_repeat('test-only',4),80,static function($addr,$code,$delete)use(&$box){$box[]=[$code,$delete];});
 $b=new Board($db,$a);
 $ip='192.0.2.3';
 $login=function($name)use($a,&$box,$ip){
@@ -87,26 +87,6 @@ denied(400,fn()=>$call(['avatar'=>'']+$draft,$x));
 denied(409,fn()=>$call(['avatarRevision'=>1]+$draft,$x));
 denied(409,fn()=>$call($other+$draft,$y));
 $first=$call($draft,$x)['id'];
-// Одно пополнение пустой карточки только самим автором с действующим разрешением.
-$blank=array_diff_key($draft,array_flip(['avatar','avatarRevision']));
-$blank['draftId']='3372fb80-cc3e-435e-956a-2ceff164bce0';
-$target=$call($blank,$x);
-$another=$call($other+$blank,$y);
-$attach=['op'=>'save','attachAvatarTo'=>$target['id'],'avatar'=>$save['avatar'],'avatarRevision'=>3]+$own;
-check(parseRequest('/board.php',json_encode($attach))===$attach);
-denied(401,fn()=>$call($attach,null));
-denied(403,fn()=>$call($attach,$y));
-denied(409,fn()=>$call($other+$attach,$x));
-denied(409,fn()=>$call(['attachAvatarTo'=>$another['id']]+$attach,$x));
-denied(409,fn()=>$call(['avatarRevision'=>1]+$attach,$x));
-denied(400,fn()=>$call(['title'=>'Другая']+$attach,$x));
-denied(400,fn()=>$call(['avatar'=>'']+$attach,$x));
-$withAvatar=$call($attach,$x);
-check($withAvatar===array_replace($target,['hasAvatar'=>true]));
-denied(409,fn()=>$call($attach,$x));
-check($call(['op'=>'avatar','id'=>$target['id']],null)['pixels']===$save['avatar']);
-denied(404,fn()=>$call(['op'=>'avatar','id'=>$another['id']],null));
-$db->prepare('DELETE FROM tvs_board_meetings WHERE draft_id=?')->execute([$blank['draftId']]);
 // Замена даже на те же байты без отдельного согласия не переносит разрешение.
 $private=$a->profile($x['token'],['photoRevision'=>3]+$upload)['user'];
 check($private['photoRevision']===4&&empty($private['publicPhoto']));

@@ -68,20 +68,6 @@ final class Board {
         return $items[0]??throw new ApiError(404,'missing');
     }
     private function publish(string $owner,array $a):array {
-        // Разовое добавление разрешённой миниатюры по запросу автора.
-        if (array_key_exists('attachAvatarTo',$a)) {
-            $this->fields($a,['op','profileId','attachAvatarTo','avatar','avatarRevision']);
-            if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
-            $id=$a['attachAvatarTo'];
-            if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
-            $avatar=$this->pixels($a['avatar']??'',96);
-            if ($avatar===null||!is_int($a['avatarRevision']??null)) throw new ApiError(400,'fields');
-            if ($this->accounts->avatarAcceptedAt($owner,$a['avatarRevision'])===null) throw new ApiError(409,'changed');
-            $updated=$this->query('UPDATE tvs_board_meetings SET avatar=CAST(? AS BLOB)
-                WHERE id=? AND owner_id=? AND starts>? AND avatar IS NULL',$avatar,$id,$owner,time()-1800);
-            if ($updated->rowCount()!==1) throw new ApiError(409,'changed');
-            return $this->get($owner,$id);
-        }
         $this->fields($a,['op','profileId','draftId','title','place','date','time','community','theme','pixels','avatar','avatarRevision','listed']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
@@ -225,7 +211,6 @@ final class Board {
         }
         if ($op==='save') {
             if (!$viewer) throw new ApiError(401,'profile');
-            if (array_key_exists('attachAvatarTo',$a)&&empty($user['moderator'])) throw new ApiError(403,'forbidden');
             return $this->publish($viewer,$a);
         }
         $id=$a['id']??null;
