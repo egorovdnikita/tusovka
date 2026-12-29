@@ -37,7 +37,9 @@ Backup::run($base,$key,'backup','',$now-86400,$upload);
 Backup::run($base,$key,'verify',(string)($now-86400));
 $db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
     REFERENCES tvs_email_users(id) ON DELETE CASCADE,school TEXT NOT NULL);
-    INSERT INTO tvs_profile_schools VALUES ('owner','svfu')");
+    INSERT INTO tvs_profile_schools VALUES ('owner','svfu');
+    CREATE TABLE tvs_board_join_days (member_id TEXT,meeting_id TEXT,day INTEGER);
+    INSERT INTO tvs_board_join_days VALUES ('owner','id',12345)");
 Backup::run($base,$key,'backup','',$now,$upload);
 check(Backup::ready($base,$now)&&!Backup::ready($base,$now+108000));
 $archive="$dir/$stamp.tvs";
@@ -65,6 +67,7 @@ check($recovered->query('SELECT name FROM tvs_email_users')->fetchColumn()==='У
 check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
 check((int)$recovered->query('SELECT length(cover) FROM tvs_board_meetings WHERE starts=0')->fetchColumn()===140000);
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_reports JOIN tvs_board_reactions USING(meeting_id)')->fetchColumn()===1);
+check((int)$recovered->query("SELECT day FROM tvs_board_join_days WHERE member_id='owner' AND meeting_id='id'")->fetchColumn()===12345);
 foreach (['tvs_email_sessions','tvs_email_sends','tvs_email_challenges','tvs_request_limits'] as $name)
     check((int)$recovered->query("SELECT count(*) FROM $name")->fetchColumn()===0);
 $lock=fopen($dir,'r');

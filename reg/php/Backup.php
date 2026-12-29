@@ -74,6 +74,8 @@ final class Backup {
         if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn())
             $db->query('SELECT user_id,school FROM tvs_profile_schools LIMIT 0');
         $db->query('SELECT id,reason,member_id,meeting_id FROM tvs_board_reports LIMIT 0');
+        if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_board_join_days'")->fetchColumn())
+            $db->query('SELECT member_id,meeting_id,day FROM tvs_board_join_days LIMIT 0');
         foreach (self::transientTables($db) as $table) {
             self::ensure(!$db->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn());
         }

@@ -1,21 +1,13 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
 import {reasons} from './validation.mjs';
-import {Button,ContextMenu,InlineAlert} from './product.jsx';
+import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {meetingLink} from './event-model.mjs';
 import {copyEventText,ManualCopy} from './event-copy.jsx';
 import {ShareIcons,Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
-
-function ReportReason({reason,selected,choose,busy}){
-  return <label className="report-reason">
-    <input type="radio" name="reason" checked={selected} onChange={choose} disabled={busy}/>
-    <span>{selected&&<Glyph name="check-circle" size={24}/>}</span>
-    {reason}
-  </label>;
-}
 
 function ReportSheet({item,onLogin,report,notify,mobile,close}){
   const [reason,setReason]=useState(reasons[0]);
@@ -51,8 +43,8 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
         <Button fullWidth family="neutral" onClick={()=>exit(()=>{close();location.assign('/requisites.html#complaints');})}>Написать оператору</Button>
       </Fragment>:<Fragment>
         <fieldset aria-label="Причина жалобы">
-          {reasons.map(text=><ReportReason key={text} reason={text} selected={text===reason}
-            choose={()=>{setReason(text);setError('');}} busy={busy}/>)}
+          {reasons.map(text=><RadioOption key={text} name="reason" selected={text===reason}
+            choose={()=>{setReason(text);setError('');}} busy={busy}>{text}</RadioOption>)}
         </fieldset>
         {error&&<InlineAlert>{error}</InlineAlert>}
         <Button fullWidth loading={busy} disabled={busy||!reason} startIcon={<Glyph name="check" size={24}/>}

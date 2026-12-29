@@ -126,26 +126,29 @@
 .story-tools .product-button.icon-button {
   flex:none;min-width:var(--control-height);width:var(--control-height);height:var(--control-height);
 }
-.report-sheet fieldset {
+.participation-limit h2 {padding-inline:var(--size-32)}
+.participation-limit .radio-option>div {min-width:0}
+.participation-limit small {display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
+:is(.report-sheet,.participation-limit) fieldset {
   width:100%;border:0;min-width:0;display:block;margin:0;
   padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-26);
   background:var(--page);
 }
-.report-reason {
+.radio-option {
   display:flex;align-items:center;gap:var(--gap);position:relative;text-align:left;
   cursor:pointer;min-height:var(--size-48);padding-block:var(--gap);overflow-wrap:anywhere;
   font:var(--label);
 }
-.report-reason input {position:absolute;opacity:0;width:var(--size-24);height:var(--size-24);cursor:inherit}
-.report-reason>span {
+.radio-option input {position:absolute;opacity:0;width:var(--size-24);height:var(--size-24);cursor:inherit}
+.radio-option>span {
   display:grid;place-items:center;flex:none;width:var(--size-24);height:var(--size-24);
   color:var(--system-color-positive-500);border-radius:50%;
 }
-.report-reason input:not(:checked)+span {border:2px solid var(--surface-base-border-default)}
-.report-reason input:focus-visible+span {outline:2px solid var(--focus);outline-offset:2px}
-.report-reason:has(input:disabled) {cursor:wait}
+.radio-option input:not(:checked)+span {border:2px solid var(--surface-base-border-default)}
+.radio-option input:focus-visible+span {outline:2px solid var(--focus);outline-offset:2px}
+.radio-option:has(input:disabled) {cursor:wait}
 @media (hover:hover) {
-  .report-reason:hover input:not(:checked)+span {border-color:var(--surface-base-border-strong)}
+  .radio-option:hover input:not(:checked)+span {border-color:var(--surface-base-border-strong)}
 }
 .event-copy-proxy {position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none}
 .event-manual textarea {
@@ -163,7 +166,7 @@
   .story-preview[aria-busy="false"] canvas {
     animation:event-reveal 180ms ease-out;
   }
-  .event-actions .count>span,.report-reason input:checked+span svg {
+  .event-actions .count>span,.radio-option input:checked+span svg {
     animation:event-value 190ms ease-out;
   }
   .event-location,.event-actions .product-button,.story-tools .product-button {

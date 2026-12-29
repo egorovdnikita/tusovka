@@ -23,6 +23,13 @@ export function ActionBar({className='',...props}){
 export function InlineAlert({children,className='',...props}){
   return children?<div role="alert" {...props} className={'inline-alert '+className}>{children}</div>:null;
 }
+export function RadioOption({name,selected,choose,busy,children}){
+  return <label className="radio-option">
+    <input type="radio" name={name} checked={selected} onChange={choose} disabled={busy}/>
+    <span aria-hidden="true">{selected&&<Glyph name="check-circle" size={24}/>}</span>
+    {children}
+  </label>;
+}
 export function EmptyState({title,emoji,caption,compact=false,children}){
   return <section className="empty-state" data-compact={compact||undefined} role="status">
     <span aria-hidden="true"><FluentEmoji symbol={emoji}/></span><h2>{title}</h2>{caption&&<p>{caption}</p>}{children}

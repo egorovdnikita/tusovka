@@ -86,7 +86,7 @@ writeFileSync(out+'/core.php',header+'\n'+lib);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`
 if (PHP_SAPI==='cli') exit(runMaintenance($argv));
 try { runLive(); }
-catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter); }
+catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter,$e->choices); }
 catch (Throwable) { reject(503,'unavailable'); }
 `;
 // Карта загружается только при открытии, адреса — на шаге выбора места.

@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 final class ApiError extends RuntimeException {
-    public function __construct(int $status, string $reason, public int $retryAfter = 0) {
+    public function __construct(int $status, string $reason, public int $retryAfter = 0,
+                                public ?array $choices = null) {
         parent::__construct($reason, $status);
     }
 }

@@ -218,7 +218,7 @@ $remove=$accounts->requestRemoval(['email'=>mailbox('member','example.com'),'pro
 check($accounts->remove(['id'=>$remove['id'],'code'=>$box,'profileId'=>$guestId],$second['token'],$board)['removed']);
 denied(404,fn()=>$public($guestKey));
 check($board->handle(['id'=>$m['id']]+$members,'')['interest']===0);
-foreach (['tvs_board_participants','tvs_board_hidden','tvs_board_reactions'] as $table) {
+foreach (['tvs_board_participants','tvs_board_hidden','tvs_board_reactions','tvs_board_join_days'] as $table) {
     $q=$db->prepare("SELECT COUNT(*) FROM $table WHERE member_id=?");
     $q->execute([$guestId]);
     check((int)$q->fetchColumn()===0);

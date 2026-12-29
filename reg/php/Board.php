@@ -321,9 +321,9 @@ final class Board {
         if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
-        $this->fields($a,$op==='interest'?['op','id','profileId','liked','participate']:['op','id','profileId','reason']);
-        $this->get($viewer,$id);
-        if ($op==='interest') return $this->changeInterest($a,$id,$viewer);
+        $this->fields($a,$op==='interest'?['op','id','profileId','liked','participate','replaceId']:['op','id','profileId','reason']);
+        $item=$this->get($viewer,$id);
+        if ($op==='interest') return $this->changeInterest($a,$id,$viewer,$item['liked']);
         if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'],true)) {
             $receipt=$this->fileReport($id,$viewer,$a['reason']);
             $this->hideReported($id,$viewer);

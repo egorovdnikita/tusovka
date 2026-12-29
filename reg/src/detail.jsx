@@ -1,4 +1,4 @@
-import {createElement,useState,useEffect,useRef} from '../vendor/ui.js';
+import {createElement,Fragment,useState,useEffect,useRef} from '../vendor/ui.js';
 import {CheckMark,Glyph} from './person.jsx';
 import {Button,ActionBar} from './product.jsx';
 import {CategoryIcon} from './ui.jsx';
@@ -8,6 +8,7 @@ import {meetingMapLink} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
+import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
 
 function EventInfo({item,now}){
@@ -25,9 +26,11 @@ function EventInfo({item,now}){
   </div>;
 }
 
-function EventActions({item,user,like,onLogin}){
+function EventActions({item,user,like,onLogin,notify,now}){
   const [busy,setBusy]=useState(false);
+  const [limit,setLimit]=useState(null);
   const pending=useRef(false);
+  useEffect(()=>{if(item.liked)setLimit(null);},[item.liked]);
   async function toggle(){
     if(pending.current)return;
     if(!user){onLogin();return;}
@@ -35,9 +38,14 @@ function EventActions({item,user,like,onLogin}){
     pending.current=true;
     setBusy(true);
     try{await like(item);}
+    catch(error){
+      if(error.code==='dayLimit'||(error.code==='activeLimit'&&error.choices?.meetings?.length)){
+        setLimit(error);
+      }else notify(error.message);
+    }
     finally{pending.current=false;setBusy(false);}
   }
-  return <ActionBar className="event-actions">
+  return <Fragment><ActionBar className="event-actions">
     <Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
       aria-pressed={item.liked} onClick={toggle}>
       Я бы пошёл
@@ -45,7 +53,9 @@ function EventActions({item,user,like,onLogin}){
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
       </span>
     </Button>
-  </ActionBar>;
+  </ActionBar>
+    {limit&&!item.liked&&<ParticipationLimit {...{item,like,limit,now,notify}} close={()=>setLimit(null)}/>}
+  </Fragment>;
 }
 
 export function Detail({item,user,like,onLogin,notify,now,reload}){
@@ -62,6 +72,6 @@ export function Detail({item,user,like,onLogin,notify,now,reload}){
       {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
       {item.listed&&<ParticipantList {...{item,user,reload}}/>}
     </div>
-    {item.listed&&!past&&<EventActions {...{item,user,like,onLogin}}/>}
+    {item.listed&&!past&&<EventActions key={user?.id} {...{item,user,like,onLogin,notify,now}}/>}
   </section>;
 }

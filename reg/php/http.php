@@ -8,10 +8,12 @@ header('Cross-Origin-Resource-Policy: same-origin');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 if (($_SERVER['HTTPS']??'')==='on') header('Strict-Transport-Security: max-age=86400');
-function reject(int $status,string $error,int $retry=0):never {
+function reject(int $status,string $error,int $retry=0,?array $choices=null):never {
     http_response_code($status);
     if ($retry>0) header('Retry-After: '.$retry);
-    echo json_encode(['error'=>$error,'retryAfter'=>$retry]);
+    $body=['error'=>$error,'retryAfter'=>$retry];
+    if ($error==='activeLimit'&&$choices!==null) $body['choices']=$choices;
+    echo json_encode($body);
     exit;
 }
 function privateStorage(string $home):array {

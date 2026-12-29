@@ -13,7 +13,10 @@ const messages={
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
-  reportLimit:'Достигнут лимит жалоб за час'
+  reportLimit:'Достигнут лимит жалоб за час',
+  activeLimit:'Сначала откажись от одной из встреч.',
+  dayLimit:'Сегодня лимит встреч исчерпан. Новые места появятся в полночь по Якутску.',
+  staleInterest:'Список встреч изменился. Нажми «Я бы пошёл» ещё раз.'
 };
 async function call(op,data={},signal){
   let r,result;
@@ -28,7 +31,8 @@ async function call(op,data={},signal){
   }
   if(!r.ok)throw Object.assign(Error(op==='directions'&&result?.error==='forbidden'?
     'Подробности доступны участникам встречи.':messages[result?.error]||'Не удалось выполнить действие. Попробуй позже.'),
-    {status:r.status,code:result?.error,retryAfter:r.headers.get('Retry-After')});
+    {status:r.status,code:result?.error,retryAfter:r.headers.get('Retry-After'),
+      choices:result?.error==='activeLimit'?result.choices:undefined});
   return result;
 }
 const enrich=item=>({...item,theme:item.theme??detectTheme(item.title,'')});
@@ -75,6 +79,9 @@ export const api={
     }
     return enrich(await call('save',data));
   },
-  interest:async({id},liked,profileId)=>enrich(await call('interest',{id,liked,profileId,participate:liked})),
+  interest:async({id},liked,profileId,replaceId)=>{
+    const {previous,...item}=await call('interest',{id,liked,profileId,participate:liked,replaceId});
+    return {...enrich(item),...(previous?{previous:enrich(previous)}:{})};
+  },
   report:({id},reason,profileId)=>call('report',{id,reason,profileId})
 };

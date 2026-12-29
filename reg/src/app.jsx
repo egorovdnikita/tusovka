@@ -315,23 +315,25 @@ function App() {
     setTopic('');
     scrollFeedToTop();
   }
-  async function like(item) {
-    if(!owner||mutations.current.has(item.id))return;
-    mutations.current.add(item.id);
+  async function like(item,replaceId) {
+    const ids=replaceId?[item.id,replaceId]:[item.id];
+    if(!owner||owner!==viewer.current||ids.some(id=>mutations.current.has(id)))return;
+    for(const id of ids)mutations.current.add(id);
     const started=revision();
     try {
-      const saved=await api.interest(item,!item.liked,owner);
+      const {previous,...saved}=await api.interest(item,replaceId?true:!item.liked,owner,replaceId);
       if(viewer.current!==owner)return;
       detailWatch.current?.invalidate();
+      if(previous)accept(previous,started);
       accept(saved,started);
+      if(replaceId&&!previous)reload();
       return saved;
     }catch(error){
-      if(viewer.current===owner){
-        notify(error.message);
-        if([401,409].includes(error.status))await account.refresh();
-        reload();
-      }
-    }finally{mutations.current.delete(item.id);}
+      if(viewer.current!==owner)return;
+      if(error.status===401||error.code==='account')await account.refresh();
+      reload();
+      if(viewer.current===owner)throw error;
+    }finally{for(const id of ids)mutations.current.delete(id);}
   }
   async function publish(data) {
     if(account.error)throw Error(account.error);

@@ -2,21 +2,102 @@
 declare(strict_types=1);
 
 trait Participation {
+    private const MAX_ACTIVE=2;
+    private const MAX_PER_DAY=2;
+    private const YAKUTSK_OFFSET=9*3600;
+
     private function hasTable(string $table):bool {
         return (bool)$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",$table)->fetchColumn();
     }
 
-    private function changeInterest(array $input,string $meeting,string $viewer):array {
+    // День нового отклика определяется на сервере. Старым анонимным откликам
+    // без времени записи не приписываем сегодняшнюю дату.
+    private function prepareJoinDays(int $today):void {
+        if (!$this->hasTable('tvs_board_join_days')) {
+            $this->db->exec('CREATE INDEX IF NOT EXISTS reactions_by_member ON tvs_board_reactions(member_id,meeting_id);
+                CREATE TABLE tvs_board_join_days (
+                    member_id TEXT NOT NULL, meeting_id TEXT NOT NULL, day INTEGER NOT NULL,
+                    PRIMARY KEY(member_id,meeting_id),
+                    FOREIGN KEY(meeting_id,member_id) REFERENCES tvs_board_reactions(meeting_id,member_id) ON DELETE CASCADE
+                ); CREATE INDEX join_days_expiry ON tvs_board_join_days(day)');
+            if ($this->hasTable('tvs_board_participants')) {
+                $this->query('INSERT INTO tvs_board_join_days(member_id,meeting_id,day)
+                    SELECT member_id,meeting_id,? FROM tvs_board_participants WHERE confirmed_at>=? AND confirmed_at<?',
+                    $today,$today,$today+86400);
+            }
+        }
+        $this->query('DELETE FROM tvs_board_join_days WHERE day<?',$today);
+    }
+
+    // Board::handle уже получил блокировку записи. Проверка, возможный отказ от
+    // прежней встречи и подтверждение новой откатываются вместе при любой ошибке.
+    private function reserveParticipation(string $viewer,?string $replace,int $now,int $today):?array {
+        $this->prepareJoinDays($today);
+        $hidden=$this->hasTable('tvs_board_hidden')?
+            'EXISTS(SELECT 1 FROM tvs_board_hidden h WHERE h.meeting_id=r.meeting_id AND h.member_id=r.member_id)':'0';
+        $rows=$this->query('SELECT m.id,m.starts,m.title,d.day,'.$hidden.' AS hidden
+            FROM tvs_board_reactions r JOIN tvs_board_meetings m ON m.id=r.meeting_id
+            LEFT JOIN tvs_board_join_days d ON d.meeting_id=r.meeting_id AND d.member_id=r.member_id
+            WHERE r.member_id=? AND m.starts>0 AND m.starts>=? ORDER BY m.starts,m.id',
+            $viewer,$today-1800);
+        $active=[];
+        $daily=0;
+        foreach ($rows as $row) {
+            $joinedToday=(int)$row['day']===$today;
+            // Завершение через 30 минут после начала. Запись накануне тоже
+            // занимает дневное место, если встреча завершилась сегодня.
+            $finished=(int)$row['starts']<=$now-1800;
+            if ($joinedToday||$finished) $daily++;
+            if ($finished) continue;
+            $active[$row['id']]=['id'=>$row['id'],'title'=>$row['hidden']?null:$row['title'],
+                'starts'=>(int)$row['starts'],'today'=>$joinedToday];
+        }
+        $full=count($active)>=self::MAX_ACTIVE;
+        $used=$daily>=self::MAX_PER_DAY;
+        $options=array_filter($active,static fn($row)=>!$used||$row['today']);
+        $leaveOnly=count($active)>self::MAX_ACTIVE||$daily>self::MAX_PER_DAY;
+        if ($replace!==null) {
+            if ((!$full&&!$used)||!isset($options[$replace])||$leaveOnly)
+                throw new ApiError(409,'staleInterest');
+            $this->query('DELETE FROM tvs_board_reactions WHERE member_id=? AND meeting_id=?',$viewer,$replace);
+            return $this->get($viewer,$replace);
+        }
+        // Если за день уже завершились две встречи, отказ от активной не поможет.
+        if ($used&&$daily-count($options)>=self::MAX_PER_DAY)
+            throw new ApiError(429,'dayLimit',$today+86400-$now);
+        if ($full||$used) {
+            $choices=[];
+            foreach ($options as $row) {
+                $local=$row['starts']+self::YAKUTSK_OFFSET;
+                $choices[]=['id'=>$row['id'],'title'=>$row['title'],'date'=>gmdate('Y-m-d',$local),
+                    'time'=>gmdate('H:i',$local)];
+            }
+            throw new ApiError(409,'activeLimit',0,['meetings'=>$choices,'daily'=>$used&&count($options)<self::MAX_PER_DAY,
+                'leaveOnly'=>$leaveOnly]);
+        }
+        return null;
+    }
+
+    private function changeInterest(array $input,string $meeting,string $viewer,bool $alreadyJoined):array {
         $liked=$input['liked']??null;
         $public=$input['participate']??false;
         if (!is_bool($liked)||!is_bool($public)) throw new ApiError(400,'fields');
+        $replace=$input['replaceId']??null;
+        if (array_key_exists('replaceId',$input)&&(!$liked||!$public||!is_string($replace)||
+            !preg_match('/^[a-f0-9]{32}$/D',$replace)||$replace===$meeting)) throw new ApiError(400,'fields');
         if (!$liked) {
             // Внешний ключ снимает и публичное участие в той же транзакции.
             $this->query('DELETE FROM tvs_board_reactions WHERE meeting_id=? AND member_id=?',$meeting,$viewer);
             return $this->get($viewer,$meeting);
         }
-        $this->query('INSERT INTO tvs_board_reactions(meeting_id,member_id) VALUES(?,?)
-            ON CONFLICT DO NOTHING',$meeting,$viewer);
+        $now=time();
+        $previous=null;
+        if (!$alreadyJoined) {
+            $today=intdiv($now+self::YAKUTSK_OFFSET,86400)*86400-self::YAKUTSK_OFFSET;
+            $previous=$this->reserveParticipation($viewer,$replace,$now,$today);
+            $this->query('INSERT INTO tvs_board_reactions(meeting_id,member_id) VALUES(?,?)',$meeting,$viewer);
+            $this->query('INSERT INTO tvs_board_join_days(member_id,meeting_id,day) VALUES(?,?,?)',$viewer,$meeting,$today);
+        }
         if ($public) {
             // Старые отклики влияют только на счётчик. Список раскрывает лишь новые подтверждения.
             // Старая версия может по-прежнему писать в исходную таблицу из двух колонок.
@@ -29,9 +110,11 @@ trait Participation {
             $this->query('INSERT INTO tvs_board_participants(meeting_id,member_id,position,public_id,confirmed_at,privacy_version)
                 SELECT ?,?,COALESCE(MAX(position),0)+1,?,?,? FROM tvs_board_participants WHERE meeting_id=?
                 ON CONFLICT(meeting_id,member_id) DO NOTHING',
-                $meeting,$viewer,$this->accounts->publicId($viewer),time(),Accounts::PRIVACY,$meeting);
+                $meeting,$viewer,$this->accounts->publicId($viewer),$now,Accounts::PRIVACY,$meeting);
         }
-        return $this->get($viewer,$meeting);
+        $result=$this->get($viewer,$meeting);
+        if ($previous!==null) $result['previous']=$previous;
+        return $result;
     }
 
     private function publicPerson(array $row,string $viewer,?string $authorKey=null):array {
