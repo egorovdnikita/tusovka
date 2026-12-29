@@ -1,5 +1,8 @@
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
 import {api} from './api.mjs';
+import {Checkbox} from './verification.jsx';
+import {activate,allowed,browserChannel,revoked} from './web-push.mjs';
+import {pushConsent,pushText} from './push-consent.mjs';
 import {Button,InlineAlert} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
 import {compact} from './ui.jsx';
@@ -13,52 +16,53 @@ const kinds={
   cancelled:['Встреча отменена','🏁'], feedback:['Получилось встретиться?','💌']
 };
 const clock=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Yakutsk',hour:'2-digit',minute:'2-digit'});
-const supported=()=>typeof Notification!=='undefined'&&'serviceWorker' in navigator&&'PushManager' in window;
-function decodeKey(key){
-  return Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const version='__PUSH_CONSENT__';
+function deliveryRoute(){
+  if(!globalThis.isSecureContext||typeof Notification==='undefined'||!('serviceWorker' in navigator)||!('PushManager' in window))return '';
+  return browserChannel(navigator.userAgent,navigator.userAgentData?.brands,
+    matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,navigator.maxTouchPoints);
 }
 
 function Delivery({push,profileId,refresh}){
   const [busy,lock]=useState(false),[error,report]=useState('');
   const [confirmed,setConfirmed]=useState(false);
-  const subscribed=push?.subscribed;
+  const subscribed=push?.subscribed,channel=deliveryRoute();
   async function toggle(){
     if(busy)return;
     lock(true);report('');
-    let created;
     try{
       if(subscribed){
         await api.unsubscribe(profileId,'');
         refresh();
-        try{await (await (await registerAppWorker())?.pushManager?.getSubscription())?.unsubscribe();}catch{}
+        try{
+          const worker=await navigator.serviceWorker?.getRegistration('/');
+          await (await worker?.pushManager?.getSubscription())?.unsubscribe();
+        }catch{}
         return;
-      }else{
-        const allowed=await Notification.requestPermission();
-        if(allowed!=='granted'){report('Уведомления выключены. Разреши их в настройках браузера.');return;}
       }
-      const registration=await registerAppWorker();
-      if(!registration?.active)throw Error();
-      const prior=await registration.pushManager.getSubscription();
-      {
-        const key=decodeKey(push.key);
-        if(prior&&String(new Uint8Array(prior.options.applicationServerKey))!==String(key))await prior.unsubscribe();
-        const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-        if(prior?.endpoint!==subscription.endpoint)created=subscription;
-        await api.subscribe(profileId,subscription.endpoint);
-      }
+      const granted=await activate({push,channel,version,confirmed,
+        permission:()=>Notification.requestPermission(),
+        recheck:async()=>(await api.notices(profileId)).push,
+        register:registerAppWorker,save:endpoint=>api.subscribe(profileId,endpoint)});
+      if(!granted){report('Уведомления выключены. Разреши их в настройках браузера.');return;}
       setConfirmed(false);refresh();
     }catch(e){
-      if(created)await created.unsubscribe().catch(()=>{});
-      report(e.code?e.message:'Проверь разрешение на уведомления и попробуй ещё раз.');
+      report(e.code&&typeof e.code==='string'?e.message:'Проверь разрешение на уведомления и попробуй ещё раз.');
     }finally{lock(false);}
   }
-  if(!push?.key&&!subscribed)return <InstallButton family="neutral" fullWidth/>;
-  if(!subscribed&&!supported())return <Fragment><p>Для уведомлений открой установленное приложение на телефоне.</p>
-    <InstallButton family="neutral" fullWidth/></Fragment>;
+  if(!subscribed&&!allowed(push,channel,version))return <InstallButton family="neutral" fullWidth/>;
   return <Fragment>
-    {!subscribed&&<label className="notice-permission"><input type="checkbox" checked={confirmed} disabled={busy}
-      onChange={e=>setConfirmed(e.target.checked)}/><span>Согласен получать уведомления о встречах через службу браузера. <a
-        href="/requisites.html#contacts" target="_blank" rel="noreferrer">Условия</a></span></label>}
+    {!subscribed&&<div className="notice-permission">
+      <Checkbox name="device-push" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}>
+        {pushText(pushConsent.label,channel)}
+      </Checkbox>
+      <details>
+        <summary>{pushConsent.title}</summary>
+        {pushConsent.paragraphs.map((line,i)=><p key={i}>{pushText(line,channel)}</p>)}
+        <a href="/requisites.html#seller" target="_blank" rel="noopener noreferrer">Реквизиты оператора</a>{' · '}
+        <a href="/requisites.html#privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a>
+      </details>
+    </div>}
     <Button fullWidth family={subscribed?'neutral':'static'} disabled={!subscribed&&!confirmed} loading={busy}
       onClick={toggle}>{subscribed?'Отключить уведомления':'Включить уведомления'}</Button>
     <InlineAlert>{error}</InlineAlert>
@@ -79,6 +83,13 @@ export function Notifications({profileId,go,onLaunch}){
       controller?.abort();const task=controller=new AbortController();
       try{
         const result=await api.notices(profileId,task.signal);
+        if(task.signal.aborted)return;
+        if(result.push?.subscribed&&typeof Notification!=='undefined'&&
+            await revoked(Notification.permission,()=>navigator.serviceWorker?.getRegistration('/'))){
+          if(task.signal.aborted)return;
+          await api.unsubscribe(profileId,'');
+          result.push={...result.push,subscribed:false};
+        }
         if(task.signal.aborted)return;
         setData(result);setError('');
         if(open&&result.items.some(item=>item.at>Math.max(result.seen,seen.current))){
@@ -127,7 +138,7 @@ export function Notifications({profileId,go,onLaunch}){
                 else {show(false);go('#meeting-'+row.id);}
               })}>{info}</button>;
           })}</div>
-          <Delivery {...{profileId,refresh}} push={data.push}/>
+          <Delivery key={data.push?.consent||'off'} {...{profileId,refresh}} push={data.push}/>
         </Fragment>}
         {error&&<Fragment><InlineAlert>{error}</InlineAlert><Button onClick={refresh}>Повторить</Button></Fragment>}
       </section>}

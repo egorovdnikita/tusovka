@@ -46,14 +46,15 @@ function runMaintenance(array $args):int {
             ReleaseAssets::install(__DIR__,dirname(__DIR__,2).'/tusovka-live-v1','__MODERATOR_PIN__');
             return 0;
         }
-        if (($args[1]??null)==='push') {
+        $deliveryAllowed=false;
+        if (count($args)===2&&$args[1]==='push') {
             $page=__DIR__.'/requisites.html';
-            if (!is_file($page)||is_link($page)||!Accounts::documentsMatch((string)file_get_contents($page),true)||
-                !is_file(__DIR__.'/index.html')||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__') return 0;
+            $deliveryAllowed=is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true)
+                &&is_file(__DIR__.'/index.html')&&hash_file('sha256',__DIR__.'/index.html')==='__INDEX_SHA__';
         }
         [$base,$secret]=privateStorage(dirname(__DIR__,2));
         if (count($args)===2&&in_array($args[1],['push-setup','push'],true)) {
-            return WebPush::maintenance($base,$secret,$args[1]);
+            return WebPush::maintenance($base,$secret,$args[1],$deliveryAllowed);
         }
         Backup::run($base,$secret,$args[1]??'',$args[2]??'');
         return 0;

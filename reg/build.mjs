@@ -2,6 +2,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {fluentStyles} from './fluent.mjs';
 import {contactDocuments} from './contact-documents.mjs';
+import {pushConsent} from './src/push-consent.mjs';
 import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync,readdirSync} from 'node:fs';
@@ -34,6 +35,7 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
+  .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
   .replaceAll('__CONTACTS_PRIVACY__',version('privacy',connected));
 const out='.data/reg';

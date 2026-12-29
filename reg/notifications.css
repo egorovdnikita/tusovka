@@ -9,6 +9,9 @@
 .notice-list>*>span>span,.notice-list time,.notice-permission{font:var(--body);color:var(--muted)}
 .notice-list>*>span>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .notice-list time{font-variant-numeric:tabular-nums;font-size:var(--size-14)}
-.notice-permission{display:flex;gap:var(--gap);align-items:center;text-align:left}
-.notice-permission input{width:var(--size-20);height:var(--size-20);flex:none;accent-color:var(--success)}
-.notice-permission a{text-decoration:underline}
+.notice-permission{width:100%;text-align:left}
+.notice-permission .round-check{color:var(--main)}
+.notice-permission details{margin:var(--spacing-2xs) var(--spacing-4xs);font:var(--small)}
+.notice-permission summary{cursor:pointer}
+.notice-permission details p{margin-block:var(--spacing-xs);text-align:left}
+.notice-permission a,.notice-permission summary{text-decoration:underline;text-underline-offset:var(--spacing-min)}

@@ -16,6 +16,7 @@ final class Accounts {
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
     public const AVATAR = '__AVATAR_VERSION__';
+    public const PUSH_CONSENT = '__PUSH_CONSENT__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
     public static function documentsMatch(string $html,bool $contacts=false): bool {
