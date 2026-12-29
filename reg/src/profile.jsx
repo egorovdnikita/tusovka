@@ -4,6 +4,7 @@ import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
+import {telegramErrors} from './contact-fields.mjs';
 import {normalizeEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
@@ -61,10 +62,10 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
-  const active=useRef(0),running=useRef(false),redirectNotice=useRef();
+  const active=useRef(0),running=useRef(false),redirectNotice=useRef(),editingContacts=useRef(false);
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
-  const contacts=useContactFields(account,{visible:!!initial||registration,disabled:locked,onChange:()=>setNotice(null)});
+  const contacts=useContactFields(account,{visible:!!initial,disabled:locked,onChange:()=>setNotice(null)});
   const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
   const changingIdentity=profileNeedsCode(original,name,emoji,school,photoEdit)||!!initial&&contacts.changed;
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
@@ -90,6 +91,14 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     const timer=setInterval(update,500);
     return ()=>clearInterval(timer);
   },[until]);
+  useLayoutEffect(()=>{
+    // При смене привязки или истечении проверки не сохраняем профиль с пропущенным Telegram.
+    if(step==='editCode'&&!busy&&editingContacts.current&&(!contacts.changed||contacts.expired)){
+      redirectNotice.current=contacts.expired?{message:telegramErrors.telegramExpired,reason:'telegramExpired'}:
+        {message:'Контакты изменились. Проверь их ещё раз',reason:'contactsChanged'};
+      setStep('account');
+    }
+  },[step,busy,contacts.changed,contacts.expired]);
   async function choose(e){
     const file=e.currentTarget.files[0];
     if(!file||locked||running.current)return;
@@ -121,8 +130,8 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         else input.current?.focus({preventScroll:true});
       }
       if(error.reason==='consent')clearConsent();
-      if(error.reason==='contactsChanged')contacts.reset();
-      if((confirm&&['consent','name','emoji','school','image','changed','address','emailDomain','contactsChanged','telegram','whatsapp'].includes(error.reason))||error.status===401){
+      if(error.reason==='contactsChanged'||Object.hasOwn(telegramErrors,error.reason))contacts.reset();
+      if((confirm&&['consent','name','emoji','school','image','changed','address','emailDomain','contactsChanged',...Object.keys(telegramErrors)].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -142,6 +151,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     e.preventDefault();
     if(locked||incomplete||missingConsent||!enabled||(!confirm&&waiting))return;
     if(!confirm&&needsCode){
+      editingContacts.current=contacts.changed;
       if(challenge&&seconds&&challenge.email===email){
         setCode('');setNotice(null);setStep(targetStep);
         return;
@@ -166,12 +176,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school,...contacts.payload};
-      const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
+      const privacy=account.previousDocuments?'__V9_PRIVACY__':account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
-        details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
+        details.agreement=account.previousDocuments?'__V9_AGREEMENT__':account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
       const {warning,user,created,reviewPhoto}=confirm
@@ -305,6 +315,7 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
         {school&&<span className="profile-school">{school.name}</span>}
         {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
           <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
+        {user?.telegramVerified===true&&account.contacts?.telegram&&<span className="profile-email">@{account.contacts.telegram}</span>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}

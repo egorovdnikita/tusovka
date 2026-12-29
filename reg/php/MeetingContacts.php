@@ -4,19 +4,15 @@ declare(strict_types=1);
 trait MeetingContacts {
     // Согласие профиля не означает согласия на выдачу в каждой следующей встрече.
     private function contactGrant(string $owner,array $data):?array {
-        if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveWhatsapp','saveTelegram'])) return null;
+        if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveTelegram'])) return null;
         if (!$this->accounts->contactsEnabled) throw new ApiError(409,'contactsChanged');
         $values=Accounts::contactValues($data);
-        if ($values['whatsapp']===''&&$values['telegram']==='') throw new ApiError(400,'fields');
-        $save=[];
-        foreach (['whatsapp'=>'saveWhatsapp','telegram'=>'saveTelegram'] as $name=>$key) {
-            $save[$name]=array_key_exists($key,$data)?$data[$key]:false;
-            if (!is_bool($save[$name])||($save[$name]&&$values[$name]==='')) throw new ApiError(400,'fields');
-        }
-        return ['fields'=>$values,'save'=>$save,'revision'=>$data['contactRevision']??null];
+        $save=$data['saveTelegram']??false;
+        if ($values['telegram']===''||!is_bool($save)) throw new ApiError(400,'fields');
+        return ['fields'=>$values,'save'=>$save,'proof'=>$data['telegramProof']??null,'revision'=>$data['contactRevision']??null];
     }
-    private function storeContactGrant(string $owner,string $meeting,?array $grant,int $now):void {
-        if ($grant!==null) $this->accounts->shareContacts($owner,$meeting,$grant,$now);
+    private function storeContactGrant(string $owner,string $meeting,?array $grant,int $now,string $token):void {
+        if ($grant!==null) $this->accounts->shareContacts($owner,$meeting,$grant,$now,$token);
     }
     // Повтор не изменяет ни карточку, ни контакты профиля, даже если клиент повторил
     // старую ревизию после обрыва ответа. Отозванные сведения он вернуть не может.
@@ -25,29 +21,29 @@ trait MeetingContacts {
             WHERE meeting_id=? AND owner_id=?',$meeting,$owner)->fetch(PDO::FETCH_ASSOC):null;
         $grant=$this->contactGrant($owner,$data);
         if (!$row||!$grant) return !$row&&!$grant;
-        return in_array($row['consent'],[Accounts::CONTACTS,Accounts::V8_CONTACTS],true)&&$this->accounts->readSharedContacts($row)===$grant['fields'];
+        return $row['consent']===Accounts::CONTACTS&&$this->accounts->readSharedContacts($row)===$grant['fields'];
     }
 
     // В ленту и карточку попадает только признак доступа. Скрытие и жалоба
     // не могут стать способом получить контакт после выхода из встречи.
     private function contactAccess(string $viewer,array &$args):string {
-        if (!$viewer||!$this->accounts->contactsEnabled||!$this->hasTable('tvs_meeting_contacts')||
+        if (!$viewer||!$this->accounts->telegramAvailable()||!$this->hasTable('tvs_telegram_links')||!$this->hasTable('tvs_meeting_contacts')||
             !$this->hasTable('tvs_board_participants')) return '0';
         $args[]=$viewer;
-        // После обновления старые разрешения остаются действительными до обычного отзыва.
+        // Ручные контакты и согласия прежних редакций не дают доступа.
         $args[]=Accounts::CONTACTS;
-        $args[]=Accounts::V8_CONTACTS;
         return 'EXISTS(SELECT 1 FROM tvs_meeting_contacts c
+            JOIN tvs_telegram_links l ON l.user_id=c.owner_id AND l.identity=c.tg_tag AND l.consent=c.consent
             JOIN tvs_board_participants p ON p.meeting_id=c.meeting_id
             JOIN tvs_board_reactions r ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
             WHERE c.meeting_id=m.id AND c.owner_id=m.owner_id AND p.member_id=? AND p.member_id<>m.owner_id
-            AND c.consent IN (?,?) AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
+            AND c.consent=? AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
                 WHERE b.owner_id=m.owner_id AND b.member_id=p.member_id)
             AND NOT EXISTS(SELECT 1 FROM tvs_board_reports t WHERE t.meeting_id=m.id AND t.member_id=p.member_id))';
     }
     private function canRevokeContacts(string $viewer,string $meeting):bool {
         return $this->hasTable('tvs_meeting_contacts')&&(bool)$this->query(
-            'SELECT 1 FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=?',$meeting,$viewer)->fetchColumn();
+            'SELECT 1 FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent=?',$meeting,$viewer,Accounts::CONTACTS)->fetchColumn();
     }
     private function purgeClosedContacts():void {
         $this->accounts->cleanContacts(time());
@@ -64,18 +60,24 @@ trait MeetingContacts {
         if ($row['total']>=2) throw new ApiError(429,'contactLimit',$day+86400-$now);
         $this->query('INSERT INTO tvs_contact_access(viewer_id,owner_id,day) VALUES(?,?,?)',$viewer,$owner,$day);
     }
-    private function contacts(array $data,string $viewer,string $id):array {
+    private function accessRow(array $data,string $viewer,string $id):array {
         $this->fields($data,['op','id','profileId']);
         if (($data['profileId']??null)!==$viewer) throw new ApiError(409,'account');
         $item=$this->get($viewer,$id);
         if (empty($item['canContact'])) throw new ApiError(403,'forbidden');
         $now=time();
         $row=$this->query('SELECT c.*,m.starts FROM tvs_meeting_contacts c JOIN tvs_board_meetings m
-            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent IN (?,?)',
-            $id,$now-1800,Accounts::CONTACTS,Accounts::V8_CONTACTS)->fetch(PDO::FETCH_ASSOC);
+            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent=?',
+            $id,$now-1800,Accounts::CONTACTS)->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new ApiError(404,'missing');
-        $this->countContactOwner($viewer,$row['owner_id'],$now);
-        return $this->accounts->readSharedContacts($row)+['expires'=>((int)$row['starts']+1800)*1000];
+        return $row;
+    }
+    private function contacts(array $data,string $viewer,string $id,?string $receipt):array {
+        $row=$this->accessRow($data,$viewer,$id);
+        if (!$receipt||!$this->accounts->sameTelegramLink($row['owner_id'],$receipt)) throw new ApiError(409,'contactsChanged');
+        $this->countContactOwner($viewer,$row['owner_id'],time());
+        $fields=$this->accounts->readSharedContacts($row);
+        return ['telegram'=>$fields['telegram'],'expires'=>((int)$row['starts']+1800)*1000];
     }
 
     private function ownContactMeeting(string $viewer,string $id,array $data):void {
@@ -88,6 +90,7 @@ trait MeetingContacts {
         $this->ownContactMeeting($viewer,$id,$data);
         if ($this->hasTable('tvs_meeting_contacts'))
             $this->query('DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=?',$id,$viewer);
+        $this->accounts->cleanContacts(time());
         return ['revoked'=>true];
     }
     private function blockContacts(array $data,string $viewer,string $id):array {
@@ -108,6 +111,8 @@ trait MeetingContacts {
     }
     private function contactExport(string $owner):array {
         $out=['contacts'=>$this->accounts->ownContacts($owner),'shared'=>[]];
+        $legacy=$this->accounts->exportPreviousContact($owner);
+        if ($legacy) $out['previousContacts']=$legacy;
         if (!$this->hasTable('tvs_meeting_contacts')) return $out;
         $rows=$this->query('SELECT c.* FROM tvs_meeting_contacts c JOIN tvs_board_meetings m
             ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE c.owner_id=? AND m.starts>? ORDER BY c.accepted',

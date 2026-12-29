@@ -2,6 +2,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mailDomains} from '../src/email-address.js';
+import {telegramDocuments} from '../telegram-documents.mjs';
 
 const read=file=>readFileSync(file,'utf8');
 const web='.data/reg/web/';
@@ -19,7 +20,9 @@ const legacy=read(web+'credits.html');
 assert.doesNotMatch(page,/id="contacts"/);
 for(const id of ['agreement','privacy','contacts']){
   const section=launch.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
-  assert.ok(section.includes('WhatsApp')&&section.includes('Telegram'));
+  assert.ok(section.includes('Telegram'),id);
+  assert.match(section,/галочк[аи]/i);
+  assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(section).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -78,8 +81,8 @@ assert.doesNotMatch(template,/<(?:form|input|textarea|script)\b/i);
 assert.match(template,/https:\/\/__REG_HOST__\/#meeting-/);
 for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   const source=read('reg/src/'+file);
-  for(const [,id] of source.matchAll(/(?:requisites\.html#|<DocumentLink id=")([a-z]+)/g)){
-    assert.equal((id==='contacts'?launch:template).split('id="'+id+'"').length,2,file+': '+id);
+  for(const [,id] of source.matchAll(/(?:requisites\.html#|<DocumentLink id=")([a-z-]+)/g)){
+    assert.equal(launch.split('id="'+id+'"').length,2,file+': '+id);
   }
 }
 const publish=read('reg/publish.mjs');
@@ -94,15 +97,28 @@ assert.equal(publish.match(/\/board\.php/g)?.length,2);
 assert.doesNotMatch(publish,/op:\s*['"](?:list|get|directions|participants|export)['"]/);
 assert.match(publish,/session\.boardReady/);
 assert.match(page,/«Прекратить показ»/);
-const previous=read('.data/reg/requisites-v8.html');
-assert.match(previous,/№ 8/);
-assert.match(launch,/№ 9/);
+const previous=read('.data/reg/requisites-v9.html');
+assert.match(previous,/№ 9/);
+assert.match(previous,/скопировать мой номер WhatsApp/);
+assert.match(launch,/№ 10/);
+assert.equal(telegramDocuments(previous),launch,'Преобразование должно сохранять реквизиты и оформление');
+assert.throws(()=>telegramDocuments(launch),/исходную редакцию/);
+assert.doesNotMatch(launch,/WhatsApp|Сайт не открывает мессенджер и не передаёт ему контакт/);
+assert.equal(launch.split('id="telegram-check"').length,2);
+for(const clause of [
+  'Вход и регистрация остаются по почте','Проверка не даёт доступа к профилю',
+  'не удостоверяет личность','подтверждённое имя Telegram организатора',
+  'Код из шести цифр действует до пяти минут','пять попыток','идентификатором чата',
+  'Telegram может обрабатывать данные за пределами России',
+  'Ранее введённые вручную номера телефонов и имена Telegram больше не показываем участникам',
+  'контакт не выдаём','Проверка добровольна','для каждой публикации',
+  'Отметка о подтверждении Telegram без имени пользователя'
+])assert.ok(launch.includes(clause),clause);
 assert.ok(launch.includes(mailDomains.join(', ')));
-assert.match(launch,/скопировать мой номер WhatsApp/);
 assert.match(launch,/буфер обмена/);
 assert.doesNotMatch(launch,/зарубежная почтовая служба|Номер виден в ссылке|Переход в мессенджер делает сам участник/);
-assert.doesNotMatch(read('reg/src/organizer-contact.jsx')+read('reg/src/contact-fields.mjs'),/wa\.me\/|t\.me\/|href=|window\.open/);
-const policy=page.match(/<section id="privacy">[\s\S]*?<\/section>/)[0];
+assert.doesNotMatch(read('reg/src/organizer-contact.jsx'),/wa\.me\/|t\.me\/|href=|window\.open|WhatsApp/);
+const policy=launch.match(/<section id="privacy">[\s\S]*?<\/section>/)[0];
 for(const clause of [
   'идентификатор выбранной ленты','Смена ленты в профиле действует только на новые встречи',
   'В профиле свой выбор видите только вы','подтвердите изменения новым кодом из письма',

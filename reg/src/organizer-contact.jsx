@@ -15,7 +15,7 @@ function ManualContact({entry}){
     field.current.select();
   },[]);
   return <label className="manual-contact">
-    Скопируй {entry.kind==='telegram'?'имя Telegram':'номер WhatsApp'} вручную
+    Скопируй имя Telegram вручную
     <input ref={field} type="text" readOnly value={entry.value} autoComplete="off" spellCheck={false}
       onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
   </label>;
@@ -98,14 +98,14 @@ export function OrganizerContact({id,profileId,close}){
             const copied=result?.entry===entry&&result.state==='copied';
             return <Button key={kind} fullWidth family="neutral" className="copy-contact"
               onClick={()=>copy(entry)} title={'Скопировать '+title}
-              startIcon={<MessengerIcon kind={kind}/>} endIcon={<Glyph name={copied?'check':'copy'}/>}>
+              startIcon={<MessengerIcon/>} endIcon={<Glyph name={copied?'check':'copy'}/>}>
               <span><span className="sr-only">Скопировать </span>{title}<small>{label}</small></span>
             </Button>;
           })}
           <span className="sr-only" role="status">{result?.state==='copied'?
-            (result.entry.kind==='telegram'?'Имя Telegram скопировано':'Номер WhatsApp скопирован'):''}</span>
+            'Имя Telegram скопировано':''}</span>
           {result?.state==='manual'&&<ManualContact key={result.entry.kind} entry={result.entry}/>}
-          <p>Контакты указал организатор. «Тусовка» их не проверяла.</p>
+          <p>Организатор подтвердил свой Telegram.</p>
         </Fragment>:<span className="spinner" role="status" aria-label="Загрузка"/>}
       </div>}
       <Button family="neutral" fullWidth onClick={hide}>Закрыть</Button>

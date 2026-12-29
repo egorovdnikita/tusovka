@@ -2,6 +2,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {mailDomains} from './src/email-address.js';
 import {fluentStyles} from './fluent.mjs';
+import {telegramDocuments} from './telegram-documents.mjs';
 import {copyDocuments} from './copy-documents.mjs';
 import {contactDocuments} from './contact-documents.mjs';
 import {pushConsent} from './src/push-consent.mjs';
@@ -23,8 +24,9 @@ if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_A
   throw Error('Не удалось определить версию выпуска');
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const template=readFileSync('reg/documents.html','utf8');
-const previous=contactDocuments(template);
-const connected=copyDocuments(previous);
+const edition8=contactDocuments(template);
+const previous=copyDocuments(edition8);
+const connected=telegramDocuments(previous);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -39,9 +41,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__LOGIN_MAIL_POLICY__',sha('restricted-v1:'+JSON.stringify([...mailDomains].sort())).slice(0,16))
   .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)
   .replaceAll('__AVATAR_VERSION__',avatar)
-  .replaceAll('__V8_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V8_AGREEMENT__',version('agreement',previous))
-  .replaceAll('__V8_PRIVACY__',version('privacy',previous))
+  .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
+  .replaceAll('__V9_CONTACTS__',version('contacts',previous))
+  .replaceAll('__V9_AGREEMENT__',version('agreement',previous))
+  .replaceAll('__V9_PRIVACY__',version('privacy',previous))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
   .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
@@ -88,7 +91,8 @@ put('index.html',html);
 writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
 const previousPage=contactDocuments(read('reg/documents.html'));
 writeFileSync(out+'/requisites-v8.html',renderDocuments(previousPage));
-writeFileSync(out+'/requisites-contacts.html',renderDocuments(copyDocuments(previousPage)));
+writeFileSync(out+'/requisites-v9.html',renderDocuments(copyDocuments(previousPage)));
+writeFileSync(out+'/requisites-contacts.html',renderDocuments(telegramDocuments(copyDocuments(previousPage))));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -98,13 +102,13 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
   throw Error('Проверьте коды учебных заведений');
 const pwa=['manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
-const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
-  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v8.html','utf8').replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v9.html','utf8').replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

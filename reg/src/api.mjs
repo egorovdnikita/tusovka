@@ -1,9 +1,11 @@
+import {telegramErrors} from './contact-fields.mjs';
 import {watchRefresh} from './refresh.mjs';
 import {thumbnail,avatarPixels,decodePixels} from './thumbnail.mjs';
 import {detectTheme} from './meetings.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
 const messages={
+  ...telegramErrors,
   profile:'Войди в профиль, чтобы продолжить.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',
@@ -66,6 +68,8 @@ export const api={
   readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
   subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__PUSH_CONSENT__'}),
   unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint}),
+  telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
+  telegramCheck:(profileId,challenge,code,signal)=>call('telegramCheck',{profileId,challenge,code},signal),
   contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
@@ -81,7 +85,7 @@ export const api={
     const {profileId,draftId}=identity;
     const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
     if(identity.contacts){
-      for(const key of ['contactWhatsapp','contactTelegram','contactRevision','saveWhatsapp','saveTelegram'])
+      for(const key of ['contactTelegram','contactRevision','telegramProof','saveTelegram'])
         if(Object.hasOwn(identity.contacts,key))data[key]=identity.contacts[key];
       data.contactConsent='__CONTACTS_VERSION__';
     }

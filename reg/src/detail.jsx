@@ -10,6 +10,7 @@ import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
 import {Rendezvous} from './rendezvous.jsx';
 import {OrganizerContact} from './organizer-contact.jsx';
+import {canViewTelegram} from './contact-fields.mjs';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
 
@@ -31,7 +32,7 @@ function EventInfo({item,now}){
 function EventActions({item,user,like,onLogin,notify,now}){
   const [busy,setBusy]=useState(false);
   const [showContact,setContact]=useState(false);
-  const contact=!!(user&&item.liked&&item.canContact&&!item.mine&&!item.hidden);
+  const contact=canViewTelegram(user,item);
   useEffect(()=>{if(!contact)setContact(false);},[contact]);
   const [limit,setLimit]=useState(null);
   const pending=useRef(false);

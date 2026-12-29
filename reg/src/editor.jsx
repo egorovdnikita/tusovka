@@ -5,6 +5,7 @@ import {FilterBar} from './feed.jsx';
 import {meetingIssue,creationWarning,selectedTheme} from './meeting-form.mjs';
 import {boardLastDate} from '../src/validation.mjs';
 import {useContactFields} from './phone.jsx';
+import {telegramErrors} from './contact-fields.mjs';
 import {createElement, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
 import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
@@ -37,8 +38,7 @@ function ScheduleField({type,label,value,onChange,compact,...props}) {
 // недоступна до изменения поля или закрытия сообщения об ошибке.
 function formWarning(reason){
   if(reason==='contactsChanged')return {emoji:'📲',message:'Контакты изменились. Выбери их заново.'};
-  if(reason==='whatsapp')return {emoji:'📲',message:'Проверь номер WhatsApp.'};
-  if(reason==='telegram')return {emoji:'📲',message:'Проверь имя пользователя в Telegram.'};
+  if(Object.hasOwn(telegramErrors,reason))return {emoji:'📲',message:telegramErrors[reason]};
   if(reason==='consent')return {emoji:'📄',message:'Условия изменились. Обнови страницу.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
   if(reason==='changed')return {emoji:'📷',message:'Аватар изменился. Проверь профиль и повтори публикацию.'};
@@ -148,7 +148,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
       await publish({...details,theme,point:address.point,...address.directions},contacts.payload);
     } catch(error) {
-      if(error.code==='contactsChanged')contacts.reset();
+      if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
       if(error.code==='consent')contacts.revoke();
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);

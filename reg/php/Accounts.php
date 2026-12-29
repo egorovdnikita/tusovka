@@ -9,7 +9,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use RequestLimits, ProfilePhotos, PhoneBinding;
+    use RequestLimits, ProfilePhotos, PhoneBinding, TelegramBinding;
     // При изменении списка сбрасываем только одноразовые коды и незавершённую регистрацию.
     // Основные сессии и контрольные значения адресов сохраняют прежний формат.
     private const MAIL_DOMAINS = __MAIL_DOMAINS__;
@@ -26,7 +26,7 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($previous) $versions=['agreement'=>'__V8_AGREEMENT__','privacy'=>'__V8_PRIVACY__','contacts'=>self::V8_CONTACTS];
+        if ($previous) $versions=['agreement'=>'__V9_AGREEMENT__','privacy'=>'__V9_PRIVACY__','contacts'=>self::V9_CONTACTS];
         foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -46,7 +46,7 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        public readonly bool $contactsEnabled=false
+        public readonly bool $contactsEnabled=false,private ?TelegramBot $bot=null,private bool $previousDocuments=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -238,6 +238,7 @@ final class Accounts {
     private function user(string $emailHash): ?array {
         $user=$this->query('SELECT id,name,emoji FROM tvs_email_users WHERE email_hash=?',$emailHash)->fetch(PDO::FETCH_ASSOC);
         if (!$user) return null;
+        if ($this->telegramVerified($user['id'])) $user['telegramVerified']=true;
         $user['school']=null;
         if ($this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn()) {
             $school=$this->query('SELECT school FROM tvs_profile_schools WHERE user_id=?',$user['id'])->fetchColumn();
@@ -412,7 +413,7 @@ final class Accounts {
         [$name,$emoji]=$this->details($data,$user['emoji']);
         $this->saveSchool($user['id'],$data);
         $this->changePhoto($user['id'],$data);
-        $this->changeProfileContacts($user['id'],$data);
+        $this->changeProfileContacts($user['id'],$data,$token);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
         return $this->withContacts($this->current($token));
     }

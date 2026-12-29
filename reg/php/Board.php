@@ -119,6 +119,9 @@ final class Board {
         $items=[];
         foreach ($all as $r) {
             if (!isset($authors[$r['owner_id']])) continue;
+            $author=$authors[$r['owner_id']];
+            // Одноразовая привязка относится только к этой встрече.
+            if ($this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
             $local=(int)$r['starts']+32400;
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
@@ -127,13 +130,13 @@ final class Board {
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
                 'hasDirections'=>(bool)$r['has_directions'],'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'description'=>'','group'=>'',
-                'author'=>$authors[$r['owner_id']]];
+                'author'=>$author];
         }
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
     }
-    private function publish(string $owner,?string $school,array $a):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed','contactConsent','contactRevision','contactWhatsapp','contactTelegram','saveWhatsapp','saveTelegram']);
+    private function publish(string $owner,?string $school,array $a,string $token):array {
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -184,7 +187,7 @@ final class Board {
         $id=bin2hex(random_bytes(16));
         $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
             VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school,$cover,$avatar);
-        $this->storeContactGrant($owner,$id,$grant,$now);
+        $this->storeContactGrant($owner,$id,$grant,$now,$token);
         if ($theme!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, theme TEXT NOT NULL)');
@@ -286,12 +289,23 @@ final class Board {
     }
 
     public function handle(array $a,string $token):array {
+        $this->accounts->resetTelegramBadges();
+        $receipt=null;
+        if (($a['op']??null)==='contacts') {
+            $who=$this->accounts->current($token,false)['user']['id']??'';
+            if (!$who) throw new ApiError(401,'profile');
+            $id=$a['id']??null;
+            if (!is_string($id)||!preg_match('/^[0-9a-f]{32}$/D',$id)) throw new ApiError(400,'fields');
+            // Запрос Telegram не удерживает блокировку БД. Повторно проверим все права после ответа.
+            $row=$this->accessRow($a,$who,$id);
+            $receipt=$this->accounts->checkTelegramName($row['owner_id']);
+        }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
         $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
         try {
-            $result=$this->perform($a,$token);
+            $result=$this->perform($a,$token,$receipt);
             $this->db->exec('COMMIT');
             return $result;
         } catch (Throwable $e) {
@@ -299,7 +313,7 @@ final class Board {
             throw $e;
         }
     }
-    private function perform(array $a,string $token):array {
+    private function perform(array $a,string $token,?string $receipt):array {
         $op=$a['op']??null;
         $user=$this->accounts->current($token,false)['user'];
         $viewer=$user['id']??'';
@@ -329,7 +343,7 @@ final class Board {
         }
         if ($op==='save') {
             if (!$viewer) throw new ApiError(401,'profile');
-            return $this->publish($viewer,$user['school'],$a);
+            return $this->publish($viewer,$user['school'],$a,$token);
         }
         $id=$a['id']??null;
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
@@ -346,7 +360,7 @@ final class Board {
         if (in_array($op,['rendezvous','arrival','feedback'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
         if ($op==='blockContacts') return $this->blockContacts($a,$viewer,$id);
-        if ($op==='contacts') return $this->contacts($a,$viewer,$id);
+        if ($op==='contacts') return $this->contacts($a,$viewer,$id,$receipt);
         if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');

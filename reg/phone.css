@@ -50,3 +50,9 @@
   padding-inline:var(--inset);font:var(--body);background:var(--page);text-align:center;
   user-select:all;-webkit-user-select:all;
 }
+.telegram-summary{display:flex;align-items:center;gap:var(--spacing-2xs);padding:var(--gap) var(--inset);font:var(--label)}
+.telegram-summary>span:last-child{min-width:0;overflow-wrap:anywhere}
+.telegram-check .illustration{display:flex}
+.telegram-check .illustration :is(.share-icons>span,img){width:var(--control-height);height:var(--control-height)}
+.telegram-check p a{color:var(--main);text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.telegram-check .code-boxes{--form-control-fill:var(--surface-base-fill-layer-subtle)}

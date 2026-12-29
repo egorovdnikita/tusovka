@@ -1,84 +1,161 @@
-import {createElement,Fragment,useLayoutEffect,useState} from '../vendor/ui.js';
-import {Checkbox} from './verification.jsx';
-import {FloatingField} from './ui.jsx';
-import {contactForm,contactLabel} from './contact-fields.mjs';
+import {createElement,Fragment,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
+import {Checkbox,CodeInput} from './verification.jsx';
+import {compact} from './ui.jsx';
+import {api} from './api.mjs';
+import {Button,InlineAlert} from './product.jsx';
+import {BottomSheet} from './sheets.jsx';
+import {Glyph} from './person.jsx';
+import {contactForm,telegramAccess,telegramErrors,validBinding,validTelegramLink} from './contact-fields.mjs';
 import telegram from './icons/telegram-share.svg';
-import whatsapp from './icons/whatsapp-share.svg';
 
-const methods=[
-  {kind:'whatsapp',title:'WhatsApp',label:'Номер WhatsApp',share:'shareWhatsapp',save:'saveWhatsapp',
-    hint:'Укажи номер с кодом страны, например +7 9XX XXX-XX-XX.'},
-  {kind:'telegram',title:'Telegram',label:'Имя пользователя в Telegram',share:'shareTelegram',save:'saveTelegram',
-    hint:'Введи имя без ссылки. От 5 до 32 латинских букв, цифр или знаков «_», в начале буква.'}
-];
-
-export function MessengerIcon({kind}){
+export function MessengerIcon(){
   return <span className="share-icons messenger-icon" aria-hidden="true">
-    <span className={kind}><img src={kind==='telegram'?telegram:whatsapp} alt=""/></span>
+    <span><img src={telegram} alt=""/></span>
   </span>;
 }
 
-function ContactField({method,value,invalid,change,disabled}){
-  const [touched,touch]=useState(false);
-  const {label,kind,hint}=method;
-  const warn=touched&&invalid;
-  return <>
-    <FloatingField name={kind} label={label} type={kind==='whatsapp'?'tel':'text'}
-      autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={64}
-      value={value} disabled={disabled} aria-invalid={warn||undefined}
-      aria-describedby={warn?'hint-'+kind:undefined} onBlur={()=>touch(true)}
-      onChange={event=>change({[kind]:event.target.value,confirmed:false})}/>
-    {warn&&<p className="contact-error" id={'hint-'+kind} role="alert">{hint}</p>}
-  </>;
+function TelegramCheck({owner,close,done}){
+  const [link,setLink]=useState(null),[opened,setOpened]=useState(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [code,setCode]=useState('');
+  const input=useRef(),pending=useRef();
+  useLayoutEffect(()=>()=>pending.current?.abort(),[]);
+  useLayoutEffect(()=>{
+    if(!link)return;
+    const timer=setTimeout(()=>{
+      setLink(null);setOpened(false);setCode('');
+      setError(telegramErrors.telegramExpired);
+    },Math.max(0,link.expires-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[link]);
+  async function request(exit){
+    if(pending.current||link&&code.length!==6)return;
+    const controller=new AbortController();
+    pending.current=controller;
+    const {signal}=controller;
+    setBusy(true);setError('');
+    try{
+      if(!link){
+        const next=await api.telegramStart(owner,signal);
+        if(signal.aborted)return;
+        if(!validTelegramLink(next))throw Error(telegramErrors.telegramUnavailable);
+        setLink(next);
+      }else{
+        const verified=await api.telegramCheck(owner,link.challenge,code,signal);
+        if(signal.aborted)return;
+        if(!validBinding(verified))throw Error(telegramErrors.telegramExpired);
+        exit(()=>{if(!signal.aborted)done(verified);});
+        return;
+      }
+    }catch(e){
+      if(signal.aborted)return;
+      if(link&&['telegramExpired','telegramTaken','telegramMissing','telegramRequired'].includes(e.code)){
+        setLink(null);setOpened(false);
+      }
+      setCode('');setError(e.message);
+    }
+    pending.current=null;
+    setBusy(false);
+  }
+  return <BottomSheet label="Подтверждение Telegram" close={close} centered={!compact.matches} busy={busy}>
+    {(hide,exit)=><section className="action-sheet telegram-check" onKeyDown={e=>{
+      if(e.key==='Enter'&&e.target===input.current){e.preventDefault();e.stopPropagation();request(exit);}
+    }}>
+      <div className="illustration"><MessengerIcon/></div>
+      <h2>{link?'Код из Telegram':'Подключить Telegram?'}</h2>
+      {link?<Fragment>
+        <p>Открой бота и нажми «Старт». Вернись сюда и введи шесть цифр из сообщения.</p>
+        <a href={link.url} className="product-button box-button" data-box-control="" data-full="true"
+          data-family={opened?'neutral':'static'} data-size="l" data-appearance="soft"
+          target="_blank" rel="noopener noreferrer" onClick={()=>setOpened(true)} onAuxClick={()=>setOpened(true)}>
+          Открыть бота <Glyph name="arrow-right" size={24}/>
+        </a>
+        {opened&&<CodeInput value={code} input={input} locked={busy} error={!!error} label="Код из Telegram"
+          onChange={value=>{setError('');setCode(value);}}/>}
+      </Fragment>:<p>
+        Бот проверит твой аккаунт и передаст «Тусовке» его идентификатор и имя пользователя.
+        Telegram может обработать данные за пределами России.{' '}
+        <a href="/requisites.html#telegram-check" rel="noopener noreferrer" target="_blank">Условия проверки</a>
+      </p>}
+      <InlineAlert>{error}</InlineAlert>
+      {(!link||opened)&&<Button fullWidth loading={busy} disabled={!!link&&code.length!==6}
+        onClick={()=>request(exit)}>{link?'Подтвердить':'Согласен, подключить'}</Button>}
+      <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
+    </section>}
+  </BottomSheet>;
 }
 
-function ContactSwitch({method,value,on,change,disabled}){
-  const {kind,title,share,save}=method;
-  return <label className="contact-switch" data-box-control="">
-    <MessengerIcon kind={kind}/>
-    <span>{title}{value&&<small>{contactLabel(kind,value)}</small>}</span>
-    <input type="checkbox" role="switch" checked={on} disabled={disabled}
-      aria-label={'Показать '+title+' участникам'} onChange={event=>change({[share]:event.target.checked,[save]:false,confirmed:false})}/>
-  </label>;
-}
-
-function ContactFields({draft,saved,change,form,meeting,disabled}){
+function ContactFields({owner,draft,saved,change,form,meeting,disabled,available}){
+  const [open,setOpen]=useState(false);
+  const sharing=draft.shareTelegram===true;
+  const checked=form.telegram;
+  const connect=available&&(!meeting||sharing&&!checked);
+  const fromProfile=!!saved.telegram;
+  const reset=()=>change({binding:null,unlink:false,confirmed:false,saveTelegram:false});
   return <div className="contact-fields" role="group" aria-label={meeting?'Связь с участниками':'Контакты'}>
     <h4>{meeting?'Связь с участниками':'Контакты'} <small>Необязательно</small></h4>
-    {methods.map(method=>{
-      const {kind,share,save}=method;
-      const stored=saved[kind],on=!!draft[share];
-      return <Fragment key={kind}>
-        {meeting&&<ContactSwitch method={method} value={stored} {...{on,change,disabled}}/>}
-        {(!meeting||on&&!stored)&&<ContactField method={method} invalid={form.invalid[kind]}
-          value={draft[kind]??contactLabel(kind,stored)} {...{change,disabled}}/>}
-        {meeting&&on&&!stored&&<Checkbox name={save} checked={!!draft[save]} disabled={disabled}
-          onChange={event=>change({[save]:event.target.checked})}>
-          Сохранить {method.title} в профиле для следующих встреч
-        </Checkbox>}
-      </Fragment>;
-    })}
-    {form.consent&&<Checkbox name={meeting?'meeting-contacts':'profile-contacts'} checked={!!draft.confirmed}
+    {meeting&&<label className="contact-switch" data-box-control="">
+      <MessengerIcon/>
+      <span>Telegram{checked&&<small>@{checked}</small>}</span>
+      <input type="checkbox" role="switch" checked={sharing} disabled={disabled}
+        aria-label="Показать Telegram участникам" onChange={event=>change({
+          shareTelegram:event.target.checked,binding:null,saveTelegram:false,confirmed:false
+        })}/>
+    </label>}
+    {!meeting&&checked&&<div className="telegram-summary">
+      <MessengerIcon/><span>@{checked}</span>
+    </div>}
+    {form.expired&&<InlineAlert>{telegramErrors.telegramExpired}</InlineAlert>}
+    {connect&&!draft.unlink&&<Button family="neutral" fullWidth startIcon={checked?null:<MessengerIcon/>}
+      disabled={disabled} onClick={()=>setOpen(true)}>
+      {checked?'Сменить Telegram':'Подключить Telegram'}
+    </Button>}
+    {open&&<TelegramCheck owner={owner} close={()=>setOpen(false)} done={binding=>{
+      setOpen(false);change({binding,unlink:false,confirmed:false,saveTelegram:false});
+    }}/>}
+    {draft.binding&&<Button size="xs" family="neutral" disabled={disabled} onClick={reset}>
+      {fromProfile?'Отменить замену':'Сбросить'}
+    </Button>}
+    {!meeting&&fromProfile&&!draft.binding&&<Button size="xs" family={draft.unlink?'neutral':'danger'}
+      disabled={disabled} onClick={()=>change({unlink:!draft.unlink,confirmed:false})}>
+      {draft.unlink?'Отменить отключение':'Отключить Telegram'}
+    </Button>}
+    {meeting&&sharing&&checked&&!fromProfile&&<Checkbox name="saveTelegram" checked={!!draft.saveTelegram}
+      disabled={disabled} onChange={event=>change({saveTelegram:event.target.checked,confirmed:false})}>
+      Сохранить Telegram в профиле для следующих встреч
+    </Checkbox>}
+    {form.consent&&checked&&<Checkbox name={meeting?'meeting-contacts':'profile-contacts'} checked={!!draft.confirmed}
       disabled={disabled} required onChange={event=>change({confirmed:event.target.checked})}>
-      Это мои контакты. {meeting?'Разрешаю показать их участникам этой встречи до её завершения.':'Разрешаю сохранить их в профиле. Для каждой встречи сам выбираю, что показать участникам.'}{' '}
+      {meeting?'Разрешаю показать мой Telegram участникам до завершения встречи. ':
+        'Разрешаю сохранить Telegram в профиле. '}
+      {meeting&&!fromProfile&&!draft.saveTelegram?'Галочка будет видна всем только в этой встрече. ':
+        'Галочку в профиле и на встречах увидят все. '}
       <a href="/requisites.html#contacts" target="_blank" rel="noopener noreferrer">Условия</a>
     </Checkbox>}
   </div>;
 }
 
-// На новой встрече и при смене сеанса, владельца или ревизии оба переключателя выключены.
+// После смены владельца, сеанса или контакта не переносим прежнее разрешение.
 export function useContactFields(account,{meeting=false,visible=true,disabled=false,onChange}={}){
   const [state,setState]=useState(null);
   const saved=account.contacts||{};
-  const owner=account.user?.id||account.pendingId;
-  const scope=visible&&account.contactsEnabled&&owner?[owner,account.expires,saved.revision].join(':'):'';
+  const owner=account.user?.id;
+  const access=visible&&telegramAccess(account,meeting);
+  const available=access==='connect';
+  const scope=access?[owner,account.expires,saved.revision,access].join(':'):'';
   const draft=scope&&state?.scope===scope?state:{};
   useLayoutEffect(()=>{setState(null);},[scope]);
+  useLayoutEffect(()=>{
+    const expires=draft.binding?.expires;
+    if(!expires)return;
+    const timer=setTimeout(()=>setState(prev=>prev&&{...prev,confirmed:false}),Math.max(0,expires-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[draft.binding]);
   function change(patch){
     setState({...draft,...patch,scope});
     onChange?.();
   }
   const form=contactForm(scope?saved:{},draft,meeting);
   return {...form,reset:()=>setState(null),revoke:()=>setState(prev=>prev&&{...prev,confirmed:false}),fields:scope?
-    <ContactFields key={scope} {...{draft,saved,change,form,meeting,disabled}}/>:null};
+    <ContactFields key={scope} {...{owner,draft,saved,change,form,meeting,disabled,available}}/>:null};
 }

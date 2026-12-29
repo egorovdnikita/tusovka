@@ -70,16 +70,19 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
     crop(ctx,avatar,34,38,66,66);
     ctx.restore();
   }else text(emoji,67,71,39,400,'#000','center');
-  // Имя и галочка делят одну строку. Для длинного имени допускаем
-  // перенос в границах высоты фотографии без сплющивания букв.
-  const identity=fit(name,356,66,38,20/16,600);
-  render(identity,120,71-identity.rows.length*identity.step/2,356);
-  ctx.save();
-  ctx.translate(129+Math.min(356,identity.width),52);
-  ctx.scale(38/16,38/16);
-  ctx.fillStyle=verified;
-  ctx.fill(new Path2D(checkPaths.verified),'evenodd');
-  ctx.restore();
+  // Место для галочки оставляем только при подтверждении Telegram.
+  const withBadge=item.author.telegramVerified===true;
+  const nameWidth=withBadge?356:404;
+  const identity=fit(name,nameWidth,66,38,20/16,600);
+  render(identity,120,71-identity.rows.length*identity.step/2,nameWidth);
+  if(withBadge){
+    ctx.save();
+    ctx.translate(129+Math.min(nameWidth,identity.width),52);
+    ctx.scale(38/16,38/16);
+    ctx.fillStyle=verified;
+    ctx.fill(new Path2D(checkPaths.verified),'evenodd');
+    ctx.restore();
+  }
 
   const place=fit(item.place,200,188,26,34/26);
   const time=fit(when(item).replace(', ', ',\n'),200,188,26,34/26);

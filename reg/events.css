@@ -95,8 +95,6 @@
 }
 .share-icons>span+span {margin-left:calc(-1 * var(--spacing-4xs))}
 .share-icons img {width:var(--size-28);height:var(--size-28);max-width:none;flex:none}
-.share-icons .whatsapp {background:linear-gradient(#60d66a,#20b038)}
-.share-icons .whatsapp img {width:60.66%;height:60.66%}
 
 /* Приглашение, ручное копирование и выбор причины в общем Bottom Sheet. */
 .action-sheet.stop-sheet p {display:grid;align-items:center;min-height:var(--size-80)}

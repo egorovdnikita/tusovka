@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
-import {organizerContacts,copyContact} from '../src/contact-fields.mjs';
+import {organizerContacts,copyContact,contactForm,telegramAccess,canViewTelegram,validBinding,validTelegramLink} from '../src/contact-fields.mjs';
 
 // Повторяем только разрешение общих импортов REG-сборки, не меняя DOM и прод.
 const overlay=registerHooks({resolve(specifier,context,next){
@@ -21,25 +21,84 @@ overlay.deregister();
   const whatsapp='+12025550123',telegram='test_contact_one';
   const entries=organizerContacts({whatsapp,telegram,other:'ignored'});
   assert.deepEqual(entries,[
-    {kind:'whatsapp',title:'WhatsApp',label:whatsapp,value:whatsapp},
     {kind:'telegram',title:'Telegram',label:'@'+telegram,value:'@'+telegram}
   ]);
   assert.equal(organizerContacts({telegram})[0].value,'@'+telegram);
-  assert.deepEqual(organizerContacts({whatsapp:'',telegram:null}),[]);
+  assert.deepEqual(organizerContacts({whatsapp,telegram:null}),[]);
   assert.deepEqual(organizerContacts({whatsapp:[whatsapp],telegram:'https://example.com/test_contact_one'}),[]);
   assert.deepEqual(organizerContacts({whatsapp:'tel:'+whatsapp,telegram:'@@'+telegram}),[]);
   const writes=[],clipboard={writeText:async value=>writes.push(value)};
   const env={document:{hidden:false},navigator:{clipboard}}, until=Date.now()+30000;
   for(const {value} of entries)assert.equal(await copyContact(value,until,env),'copied');
-  assert.equal(await copyContact(whatsapp,Date.now(),env),'closed');
+  assert.equal(await copyContact('@'+telegram,Date.now(),env),'closed');
   env.document.hidden=true;
-  assert.equal(await copyContact(whatsapp,until,env),'closed');
-  assert.deepEqual(writes,[whatsapp,'@'+telegram]);
+  assert.equal(await copyContact('@'+telegram,until,env),'closed');
+  assert.deepEqual(writes,['@'+telegram]);
   env.document.hidden=false;
   clipboard.writeText=async()=>{throw Error('blocked');};
-  assert.equal(await copyContact(whatsapp,until,env),'manual');
+  assert.equal(await copyContact('@'+telegram,until,env),'manual');
   delete env.navigator.clipboard;
-  assert.equal(await copyContact(whatsapp,until,env),'manual');
+  assert.equal(await copyContact('@'+telegram,until,env),'manual');
+}
+
+// Подмена имени, просроченный код и старые поля не дают публиковать контакты.
+const challenge='1'.repeat(64),proof='2'.repeat(64);
+const telegram='test_contact_one',expires=Date.now()+60000;
+const binding={telegram,proof,expires},verified={binding,confirmed:true};
+const linked={telegram,revision:'old'};
+const account={contactsEnabled:true,telegramAvailable:true,contacts:linked,user:{id:'owner'},expires};
+for(const meeting of [true,false]){
+  assert.equal(telegramAccess(account,meeting),'connect');
+  for(const disabled of [
+    {user:null},{user:{}},{user:null,pendingId:'intro'},{contactsEnabled:false},{telegramAvailable:undefined},
+    {telegramAvailable:'true'},{expires:Date.now()},{previousDocuments:true},{checking:true},{error:'offline'}
+  ])assert.equal(telegramAccess({...account,...disabled},meeting),null);
+}
+const paused={...account,telegramAvailable:false};
+assert.equal(telegramAccess(paused,true),null);
+assert.equal(telegramAccess(paused,false),'unlink');
+assert.equal(telegramAccess({...paused,contacts:{}},false),null);
+const joined={author:{telegramVerified:true},liked:true,canContact:true};
+assert.equal(canViewTelegram(account.user,joined),true);
+assert.equal(canViewTelegram(null,joined),false);
+for(const disabled of [{liked:false},{canContact:false},{mine:true},{hidden:true},{author:{}},
+  {author:{verified:true}},{author:{telegramVerified:'true'}}]){
+  assert.equal(canViewTelegram(account.user,{...joined,...disabled}),false);
+}
+const botUrl='https://t.me/TusovkaTechVerifyBot?start=';
+const pairing={challenge,url:botUrl+challenge,expires};
+assert.ok(validTelegramLink(pairing));
+for(const url of [
+  'https://t.me/example_bot?start='+challenge,'https://t.me/TusovkaTechVerifyBot2Bot?start='+challenge,
+  pairing.url.replace('https:', 'http:'),pairing.url.replace('t.me/','t.me.example.com/'),
+  pairing.url.replace('t.me/','t.me@other.example.com/'),pairing.url.replace('t.me/','t.me:443/'),
+  botUrl+proof,pairing.url+'&extra=1',pairing.url+'#extra','javascript:alert(1)'
+])assert.ok(!validTelegramLink({...pairing,url}),url);
+for(const invalid of [challenge.slice(1),challenge+'0','G'.repeat(64),null]){
+  assert.ok(!validTelegramLink({...pairing,challenge:invalid,url:botUrl+invalid}));
+}
+assert.ok(!validTelegramLink({...pairing,expires:Date.now()}));
+assert.ok(validBinding(binding));
+for(const invalid of [{...binding,proof:''},{...binding,expires:Date.now()},{...binding,telegram:'@x'}]){
+  assert.ok(!validBinding(invalid));
+  const f=contactForm({},{binding:invalid,shareTelegram:true,confirmed:true},true);
+  assert.equal(f.ready,false);
+  assert.equal(f.payload,undefined);
+}
+const raw={telegram,whatsapp:'+12025550123',shareWhatsapp:true,saveWhatsapp:true,confirmed:true};
+assert.equal(contactForm({},raw).payload,undefined);
+assert.equal(contactForm({},raw,true).payload,undefined);
+assert.equal(contactForm({},{...raw,shareTelegram:true},true).ready,false);
+assert.equal(contactForm({},{binding}).ready,false);
+const storedPayload={contactTelegram:telegram,contactRevision:null,contactConsent:'__CONTACTS_VERSION__',telegramProof:proof};
+assert.deepEqual(contactForm({},verified).payload,storedPayload);
+assert.deepEqual(contactForm(linked,{unlink:true}).payload,{contactTelegram:'',contactRevision:'old'});
+assert.equal(contactForm(linked,{confirmed:true},true).payload,undefined);
+assert.equal(contactForm(linked,{shareTelegram:true},true).ready,false);
+assert.deepEqual(contactForm(linked,{shareTelegram:true,saveTelegram:true,confirmed:true},true).payload,
+  {contactTelegram:telegram,contactRevision:'old',contactConsent:'__CONTACTS_VERSION__',saveTelegram:false});
+for(const saveTelegram of [true,false]){
+  assert.deepEqual(contactForm({},{...verified,shareTelegram:true,saveTelegram},true).payload,{...storedPayload,saveTelegram});
 }
 
 const id='a'.repeat(32),user='b'.repeat(32),publicId='c'.repeat(32);
@@ -125,8 +184,17 @@ try{
   await api.save({...data,district:null},ticket);
   assert.equal(calls.at(-1).district,null);
   await assert.rejects(api.save(data,{draftId:ticket.draftId}));
-  const contacts={contactWhatsapp:'',contactTelegram:'test_user',contactRevision:null,saveWhatsapp:false,saveTelegram:false};
-  await api.save({...data,contactConsent:true},{...ticket,contacts:{...contacts,extra:'discard'}});
+  response=pairing;
+  assert.deepEqual(await api.telegramStart(user),pairing);
+  assert.deepEqual(calls.at(-1),{op:'telegramStart',profileId:user,contactConsent:'__CONTACTS_VERSION__'});
+  response=binding;
+  assert.deepEqual(await api.telegramCheck(user,challenge,'001234'),binding);
+  assert.deepEqual(calls.at(-1),{op:'telegramCheck',profileId:user,challenge,code:'001234'});
+  status=422;response={error:'telegramCode'};
+  await assert.rejects(api.telegramCheck(user,challenge,'001235'),{code:'telegramCode',status:422});
+  status=200;response=item;
+  const contacts={contactTelegram:'test_user',telegramProof:proof,contactRevision:null,saveTelegram:false};
+  await api.save({...data,contactConsent:true},{...ticket,contacts:{...contacts,extra:'discard',contactWhatsapp:'legacy',saveWhatsapp:true}});
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,...contacts,contactConsent:'__CONTACTS_VERSION__'});
   await api.contacts(id,user);
   assert.deepEqual(calls.at(-1),{op:'contacts',id,profileId:user});
@@ -145,11 +213,12 @@ try{
 const originalPath=globalThis.Path2D;
 globalThis.Path2D=class {};
 try{
-  for(const data of [item,{...item,title:'Ф'.repeat(90),place:'Ш'.repeat(120)},
+  for(const data of [item,{...item,author:{...item.author,telegramVerified:true}},
+      {...item,author:{...item.author,telegramVerified:'true'},title:'Ф'.repeat(90),place:'Ш'.repeat(120)},
       {...item,hasDirections:true,entrance:'door-only',floor:'floor-only',room:'room-only'}]){
-    const labels=[],cells=[];
+    const labels=[],cells=[],badges=[];
     const ctx={
-      scale(){},translate(){},save(){},restore(){},fill(){},beginPath(){},roundRect(){},resetTransform(){},
+      scale(){},translate(){},save(){},restore(){},fill(path){if(path instanceof Path2D)badges.push(path);},beginPath(){},roundRect(){},resetTransform(){},
       getTransform:()=>({a:1080/558,e:0,f:0}),
       measureText(text){return {width:Array.from(text).length*parseFloat(this.font.split(' ')[1])*.8};},
       fillText(text,x,y){labels.push({text,x,y});},
@@ -158,6 +227,7 @@ try{
     const canvas={getContext:()=>ctx};
     drawInvitation(canvas,data,link,{rounded:'system-ui',tint:'#fff',verified:'#00f'});
     assert.deepEqual([canvas.width,canvas.height],[1080,1920]);
+    assert.equal(badges.length,data.author.telegramVerified===true?1:0);
     assert.ok(cells.length>200&&cells.every(rect=>rect.every(Number.isInteger)));
     assert.ok(labels.every(label=>label.y>0&&label.y<992));
     const rendered=labels.map(label=>label.text).join('').replaceAll(' ','');

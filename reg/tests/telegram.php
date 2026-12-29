@@ -1,0 +1,204 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
+require_once __DIR__.'/telegram-fake.php';
+
+function check(bool $ok):void {
+    if (!$ok) throw new RuntimeException('Telegram, строка '.debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0]['line']);
+}
+function denied(int $status,Closure $action,?string $reason=null):void {
+    try { $action(); } catch (ApiError $e) {
+        if ($e->getCode()===$status&&(!$reason||$e->getMessage()===$reason)&&$e->choices===null) return;
+        throw $e;
+    }
+    throw new RuntimeException('Ожидался отказ, строка '.debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0]['line']);
+}
+check(PHP_SAPI==='cli'&&!function_exists('mail')&&!function_exists('proc_open')&&!function_exists('curl_exec'));
+$db=new PDO('sqlite::memory:');
+$db->exec('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
+foreach (['profile','schema'] as $name) $db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
+$key=str_repeat('fixture-',5);
+$box='';
+$send=static function($email,$code)use(&$box){$box=$code;};
+$accounts=new Accounts($db,$key,80,$send,'',true,fakeTelegram());
+$board=new Board($db,$accounts);
+$fields=['name'=>'Тест','emoji'=>'🎉','school'=>'svfu'];
+$login=static function(string $name)use($accounts,$db,$fields,&$box):array {
+    $db->exec('UPDATE tvs_email_sends SET sent=sent-86401');
+    $id=$accounts->start(['email'=>mailbox($name)],'192.0.2.1')['id'];
+    return $accounts->verify($fields+['id'=>$id,'code'=>$box,
+        'agreement'=>$accounts->agreementVersion(),'privacy'=>$accounts->privacyVersion()],'');
+};
+$owner=$login('host');
+$device=$login('host');
+$other=$login('other');
+$ownerId=$owner['user']['id'];
+$chat=98765432101;
+$name='test_telegram_user';
+$payload=['op'=>'telegramStart','profileId'=>$ownerId,'contactConsent'=>Accounts::CONTACTS];
+$start=static fn()=>telegramStart($accounts,$owner);
+$verify=static fn($who,$id,$code)=>$accounts->telegramAction($who['token'],['profileId'=>$who['user']['id'],
+    'op'=>'telegramCheck','challenge'=>$id,'code'=>$code]);
+$receive=static fn($update)=>$accounts->telegramUpdate(TelegramStub::HEADER,$update);
+$deliver=static function($id)use($receive,$name,$chat):string {
+    $count=count(TelegramStub::$sent);
+    $receive(fakeUpdate($id,$name,$chat));
+    check(count(TelegramStub::$sent)===$count+1);
+    $message=TelegramStub::$sent[$count];
+    check($message['chat_id']===$chat&&$message['protect_content']===true&&$message['link_preview_options']['is_disabled']);
+    check(!str_contains($message['text'],$id)&&!str_contains($message['text'],$name));
+    check(preg_match('/[0-9]{6}/',$message['text'],$matches)===1);
+    return $matches[0];
+};
+$edit=static function($who,$proof)use($accounts,$db,$fields,$name,&$box):array {
+    return confirmedEdit($accounts,$db,$who,mailbox('host'),$fields+['telegramProof'=>$proof,
+        'contactTelegram'=>$name,'contactConsent'=>Accounts::CONTACTS,'contactRevision'=>null],$box);
+};
+$challenge=static fn()=>$db->query('SELECT * FROM tvs_telegram_challenges')->fetch(PDO::FETCH_ASSOC);
+
+// Доступен только из подтверждённого профиля, с актуальными условиями и настроенным ботом.
+foreach ([new Accounts($db,$key,80,$send,'',true),new Accounts($db,$key,80,$send,'',true,fakeTelegram(),true)] as $disabled) {
+    check(!$disabled->telegramAvailable());
+    denied(503,fn()=>telegramStart($disabled,$owner),'telegramUnavailable');
+}
+denied(401,fn()=>$accounts->telegramAction('',$payload));
+denied(409,fn()=>$accounts->telegramAction($other['token'],$payload),'account');
+denied(422,fn()=>$accounts->telegramAction($owner['token'],['contactConsent'=>Accounts::V9_CONTACTS]+$payload));
+denied(400,fn()=>$accounts->telegramAction($owner['token'],['username'=>$name]+$payload));
+$pilot=new Accounts($db,$key,80,$send,mailbox('host'),true,fakeTelegram(true));
+check($pilot->ownerSession($owner['token'],[],null)['telegramAvailable']);
+check(!$pilot->ownerSession($other['token'],[],null)['telegramAvailable']);
+check(!$pilot->ownerSession('',[],null)['telegramAvailable']);
+denied(503,fn()=>telegramStart($pilot,$other),'telegramUnavailable');
+telegramStart($pilot,$owner);
+$begin=time();
+$link=$start();
+$id=$link['challenge'];
+check(preg_match('/^[a-f0-9]{64}$/D',$id)===1&&$link['url']==='https://t.me/'.TelegramBot::NAME.'?start='.$id);
+check($link['expires']>=($begin+300)*1000&&$link['expires']<=(time()+300)*1000);
+$update=fakeUpdate($id,$name,$chat);
+foreach ([null,[],false,'',TelegramStub::HEADER.'x'] as $secret)
+    denied(403,fn()=>$accounts->telegramUpdate($secret,$update));
+foreach ([['chat'=>['type'=>'group']],['from'=>['is_bot'=>true]],['from'=>['id'=>$chat+1]],
+    ['forward_origin'=>['type'=>'user']],['text'=>'/start '.$id."\n"],['text'=>'/start'],['text'=>'/start '.str_repeat('z',64)]] as $bad)
+    $receive(array_replace_recursive($update,['message'=>$bad]));
+check(!TelegramStub::$sent&&!$challenge()['delivered']);
+denied(422,fn()=>$verify($owner,$id,'000000'),'telegramCode');
+$code=$deliver($id);
+$receive($update);
+$receive(fakeUpdate($id,'test_other_user',$chat+1));
+check(count(TelegramStub::$sent)===1);
+$row=$challenge();
+check($row['attempts']===5&&$row['delivered']===1&&$row['proof_tag']===null);
+foreach ([$code,$id,$name,$owner['token'],(string)$chat] as $plain) check(!in_array($plain,$row,true));
+check(preg_match('/^[a-f0-9]{64}$/D',$row['code_tag'])===1);
+denied(410,fn()=>$verify($other,$id,$code));
+denied(410,fn()=>$verify($device,$id,$code));
+denied(400,fn()=>$verify($owner,$id,(int)$code));
+denied(400,fn()=>$verify($owner,$id,$code.'0'));
+check($challenge()['attempts']===5);
+
+// Пять неверных попыток исчерпывают запрос. После смены ссылки старая тоже не работает.
+$wrong=$code==='000000'?'000001':'000000';
+for ($i=1;$i<=5;$i++) {
+    denied($i===5?410:422,fn()=>$verify($owner,$id,$wrong));
+    check($challenge()['attempts']===5-$i);
+}
+denied(410,fn()=>$verify($owner,$id,$code));
+$stale=$start()['challenge'];
+$id=$start()['challenge'];
+$receive(fakeUpdate($stale,$name,$chat));
+check(count(TelegramStub::$sent)===1);
+$receive(fakeUpdate($id,'',$chat));
+check(count(TelegramStub::$sent)===2&&!preg_match('/[0-9]{6}/',end(TelegramStub::$sent)['text']));
+denied(409,fn()=>$verify($owner,$id,'000000'),'telegramMissing');
+
+// Истечение ссылки до доставки и после неё. При сбое отправки повторный webhook не шлёт код.
+$expire=static fn()=>$db->exec('UPDATE tvs_telegram_challenges SET expires=0');
+$id=$start()['challenge'];
+$expire();
+$receive(fakeUpdate($id,$name,$chat));
+check(count(TelegramStub::$sent)===2);
+$id=$start()['challenge'];
+$code=$deliver($id);
+$expire();
+denied(410,fn()=>$verify($owner,$id,$code),'telegramExpired');
+$id=$start()['challenge'];
+TelegramStub::$offline=true;
+denied(503,fn()=>$receive(fakeUpdate($id,$name,$chat)),'telegramUnavailable');
+TelegramStub::$offline=false;
+$receive(fakeUpdate($id,$name,$chat));
+check(count(TelegramStub::$sent)===3&&!$challenge());
+
+// Проверенный код одноразовый. Само получение подтверждения ещё не даёт галочку.
+$id=$start()['challenge'];
+$code=$deliver($id);
+$begin=time();
+$verified=$verify($owner,$id,$code);
+check(array_keys($verified)===['telegram','proof','expires']&&$verified['telegram']===$name);
+check($verified['expires']>=($begin+300)*1000&&$verified['expires']<=(time()+300)*1000);
+check($challenge()['code_tag']===null&&!in_array($verified['proof'],$challenge(),true));
+check(!$accounts->telegramVerified($ownerId));
+denied(410,fn()=>$verify($owner,$id,$code),'telegramExpired');
+denied(409,fn()=>$edit($device,$verified['proof']),'telegramExpired');
+$expire();
+denied(409,fn()=>$edit($owner,$verified['proof']),'telegramExpired');
+$proof=telegramProof($accounts,$owner,$name,$chat);
+$result=$edit($owner,$proof);
+check($result['user']['telegramVerified']===true&&$result['contacts']['telegram']===$name&&!$challenge());
+$stored=$db->query('SELECT * FROM tvs_telegram_links')->fetch(PDO::FETCH_ASSOC);
+foreach ([$name,(string)$chat,$proof,$owner['token']] as $plain) check(!in_array($plain,$stored,true));
+check(!str_contains(json_encode($result['user'],JSON_THROW_ON_ERROR),$name));
+$accounts->checkTelegramName($ownerId);
+denied(409,fn()=>telegramProof($accounts,$other,strtoupper($name),$chat+1),'telegramTaken');
+denied(409,fn()=>telegramProof($accounts,$other,'test_renamed',$chat),'telegramTaken');
+TelegramStub::$chats[$chat]=$name;
+check(!$accounts->telegramVerified($other['user']['id']));
+
+// При недоступном Telegram контакт не выдаётся. Смена username отзывает разрешение.
+$when=time()+36000;
+$card=$board->handle(['op'=>'save','profileId'=>$ownerId,'draftId'=>'12345678-1234-4def-8210-012345678901',
+    'title'=>'Встреча','place'=>'Парк','community'=>'svfu','listed'=>true,'date'=>gmdate('Y-m-d',$when),'time'=>gmdate('H:i',$when),
+    'contactConsent'=>Accounts::CONTACTS,'contactRevision'=>$result['contacts']['revision'],'contactTelegram'=>$name],$owner['token']);
+$participant=['id'=>$card['id'],'profileId'=>$other['user']['id']];
+$join=static fn($yes)=>$board->handle($participant+['op'=>'interest','liked'=>$yes,'participate'=>$yes],$other['token']);
+$read=static fn()=>$board->handle($participant+['op'=>'contacts'],$other['token']);
+$join(true);
+TelegramStub::$offline=true;
+denied(503,$read,'telegramUnavailable');
+TelegramStub::$offline=false;
+TelegramStub::$onRead=static fn()=>$join(false);
+denied(403,$read);
+TelegramStub::$onRead=null;
+check(!$db->query('SELECT 1 FROM tvs_contact_access')->fetchColumn());
+$join(true);
+check($read()['telegram']===$name);
+TelegramStub::$chats[$chat]='test_renamed';
+denied(409,$read,'telegramRequired');
+denied(403,$read);
+check(!$accounts->telegramVerified($ownerId)&&$accounts->ownContacts($ownerId)['telegram']==='');
+check(!$db->query('SELECT 1 FROM tvs_meeting_contacts')->fetchColumn());
+
+// Отозванные сессии не получают код даже по ранее выданной ссылке.
+$count=count(TelegramStub::$sent);
+foreach (['logout','logoutOthers'] as $action) {
+    $who=$login('host');
+    $id=telegramStart($accounts,$who)['challenge'];
+    if ($action==='logout') $accounts->logout($who['token']);
+    else $accounts->logoutOthers($owner['token'],['op'=>$action,'profileId'=>$ownerId]);
+    $receive(fakeUpdate($id,$name,$chat));
+    check(count(TelegramStub::$sent)===$count);
+    denied(401,fn()=>$verify($who,$id,'000000'));
+}
+
+// Ограничения учитываются по профилю даже при смене устройства.
+$device=$login('host');
+$request=static fn($who,$body)=>dispatch($accounts,$board,'/board.php',$body,$who['token'],'192.0.2.22');
+for ($i=0;$i<3;$i++) $last=$request($owner,$payload);
+denied(429,fn()=>$request($device,$payload),'slowDown');
+$check=['op'=>'telegramCheck','profileId'=>$ownerId,'challenge'=>$last['challenge'],'code'=>'bad'];
+for ($i=0;$i<10;$i++) denied(400,fn()=>$request($owner,$check));
+denied(429,fn()=>$request($device,$check),'slowDown');
+check(!$db->query('PRAGMA foreign_key_check')->fetch());
+echo "Telegram, доставка в личный чат, защита ссылки, кода и сессии, лимиты, смена имени, отказ и отзыв — OK\n";

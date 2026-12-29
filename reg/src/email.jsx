@@ -1,16 +1,16 @@
+import {telegramErrors} from './contact-fields.mjs';
 import {useEffect,useRef,useState} from '../vendor/ui.js';
 import {pendingChallenge,supportedEmail} from './email-address.js';
 import {photoStorageFeedback} from './identity.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
+  ...telegramErrors,
   paused:'Отправка кодов недоступна',
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',
   emailDomain:'Используй почту Mail, Яндекса или Рамблера',
   school:'Выбери вуз или колледж',
-  whatsapp:'Проверь номер WhatsApp',
-  telegram:'Проверь имя пользователя в Telegram',
   contactsChanged:'Контакты изменились. Проверь их ещё раз',
   verificationRequired:'Подтверди изменения кодом из письма',
   address:'Укажи почту этого профиля',
@@ -140,6 +140,8 @@ export function useEmail(){
       }
       next.ownerEmail=check.ownerEmail;
       next.contactsEnabled=check.contactsEnabled;
+      next.previousDocuments=check.previousDocuments;
+      next.telegramAvailable=check.telegramAvailable;
       next.contacts=check.contacts;
     }
     let feedback={warning:'',reviewPhoto:false};

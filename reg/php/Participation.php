@@ -122,6 +122,7 @@ trait Participation {
         // различает строки только внутри встречи и не подходит для открытия профиля.
         $person=['publicId'=>$authorKey??'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
+        if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
         if (!empty($row['avatar_meeting'])) $person['avatarMeeting']=$row['avatar_meeting'];
         return $person;
     }

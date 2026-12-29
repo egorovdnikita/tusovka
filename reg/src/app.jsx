@@ -430,7 +430,7 @@ function App() {
       reload();
       throw Object.assign(Error('Уже опубликована другая версия встречи. Правки остались в черновике.'),{conflict:item});
     }
-    if(ticket.contacts?.saveWhatsapp||ticket.contacts?.saveTelegram)account.refreshContacts();
+    if(ticket.contacts?.saveTelegram)account.refreshContacts();
     accept(item,started);
     if(item.listed){
       const destination=feeds.find(feed=>feed.id===item.community);

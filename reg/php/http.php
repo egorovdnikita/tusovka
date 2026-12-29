@@ -40,6 +40,13 @@ function runMaintenance(array $args):int {
             Watchdog::run($base,$operator,time());
             return 0;
         }
+        if (count($args)===2&&in_array($args[1],['telegram-check','telegram-pilot','telegram-enable'],true)) {
+            if (PHP_SAPI!=='cli'||is_link(__FILE__)||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__'||
+                !Accounts::documentsMatch((string)file_get_contents(__DIR__.'/requisites.html'),true)) return 1;
+            [$base]=privateStorage(dirname(__DIR__,2));
+            TelegramBot::setup($base,$args[1]);
+            return 0;
+        }
         if (count($args)===2&&$args[1]==='app-install') {
             if (PHP_SAPI!=='cli'||is_link(__FILE__)||!is_file(__DIR__.'/index.html')||
                 hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__') return 1;
@@ -71,7 +78,35 @@ function runMaintenance(array $args):int {
         return 1;
     }
 }
+function telegramWebhook(array $server):void {
+    $web=__DIR__;
+    if (($server['REQUEST_METHOD']??'')!=='POST'||($server['REQUEST_URI']??'')!=='/board.php'||
+        ($server['HTTPS']??'')!=='on'||($server['HTTP_HOST']??'')!=='__REG_HOST__'||
+        ($server['SCRIPT_FILENAME']??'')!==__FILE__||$web!==dirname($web,2).'/www/__REG_HOST__'||
+        rtrim($server['DOCUMENT_ROOT']??'','/')!==$web||is_link($web)||is_link(__FILE__)||stat(__FILE__)['nlink']!==1||
+        !preg_match('~^application/json(?:;.*)?$~iD',$server['CONTENT_TYPE']??'')||
+        isset($server['HTTP_ORIGIN'])||isset($server['HTTP_COOKIE'])) reject(403,'forbidden');
+    $path=$web.'/requisites.html';
+    $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
+    if (hash_file('sha256',$web.'/index.html')!=='__INDEX_SHA__'||!Accounts::documentsMatch($html,true)) reject(503,'paused');
+    [$base,$pepper]=privateStorage(dirname($web,2));
+    $bot=TelegramBot::load($base);
+    $secret=$server['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'];
+    if (!$bot||!$bot->authentic($secret)) reject(403,'forbidden');
+    $raw=file_get_contents('php://input',false,null,0,32769);
+    $update=is_string($raw)&&strlen($raw)<=32768?json_decode($raw,true,12):null;
+    if (is_array($update)&&isset($update['message'])) {
+        $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,Accounts::operator($html,'__MODERATOR_PIN__'),true,$bot);
+        $accounts->telegramUpdate($secret,$update);
+    }
+    echo '{}';
+}
+
 function runLive():void {
+    if (isset($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'])) {
+        telegramWebhook($_SERVER);
+        return;
+    }
     $route=validateRequest($_SERVER);
     $size=requestLimit($route);
     $raw=file_get_contents('php://input',false,null,0,$size+1);
@@ -107,14 +142,15 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $contactFlow=in_array($boardOp,['contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
+    $contactFlow=in_array($boardOp,['telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
-    $contacts=false;
-    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
+    $contacts=$previous=false;
+    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);
-        $documentsReady=$contacts;
+        $previous=!$contacts&&Accounts::documentsMatch($html,true,true);
+        $documentsReady=$contacts=$contacts||$previous;
         if ($contactFlow&&!$contacts) reject(503,'phonePaused');
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
@@ -123,7 +159,7 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$contacts&&!$previous?TelegramBot::load($base):null,$previous);
     $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts));
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
