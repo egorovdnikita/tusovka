@@ -89,19 +89,30 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
     if(!message)return;
     const node=ref.current;
     const viewport=window.visualViewport;
+    let disclosure;
+    const clearSpace=()=>disclosure?.style.removeProperty('--notice-space');
     const measure=()=>{
       const side=document.querySelector('#side');
       const scope=side||document.querySelector('#feed');
       if(!scope)return;
       const bar=side?.querySelector('[data-actions],.form-actions,.profile-create')||(!side?document.querySelector('#dock'):null);
+      // Сообщение занимает место между пояснением и кнопкой участия.
+      // Высота зависит от ширины колонки и переноса текста.
+      const note=bar?.querySelector('#participation-notice');
+      if(disclosure!==note){clearSpace();disclosure=note;}
+      const rect=scope.getBoundingClientRect();
+      node.style.setProperty('--anchor-width',rect.width+'px');
+      if(note){
+        const height=node.offsetHeight;
+        if(height)note.style.setProperty('--notice-space','calc('+height+'px + var(--spacing-2xs))');
+        else clearSpace();
+      }
       // Во время входа страницы boundingClientRect включает сдвиг анимации.
       // Для портала нужен центр уже разложенной колонки.
-      const rect=scope.getBoundingClientRect();
       const pos=noticePosition({left:scope.offsetLeft,width:rect.width,top:rect.top,bottom:rect.bottom},
-        bar?.getBoundingClientRect(),viewport,innerHeight);
+        (bar?.querySelector('.interest')||bar)?.getBoundingClientRect(),viewport,innerHeight);
       node.style.setProperty('--anchor-x',pos.center+'px');
       node.style.setProperty('--anchor-y',pos.bottom+'px');
-      node.style.setProperty('--anchor-width',pos.width+'px');
     };
     measure();
     const screen=document.querySelector('#side')||document.querySelector('#feed');
@@ -113,11 +124,17 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
       });
     });
     const resize=new ResizeObserver(measure);
+    resize.observe(node);
     document.querySelectorAll('#feed,#side,[data-actions],.form-actions,.profile-create,#dock').forEach(el=>resize.observe(el));
     viewport?.addEventListener('resize',measure);
     viewport?.addEventListener('scroll',measure);
     window.addEventListener('resize',measure);
-    return ()=>{cancelAnimationFrame(frame);resize.disconnect();viewport?.removeEventListener('scroll',measure);viewport?.removeEventListener('resize',measure);window.removeEventListener('resize',measure);};
+    return ()=>{
+      cancelAnimationFrame(frame);resize.disconnect();clearSpace();
+      viewport?.removeEventListener('scroll',measure);
+      viewport?.removeEventListener('resize',measure);
+      window.removeEventListener('resize',measure);
+    };
   },[message]);
   if(!message)return null;
   const icon=emoji||symbols[message]||'⚠️';

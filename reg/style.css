@@ -29,6 +29,14 @@
   --column:min(100%,560px);
   --edge:var(--size-64);
   --fade:var(--page),color-mix(in srgb,var(--page) 90%,transparent) 50%,transparent;
+  --edge-tint:color-mix(in srgb,var(--page) 20%,transparent);
+  --panel-fade:var(--page) calc(100% - 20px),
+    color-mix(in srgb,var(--page) 97%,transparent) calc(100% - 16px),
+    color-mix(in srgb,var(--page) 84%,transparent) calc(100% - 12px),
+    color-mix(in srgb,var(--page) 62%,transparent) calc(100% - 8px),
+    color-mix(in srgb,var(--page) 38%,transparent) calc(100% - 4px),var(--edge-tint);
+  --edge-fade:var(--edge-tint),color-mix(in srgb,var(--page) 11%,transparent) 16%,
+    color-mix(in srgb,var(--page) 5%,transparent) 36%,color-mix(in srgb,var(--page) 1%,transparent) 70%,transparent;
   --body:var(--type-font-weight-medium) var(--type-body-l-font-size)/var(--type-body-l-line-height) var(--rounded);
   --label:var(--type-font-weight-semibold) var(--type-body-l-font-size)/var(--type-body-l-line-height) var(--rounded);
   --small:var(--type-font-weight-medium) var(--type-body-m-font-size)/var(--type-body-m-line-height) var(--rounded);
@@ -124,13 +132,24 @@ img{max-width:100%}
   .split #dock{left:calc(50% - (var(--column) + var(--spacing-m)) / 2)}
 }
 
-/* Градиенты рисуются вне потока и только у прокрученных краёв. */
-:where(#feed>header,.panel-controls,.action-bar)::after,#dock::before{
-  content:"";position:absolute;left:0;right:0;top:100%;height:var(--edge);pointer-events:none;opacity:0;
-  background:linear-gradient(to bottom,var(--fade));transition:opacity 150ms;
+/* Две части одного градиента сходятся при 20% непрозрачности.
+   Плотная часть лежит под шапкой и кнопками, мягкая — над прокруткой. */
+#side .panel-controls{background:linear-gradient(to bottom,var(--panel-fade))}
+#side .event-actions{background:linear-gradient(to top,var(--panel-fade))}
+/* Когда первой идёт строка о публичности, под буквами уже нужен плотный фон. */
+#side .event-actions:has(#participation-notice){
+  --edge-tint:color-mix(in srgb,var(--page) 48%,transparent);
+  --panel-fade:var(--page) calc(100% - 6px),color-mix(in srgb,var(--page) 82%,transparent) calc(100% - 3px),var(--edge-tint);
+  --edge-fade:var(--edge-tint),color-mix(in srgb,var(--page) 20%,transparent) 18%,
+    color-mix(in srgb,var(--page) 6%,transparent) 42%,transparent;
 }
-.action-bar::after,#dock::before{top:auto;bottom:100%;background:linear-gradient(to top,var(--fade))}
-#dock::before{width:min(100vw,560px);min-width:100%;left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));height:calc(var(--edge) + var(--bottom));z-index:-1}
+:where(#feed>header,.panel-controls,.action-bar)::after,#dock::before{
+  content:"";position:absolute;left:0;right:0;top:100%;height:var(--spacing-m);pointer-events:none;opacity:0;
+  background:linear-gradient(to bottom,var(--edge-fade));transition:opacity 200ms ease-in-out;
+}
+#feed>header::after{height:var(--edge)}
+.action-bar::after{top:auto;bottom:100%;background:linear-gradient(to top,var(--edge-fade))}
+#dock::before{top:auto;min-width:100%;width:min(100vw,560px);left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));height:calc(var(--edge) + var(--bottom));z-index:-1;background:linear-gradient(to top,var(--fade))}
 #page-scroll[data-before] #feed>header::after,#side[data-before] .panel-controls::after,
 #side:has(:is(.profile-content,.profile-fields,.verification-form,.creation-fields)[data-before]) .panel-controls::after,
 #side[data-after] .action-bar::after,#side:has(:is(.profile-content,.profile-fields,.verification-form,.creation-fields)[data-after]) .action-bar::after{opacity:1}
@@ -329,11 +348,13 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
   :is(.product-button,.select-community,.profile-link,.communities button,.menu-item,#close,.context-menu>button,.person-title):enabled:active{
     scale:.97;transition-duration:75ms
   }
-  .select-community>svg{transition:rotate 190ms var(--motion-out)}
-  .select-community[aria-expanded=true]>svg{rotate:180deg}
+  /* Быстрый ответ не должен давать вспышку загрузчика между экранами. */
+  .screen-loader,.participant-list>.spinner,.story-preview>.spinner{
+    animation:spin .75s linear 220ms infinite,show-loader 100ms ease-out 220ms backwards;
+  }
+  @keyframes show-loader{from{opacity:0}to{opacity:1}}
   .menu-list{transform-origin:top right;animation:menu-in 175ms var(--motion-out)}
-  .face-tag{animation:badge-in 195ms var(--motion-out)}
   .attendance[data-liked] svg{animation:badge-in 200ms var(--motion-out)}
   @keyframes menu-in{from{opacity:0;scale:.94;translate:0 -4px}}
-  @keyframes badge-in{from{opacity:0;scale:.76}70%{scale:1.06}}
+  @keyframes badge-in{from{opacity:0;scale:.95}}
 }

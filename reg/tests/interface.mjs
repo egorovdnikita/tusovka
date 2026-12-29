@@ -21,7 +21,8 @@ for(const [message,emoji,expected] of [
   ['Место скопировано','📍','success'],['Укажи место встречи','📍','alert'],
   ['Встреча скрыта','🙈','success'],['Скрыто до перезагрузки','🙈','warning'],
   ['Встреча завершена','🏁','info'],['Условия изменились','📄','warning'],
-  ['Проверяем вход…','⏳','info'],['Лимит писем исчерпан','⏳','alert']
+  ['Проверяем вход…','⏳','info'],['Лимит писем исчерпан','⏳','alert'],
+  ['Фото не загрузилось','📷','alert'],['Фото не сохранилось','📷','warning']
 ])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
 const css=['style','forms','events'].map(name=>read(name+'.css')).join('\n');
