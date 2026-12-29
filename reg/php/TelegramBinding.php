@@ -46,13 +46,17 @@ trait TelegramBinding {
     }
     public function resetTelegramBadges():void { $this->telegramBadges=null; }
 
+    private function requireTelegramOwner(string $token,mixed $owner):void {
+        $emailHash=$this->ownerHash($token,$owner);
+        if ($this->bot->pilot&&($this->operator===''||!hash_equals($this->digest('email',$this->operator),$emailHash)))
+            throw new ApiError(503,'telegramUnavailable');
+    }
+
     public function telegramAction(string $token,array $data):array {
         if (!$this->telegramAvailable()) throw new ApiError(503,'telegramUnavailable');
         $result=$this->atomic(function()use($token,$data){
             $owner=$data['profileId']??null;
-            $emailHash=$this->ownerHash($token,$owner);
-            if ($this->bot->pilot&&($this->operator===''||!hash_equals($this->digest('email',$this->operator),$emailHash)))
-                throw new ApiError(503,'telegramUnavailable');
+            $this->requireTelegramOwner($token,$owner);
             $session=$this->digest('session',$token);
             $now=time();
             $this->telegramSchema();
@@ -138,6 +142,7 @@ trait TelegramBinding {
     // Вызов внутри транзакции записи профиля или встречи. Откат возвращает и право повтора.
     private function confirmTelegram(string $owner,string $token,string $username,mixed $proof,bool $save,bool $editing):string {
         if (!$this->telegramAvailable()||!$this->telegramExists()) throw new ApiError(409,'telegramRequired');
+        $this->requireTelegramOwner($token,$owner);
         $this->telegramClean(time());
         $link=$this->telegramLink($owner);
         if ($proof===null&&!$editing&&$link&&$link['saved']&&

@@ -200,5 +200,19 @@ denied(429,fn()=>$request($device,$payload),'slowDown');
 $check=['op'=>'telegramCheck','profileId'=>$ownerId,'challenge'=>$last['challenge'],'code'=>'bad'];
 for ($i=0;$i<10;$i++) denied(400,fn()=>$request($owner,$check));
 denied(429,fn()=>$request($device,$check),'slowDown');
+// При переходе на закрытую проверку нельзя применить результат из прежнего режима.
+$guest=$login('outside');
+$proof=telegramProof($accounts,$guest,'outside_tag');
+denied(503,static function()use($pilot,$db,$guest,$fields,$proof,&$box){
+    confirmedEdit($pilot,$db,$guest,mailbox('outside'),$fields+[
+        'contactTelegram'=>'outside_tag','telegramProof'=>$proof,'contactConsent'=>Accounts::CONTACTS],$box);
+},'telegramUnavailable');
+check(!$accounts->telegramVerified($guest['user']['id']));
+$host=$login('host');
+$proof=telegramProof($pilot,$host,'host_pilot');
+$saved=confirmedEdit($pilot,$db,$host,mailbox('host'),$fields+[
+    'contactRevision'=>$pilot->ownContacts($host['user']['id'])['revision'],
+    'contactTelegram'=>'host_pilot','telegramProof'=>$proof,'contactConsent'=>Accounts::CONTACTS],$box);
+check($saved['user']['telegramVerified']===true);
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo "Telegram, доставка в личный чат, защита ссылки, кода и сессии, лимиты, смена имени, отказ и отзыв — OK\n";
