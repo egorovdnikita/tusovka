@@ -163,11 +163,11 @@ img{max-width:100%}
   opacity:0;transition:opacity 180ms ease-in-out;
 }
 #side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after{opacity:1}
-#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options{--from:0px;--to:0px}
-:is(#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options)[data-before]{--from:var(--spacing-s)}
-:is(#filters,.face-options,.menu-list,.emoji-grid,.location-sheet .location-options)[data-after]{--to:var(--spacing-s)}
-#filters,.face-options{mask-image:linear-gradient(to right,transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
-.menu-list,.emoji-grid,.location-sheet .location-options{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
+.choice-row,.face-options,.menu-list,.emoji-grid{--from:0px;--to:0px}
+:is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-before]{--from:var(--spacing-s)}
+:is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-after]{--to:var(--spacing-s)}
+.choice-row,.face-options{mask-image:linear-gradient(to right,transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
+.menu-list,.emoji-grid{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
 
 /* Аватар. Отверстие под эмодзи вырезается непосредственно в фотографии. */
 .person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:var(--spacing-4xs);--offset:0px;
@@ -196,9 +196,15 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 /* Каталог лент и фильтры. */
 .select-community{display:flex;align-items:center;gap:var(--spacing-4xs);padding-right:var(--spacing-2xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}
 .select-community>span:not(.place-mark){flex-grow:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.place-mark{width:var(--size-40);height:var(--size-40);border-radius:50%;object-fit:contain;display:grid;place-items:center;flex:none}
+.place-mark{
+  --mark-size:var(--size-40);width:var(--mark-size);height:var(--mark-size);border-radius:50%;object-fit:contain;display:block;flex:none;
+  background:var(--system-color-white-base);
+}
+/* У ЯККиИ слева от текстовой части логотипа расположен отдельный знак. */
+.place-mark[data-school=yakki]{object-fit:cover;object-position:left center;padding-inline:calc(var(--mark-size) * .08)}
+.place-mark:is([data-school=music],[data-school=yahu],[data-school=ayar],[data-school=iga],[data-school=yupk],[data-school=yaepi],[data-school=synergy]){padding:calc(var(--mark-size) / 10)}
+.place-mark[data-school=music]{background:#56030b}
 .select-community .place-mark{margin-right:var(--spacing-4xs)}
-span.place-mark{background:var(--surface-base-fill-layer-subtle)}
 .profile-link[data-guest]{position:relative}
 .guest-ring{position:absolute;inset:0;color:var(--system-color-neutral-alpha-24)}
 .communities{display:flex;flex-direction:column;gap:var(--gap);padding:0 var(--inset) var(--bottom)}
@@ -207,16 +213,17 @@ span.place-mark{background:var(--surface-base-fill-layer-subtle)}
 .communities button>span:not(.place-mark){flex:1;overflow-wrap:anywhere}
 .communities button>svg{color:var(--system-color-positive-500)}
 .communities small{display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
-#filters{display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:0 var(--inset) var(--spacing-m)}
-#filters .chip{flex:none;gap:var(--spacing-4xs);white-space:nowrap}
+.choice-row{display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding-inline:var(--inset);min-width:0}
+#filters{padding-bottom:var(--spacing-m)}
+.choice-row .chip{flex:none;gap:var(--spacing-4xs);white-space:nowrap}
 /* Figma округляет итоговый размер Auto Layout вверх до целого пикселя.
    Без округления дроби накапливаются к последней категории. */
 @supports (width:calc-size(max-content,round(up,size,1px))){
-  #filters .chip,.select-community,.menu-list,.notification button{width:calc-size(max-content,round(up,size,1px))}
+  .choice-row .chip,.select-community,.menu-list,.notification button{width:calc-size(max-content,round(up,size,1px))}
   .notification>span:nth-child(2){flex-shrink:1;width:calc-size(max-content,round(up,size,1px))}
 }
-#filters .chip:focus-visible{outline-offset:-3px}
-#filters .chip[aria-pressed=true]:focus-visible{outline-color:var(--contrast)}
+.choice-row .chip:focus-visible{outline-offset:-3px}
+.choice-row .chip[aria-pressed=true]:focus-visible{outline-color:var(--contrast)}
 .sport{color:#db9c08}.games{color:#009366}.anime{color:#bc3bb4}.coffee{color:#d5560c}
 .music{color:#8b59e5}.photo{color:#0085c6}.study{color:#5465c4}
 /* Event List */

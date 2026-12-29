@@ -27,13 +27,6 @@ function contains([x,y],path){
   return inside;
 }
 export const withinCity=(city,point)=>contains(toXY(point),city.osm.city);
-export function districtFor(city,point){
-  if(!city||!point)return null;
-  const xy=toXY(point);
-  const matches=city.regions.filter(([,paths])=>paths.some(path=>contains(xy,path)));
-  return matches.length===1?matches[0][0]:null;
-}
-
 const forms=new Map([['ул','улица'],['просп','проспект'],['пр','проспект'],['пер','переулок'],
   ['ш','шоссе'],['пл','площадь'],['пр-д','проезд'],['мкр','микрорайон']]);
 function clean(value){
@@ -80,7 +73,7 @@ export function directory({osm,streets,houses}){
   const streetsIndex=[...entries.values()].map(({name,words,numbers})=>({
     name,words,numbers:[...numbers].map(n=>[n,numberKey(n)]),center:roads.get(streetKey(name))
   }));
-  return {osm,points,roads,streets:streetsIndex,regions:Object.entries(osm.regions),
+  return {osm,points,roads,streets:streetsIndex,
     venues:osm.places.map(([name,address,x,y])=>({name,address,words:clean(name+' '+address).split(' '),point:fromXY(x,y)}))};
 }
 export function findPoint(city,place){

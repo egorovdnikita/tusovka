@@ -1,8 +1,9 @@
 import {gzipSync,gunzipSync} from 'node:zlib';
+import {schools} from './src/schools.mjs';
 import {fluentStyles} from './fluent.mjs';
 import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
-import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -33,9 +34,17 @@ const out='.data/reg';
 rmSync(out,{force:true,recursive:true});
 mkdirSync(out+'/web',{recursive:true});
 const put=(name,content)=>writeFileSync(out+'/web/'+name,content);
+// Все эмблемы входят в сборку. При отсутствии или дублировании файла останавливаем выпуск.
+const marks={},files=readdirSync('reg/marks');
+for(const mark of new Set(schools.map(s=>s.mark))){
+  const matches=files.filter(f=>f.split('.')[0]===mark&&/^[a-z0-9-]+\.(?:png|jpg|webp)$/.test(f));
+  if(matches.length!==1)throw Error('Проверьте эмблему '+mark);
+  const file=matches[0],format=file.split('.')[1].replace('jpg','jpeg');
+  marks[mark]='data:image/'+format+';base64,'+readFileSync('reg/marks/'+file).toString('base64');
+}
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
-  loader:{'.svg':'dataurl','.png':'dataurl'},define:{'import.meta.localPreview':'false','import.meta.showSamples':'false'},
+  loader:{'.svg':'dataurl','.png':'dataurl'},define:{'import.meta.schoolMarks':JSON.stringify(marks),'import.meta.localPreview':'false','import.meta.showSamples':'false'},
   plugins:[{name:'reg',setup(b){
     // Сохраняем разрешение относительных импортов общих компонентов из src.
     b.onResolve({filter:/^\.{1,2}\//},a=>{
@@ -65,8 +74,11 @@ writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html'))
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
 const header='<?php\ndeclare(strict_types=1);';
+const ids=schools.map(s=>s.id);
+if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(id)||id==='all'))
+  throw Error('Проверьте коды учебных заведений');
 const lib=['Security','ProfilePhotos','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
-  const code=read('reg/php/'+name+'.php');
+  const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));

@@ -1,24 +1,17 @@
 import {enabled as emailEnabled} from './email.jsx';
 import {Avatar,Glyph} from './person.jsx';
 import {Button,EmptyState} from './product.jsx';
-import all from '../reg/marks/yakutia.svg';
-import svfu from '../reg/marks/svfu.png';
-import agatu from '../reg/marks/agatu.png';
-import aguikki from '../reg/marks/aguikki.png';
-import ypk from '../reg/marks/ypk.png';
-import ymk from '../reg/marks/ymk.png';
 import {createElement, Fragment, useLayoutEffect, useRef} from '../vendor/ui.js';
-import {communities} from '../src/communities.mjs';
+import {feeds} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
 import {matches, themes} from '../src/meetings.mjs';
 import {CategoryIcon} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 
-const marks={all,svfu,agatu,aguikki,ypk,ymk};
+const marks=import.meta.schoolMarks;
 export function CommunityMark({place}) {
-  return marks[place.id]?<img className="place-mark" data-school={place.id} src={marks[place.id]} alt=""/>:
-    <span className="place-mark" data-school={place.id}><Glyph name={place.icon} size={24}/></span>;
+  return <img className="place-mark" data-school={place.id} src={marks[place.mark]} alt=""/>;
 }
 
 function CommunityTitle({current,open,toggle,profile,go}) {
@@ -42,8 +35,8 @@ function CommunityTitle({current,open,toggle,profile,go}) {
 
 export function CommunityList({current,select}) {
   return <div className="communities">
-    {communities.map((place,i)=><Fragment key={place.id}>
-      {place.section && communities[i-1]?.section!==place.section && <h3>{place.section}</h3>}
+    {feeds.map((place,i)=><Fragment key={place.id}>
+      {place.section && feeds[i-1]?.section!==place.section && <h3>{place.section}</h3>}
       <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={current.id===place.id} data-community={place.id}
         title={current.id===place.id?'Обновить ленту':undefined}
         onClick={()=>select(place)}>
@@ -55,10 +48,8 @@ export function CommunityList({current,select}) {
   </div>;
 }
 
-export function FilterBar({items,topic,setTopic}) {
+export function ChoiceRow({id,label,value,children}) {
   const ref=useRef();
-  const ids=['','coffee','study','music','games','anime','photo','sport',...(items.some(i=>i.theme==='other')?['other']:[])];
-  const order=ids.join('|');
   useLayoutEffect(()=>{
     const el=ref.current;
     function wheel(e){
@@ -69,20 +60,29 @@ export function FilterBar({items,topic,setTopic}) {
     }
     el.addEventListener('wheel',wheel,{passive:false});
     return ()=>el.removeEventListener('wheel',wheel);
-  },[order]);
+  },[]);
   useLayoutEffect(()=>{
     const bar=ref.current;
     const chip=bar.querySelector('[aria-pressed=true]');
     if(!chip)return;
     const {left,right}=chip.getBoundingClientRect(),frame=bar.getBoundingClientRect();
-    const delta=!topic?-bar.scrollLeft:left<frame.left+32?left-frame.left-32:Math.max(0,right-frame.right+32);
-    if(delta)bar.scrollBy({left:delta,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  },[topic,order]);
-  return <nav id="filters" aria-label="Категории" ref={ref}>
+    const delta=!value?-bar.scrollLeft:left<frame.left+32?left-frame.left-32:Math.max(0,right-frame.right+32);
+    // Сразу показываем выбранный вуз после возврата из поиска, даже в конце длинного ряда.
+    if(!delta)return;
+    const instant=Math.abs(delta)>bar.clientWidth/2||matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bar.scrollBy({left:delta,behavior:instant?'instant':'smooth'});
+  },[value]);
+  return <div id={id} className="choice-row" role="group" aria-label={label} ref={ref}>{children}</div>;
+}
+
+export function FilterBar({items,topic,setTopic,disabled}) {
+  const ids=[...(items?['']:[]),'coffee','study','music','games','anime','photo','sport',
+    ...(!items||items.some(i=>i.theme==='other')?['other']:[])];
+  return <ChoiceRow id={items?'filters':undefined} label={items?'Категории':'Категория встречи'} value={topic}>
     {ids.map(id=><Button key={id} size="xxs" family="neutral" className="chip"
-      aria-pressed={topic===id} startIcon={id ? <CategoryIcon theme={id}/> : null}
+      disabled={disabled} aria-pressed={topic===id} startIcon={id ? <CategoryIcon theme={id}/> : null}
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
-  </nav>;
+  </ChoiceRow>;
 }
 export function EventList({items,now,profile,active,go}){
   return <section id="list" aria-label="Публичные встречи">

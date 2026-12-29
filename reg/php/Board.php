@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Имя и эмодзи берутся из профиля.
 final class Board {
     use Moderation, Participation;
-    private const COMMUNITIES=['all','svfu','agatu','aguikki','ypk','ymk'];
+    private const COMMUNITIES=['all','__SCHOOL_IDS__'];
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
     public function __construct(private PDO $db, private Accounts $accounts) {}
     private function query(string $sql, ...$args): PDOStatement {

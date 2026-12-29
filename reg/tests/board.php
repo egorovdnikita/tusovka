@@ -188,5 +188,20 @@ $store->exec('DROP TRIGGER fail');
 check($b->handle(['op'=>'list'],'')===$list);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_points')->fetchColumn()===5);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_directions')->fetchColumn()===1);
+// Проверяем весь справочник в одноразовой базе. Разносим группы по времени с учётом лимита.
+$schools=array_diff((new ReflectionClass(Board::class))->getConstant('COMMUNITIES'),['all']);
+check(count($schools)>=33);
+foreach (array_chunk($schools,16) as $group=>$names) {
+    $store->exec('UPDATE tvs_board_meetings SET created=created-3601');
+    foreach ($names as $i=>$name) {
+        $request=['draftId'=>sprintf('ac%06x-cc3e-435e-956a-2ceff164bce0',$group*16+$i),
+            'community'=>$name,'district'=>null,'theme'=>'study','room'=>'302']+$draft;
+        $meeting=$b->handle($request,$token);
+        check($b->handle($request,$token)===$meeting);
+        $public=$b->handle(['op'=>'get','id'=>$meeting['id']],'');
+        check($public['community']===$name&&$public['district']===null&&!array_key_exists('room',$public));
+    }
+}
+check(!array_diff($schools,array_column($b->handle(['op'=>'list'],''),'community')));
 $a->logout($token);deny(401,fn()=>$b->handle($draft,$token));
-echo "Вход, профиль, публикация, районы, координаты, повторы, права, реакции, фото и сроки проверены\n";
+echo "Вход, профиль, публикация во всех учебных лентах, прежние районы, координаты, повторы, права, реакции, фото и сроки проверены\n";

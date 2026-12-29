@@ -1,7 +1,7 @@
 import {createElement,Fragment,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {api} from './api.mjs';
 
-const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Квартира, комната или кабинет']];
+const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Комната или кабинет']];
 
 export function MeetingDirections({item,user,joined}){
   if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||joined===true))return null;

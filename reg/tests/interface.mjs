@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
+import {districts,feeds,inCommunity,loadCommunity} from '../src/communities.mjs';
 assert.deepEqual(viewportBox({height:360,offsetTop:112,scale:1},722,722),{height:360,top:112,bottom:250,keyboard:true});
 assert.deepEqual(viewportBox({height:360,offsetTop:0,scale:1},360,722),{height:360,top:0,bottom:0,keyboard:true});
 assert.deepEqual(viewportBox({height:722,offsetTop:-2,scale:1},722,722),{height:722,top:0,bottom:0,keyboard:false});
@@ -30,6 +31,47 @@ for(const [message,emoji,expected] of [
   ['Фото не загрузилось','📷','alert'],['Фото не сохранилось','📷','warning']
 ])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
+assert.equal(new Set(feeds.map(feed=>feed.name)).size,feeds.length);
+assert.equal(new Set(feeds.map(feed=>feed.id)).size,feeds.length);
+assert.ok(feeds.every(feed=>feed.name&&feed.about&&feed.address));
+assert.ok(feeds.filter(feed=>feed.section==='Вузы').length>=8);
+assert.ok(feeds.filter(feed=>feed.section==='Колледжи').length>=25);
+const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=>f.endsWith('.js')),'utf8');
+for(const id of new Set(feeds.map(feed=>feed.mark))){
+  const files=readdirSync('reg/marks').filter(f=>f.split('.')[0]===id);
+  assert.equal(files.length,1,id);
+  assert.ok(bundled.includes(readFileSync('reg/marks/'+files[0]).toString('base64')),id);
+}
+for(const file of ['src/location-picker.jsx','src/directions.jsx']){
+  assert.ok(read(file).includes("'Комната или кабинет'"));
+  assert.doesNotMatch(read(file),/Квартира, комната/);
+}
+const server=readFileSync('.data/reg/core.php','utf8');
+const ids=server.match(/const COMMUNITIES=\[([^\]]+)\]/)[1].split(',').map(id=>id.slice(1,-1));
+assert.deepEqual(ids,['all',...feeds.map(feed=>feed.id)]);
+assert.equal(feeds[0].name,'СВФУ');
+assert.ok(read('index.html').includes('<title>Тусовка · '+feeds[0].name+'</title>'));
+const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+try{
+  let selected;
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>selected}});
+  for(const id of [null,'all','unknown',...districts.map(d=>d.id)]){
+    selected=id;
+    assert.equal(loadCommunity(),feeds[0]);
+    assert.equal(inCommunity({community:id},id),false);
+    assert.ok(feeds.every(feed=>!inCommunity({community:id},feed.id)));
+    assert.equal(inCommunity({community:'svfu',district:id},id),false);
+    assert.equal(inCommunity({community:'svfu',district:id},'svfu'),true);
+  }
+  for(const feed of feeds){
+    selected=feed.id;
+    assert.equal(loadCommunity(),feed);
+    assert.deepEqual(feeds.filter(f=>inCommunity({community:feed.id},f.id)),[feed]);
+  }
+}finally{
+  if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);
+  else delete globalThis.localStorage;
+}
 // esbuild раскрывает <> в локальную переменную Fragment даже в редко открываемых состояниях.
 for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   const source=read('src/'+file);

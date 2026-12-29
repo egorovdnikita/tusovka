@@ -14,7 +14,7 @@ import {Notification,ActionBar,EmptyState,Button} from './product.jsx';
 import {useMeetings} from './use-meetings.jsx';
 import {api} from '../src/api.mjs';
 import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, Fragment} from '../vendor/ui.js';
-import {communities, inCommunity} from '../src/communities.mjs';
+import {feeds, inCommunity, loadCommunity} from '../src/communities.mjs';
 import {fromMessage} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
 import {compact, Loader} from './ui.jsx';
@@ -60,9 +60,11 @@ function App() {
   const viewer=useRef();
   const [requestedStep,setStep]=useState('view');
   const step=profileStep(requestedStep,account,emailEnabled);
-  const [community,setCommunity]=useState(communities[0]);
+  const [community,setCommunity]=useState(loadCommunity);
+  useEffect(()=>{document.title='Тусовка · '+community.name;},[community]);
   function selectCommunity(place){
     close();
+    try{localStorage.setItem('tusovki-community',place.id);}catch{}
     if(community.id===place.id){reload();return;}
     setCommunity(place);reset();
   }
@@ -114,6 +116,17 @@ function App() {
     go('#create');
   }
   const [hash,setHash] = useState(location.hash);
+  const [editorPage,setEditorPage]=useState(()=>{
+    const page=history.state?.editorPage;
+    return location.hash==='#create'&&['address','search','map'].includes(page)?page:'';
+  });
+  function openEditorPage(page){
+    if(location.hash!=='#create'||page===editorPage||history.state?.editorPage===page)return;
+    // В истории хранится только имя шага. Поля и выбранное фото остаются в Editor.
+    history.pushState({...history.state,editorPage:page},'',location.href);
+    returning.current=false;
+    setEditorPage(page);
+  }
   const [mobile,setMobile] = useState(compact.matches);
   const [topic,setTopic] = useState('');
   const [toast,setToast] = useState(null);
@@ -142,6 +155,7 @@ function App() {
     setToast(null);
     history.replaceState({},'',location.href.split('#')[0]);
     setHash('');
+    setEditorPage('');
     scrollFeedToTop();
   }
   const restoreAction=useRef();
@@ -235,7 +249,8 @@ function App() {
   const showLoader=(!draftReady&&account.checking&&hash==='#create')||
     (loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')));
   const returning=useRef(false);
-  usePageMotion({showLoader,open,route:open?(personal?'profile/'+step:hash):'',mobile,topic,community:community.id,returning});
+  const panelRoute=personal?'profile/'+step:editing&&!choosing&&editorPage?'#create/address':hash;
+  usePageMotion({showLoader,open,route:open?panelRoute:'',mobile,topic,community:community.id,returning});
   const [stopping,setStopping]=useState(null);
   function onStop(item){
     if(account.user)setStopping({owner:account.user.id,item});
@@ -252,7 +267,7 @@ function App() {
   }
   const profileTitle=['code','editCode'].includes(step)?'Код из почты':step==='email'?'Вход':
     step==='intro'?'Знакомство':step==='account'?'Изменить профиль':'Профиль';
-  const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
+  const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?(editorPage?'Адрес':'Новая встреча'):active?.title;
   function notify(message,duration=3000,emoji,action,audience=owner){
     setToast({message,duration,emoji,action,audience,sequence:++sequence.current});
   }
@@ -268,10 +283,12 @@ function App() {
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
     const editor=next==='#communities' && editing ? editorHash : undefined;
+    const page=editor||(choosing&&next===editorHash)?editorPage:'';
+    setEditorPage(page);
     // По прямой ссылке за панелью может не быть ленты в истории браузера.
     const nested=!!(active||profileKey||personal)&&!editing&&!choosing&&next!=='#create';
     const push=!open||nested;
-    history[push?'pushState':'replaceState']({panel:push||!!history.state?.panel,editor,from:nested?hash:null},'',next);
+    history[push?'pushState':'replaceState']({panel:push||!!history.state?.panel,editor,editorPage:page,from:nested?hash:null},'',next);
     setHash(next);
   }
   function close() {
@@ -283,6 +300,7 @@ function App() {
     if(personal&&step==='intro'){setStep('email');return;}
     if(personal&&step!=='view'&&account.user){setStep('view');return;}
     if(choosing && editing){go(editorHash);return;}
+    if(editing&&editorPage){history.back();return;}
     if(editing&&editorBack.current){editorBack.current();return;}
     if (history.state?.panel) history.back();
     else {
@@ -383,8 +401,8 @@ function App() {
     }
     accept(item,started);
     if(item.listed){
-      // Остаёмся в текущей ленте, когда встреча относится к ней.
-      if(ticket&&!inCommunity(item,community.id))setCommunity(communities[0]);
+      const destination=feeds.find(feed=>feed.id===item.community);
+      if(ticket&&destination)setCommunity(destination);
       reset();
     }
     tick(Date.now());
@@ -400,6 +418,9 @@ function App() {
     const resize = ()=>setMobile(compact.matches);
     const navigate = ()=>{
       returning.current=true;
+      const page=location.hash==='#create'?history.state?.editorPage:'';
+      setEditorPage(['address','search','map'].includes(page)?page:'');
+      if(location.hash==='#create'&&editorBack.current)return;
       stopJoining();
       if(location.hash==='#create')setSeed(restorePublication(viewer.current));
       setHash(location.hash);
@@ -418,7 +439,7 @@ function App() {
     const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer,dialog[open]')) close();};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
-  },[open,mobile,hash,step,joining]);
+  },[open,mobile,hash,step,joining,editorPage]);
   useLayoutEffect(()=>{
     if (open) {
       panel.current.scrollTop=0;
@@ -452,7 +473,7 @@ function App() {
         account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor currentFeed={community.id} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!joining&&<Editor currentFeed={community.id} {...{editorPage,openEditorPage}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
       {checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>

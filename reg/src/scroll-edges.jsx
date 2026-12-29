@@ -3,8 +3,8 @@ import {useLayoutEffect} from '../vendor/ui.js';
 
 // Всплывающие окна живут в порталах за пределами основного дерева.
 const fields='.quick-row input:is([type=text],:not([type])),.float-field .field-body input';
-const rows='#filters,.face-options,.emoji-categories';
-const areas='#page-scroll,#side,.form-scroll,.sheet-body,.menu-list,.emoji-grid,.location-sheet .location-options,textarea,'+rows+','+fields;
+const rows='.choice-row,.face-options,.emoji-categories';
+const areas='#page-scroll,#side,.form-scroll,.sheet-body,.menu-list,.emoji-grid,.address-results,textarea,'+rows+','+fields;
 function update(area){
   const horizontal=area.matches(rows)||area.matches(fields);
   const start=horizontal?area.scrollLeft:area.scrollTop;

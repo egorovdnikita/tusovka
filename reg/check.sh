@@ -10,6 +10,7 @@ node reg/build.mjs
 node reg/tests/documents.mjs
 node reg/tests/domains.mjs
 node reg/tests/city.mjs
+node reg/tests/school.mjs
 node reg/tests/events.mjs
 node reg/tests/interface.mjs
 node reg/tests/monitor.mjs

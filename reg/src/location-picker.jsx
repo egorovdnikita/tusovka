@@ -1,33 +1,15 @@
 import {createElement,Fragment,useEffect,useRef,useState,useLayoutEffect} from '../vendor/ui.js';
-import {compact} from './ui.jsx';
-import {Button} from './product.jsx';
+import {compact,FloatingField} from './ui.jsx';
+import {Button,ActionBar,Notification} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
 import {Glyph} from './person.jsx';
-import {CommunityMark} from './feed.jsx';
-import {districts,schools,findCommunity} from './communities.mjs';
+import {CommunityMark,ChoiceRow} from './feed.jsx';
+import {schools} from './communities.mjs';
 import {MapControls} from './map-controls.jsx';
 import {cityPainter} from './city-draw.mjs';
-import {cityData,pinLabel,withinCity,mapCenter,districtFor} from './city.mjs';
-
-function Picker({label,caption,icon,disabled,children}){
-  const [open,setOpen]=useState(false);
-  const trigger=useRef();
-  useLayoutEffect(()=>{
-    if(!open)trigger.current?.focus({preventScroll:true});
-  },[open]);
-  return <div className="location-picker">
-    <Button family="neutral" className="chip" size="xxs" disabled={disabled}
-      aria-label={label===caption?label:label+': '+caption} aria-haspopup="dialog" aria-expanded={open}
-      startIcon={<Glyph name={icon} size={20}/>} endIcon={<Glyph name="alt-arrow-down" size={16}/>}
-      onClick={event=>{trigger.current=event.currentTarget;setOpen(true);}}>{caption}</Button>
-    {open&&<BottomSheet label={label} centered={!compact.matches} close={()=>setOpen(false)}>
-      {(hide,exit)=><section className="location-sheet">
-        <h2>{label}</h2>
-        {children(done=>exit(()=>{setOpen(false);done();}))}
-      </section>}
-    </BottomSheet>}
-  </div>;
-}
+import {cityData,pinLabel,withinCity,mapCenter,searchCity,findPoint} from './city.mjs';
+import {schoolForAddress} from './location.mjs';
+import {normalizePoint,normalizeDirections} from './point.mjs';
 
 function MapPanel({value,point,confirmed,select}){
   const [atlas,setAtlas]=useState(null),[retry,setRetry]=useState(0);
@@ -62,70 +44,184 @@ function MapPanel({value,point,confirmed,select}){
   </div>;
 }
 
-export function MapPicker({value,point,confirmed,choose,disabled}){
-  return <Picker label="Точка на карте" caption={point?'Уточнить точку':'На карте'} icon="map-point" disabled={disabled}>
-    {finish=><MapPanel value={value} point={point} confirmed={confirmed} select={(name,pin)=>finish(()=>choose(name,pin))}/>}
-  </Picker>;
-}
-
-export function PlaceSuggestions({options,active,pick,disabled,city}){
-  if(!options.length)return null;
-  return <>
-    <div id="place-suggestions" role="listbox" aria-label="Подходящие адреса" className="location-options">
-      {options.map((row,index)=>{
-        const district=districtFor(city,row.point);
-        const sub=[row.address,district&&findCommunity(district).name].filter(Boolean).join(' · ');
-        return <button type="button" key={row.value} id={'suggestion-'+index}
-          role="option" tabIndex={-1} aria-selected={index===active} disabled={disabled}
-          data-box-control="" data-appearance="ghost" onMouseDown={event=>event.preventDefault()}
-          onClick={()=>pick(row)}>
-          <Glyph name={row.street?'streets':'map-point'} size={20}/>
-          <span className="place-label">{row.name}{sub&&<small>{sub}</small>}</span>
-          {row.street&&<Glyph name="arrow-right" size={16}/>}
-        </button>;
-      })}
-    </div>
-    <div className="city-sources">
-      <a href="https://fias.nalog.ru/Frontend" target="_blank" rel="noopener noreferrer">Адреса · ФИАС ФНС России</a>
-      <a href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
-    </div>
-  </>;
-}
-
 export function PlaceSummary({value,edit}){
-  return <button type="button" name="place" className="float-field place-summary" onClick={edit}
-    aria-label={'Изменить место: '+value}>
-    <span><small>Улица и дом</small>{value}</span><Glyph name="pen" size={20}/>
+  return <button type="button" name="place" className="float-field place-summary" onClick={edit}>
+    <span>{value?<><small>Где встречаемся</small>{value}</>:'Где встречаемся'}</span>
+    <Glyph name="alt-arrow-right" size={20}/>
   </button>;
 }
 
-function FeedPicker({label,empty,items,icon,feed,value,select,disabled}){
-  const selected=items.find(c=>c.id===value);
-  return <Picker label={label} caption={selected?.name||empty} icon={icon} disabled={disabled}>
-    {finish=><div className="location-options">
-      <button type="button" aria-pressed={!selected} data-box-control="" data-appearance="ghost"
-        onClick={()=>finish(()=>select(null))}>
-        <span>Не указывать</span>{!selected&&<Glyph name="check-circle" size={24}/>}
-      </button>
-      {items.map(item=><button key={item.id} type="button" data-appearance="ghost" data-box-control=""
-        aria-pressed={item===selected} onClick={()=>finish(()=>select(item.id))}>
-        <CommunityMark place={item}/>
-        <span>{item.name}{item.id===feed&&<small>Текущая лента</small>}</span>
-        {item===selected&&<Glyph name="check-circle" size={24}/>}
+function PlaceSuggestions({options,active,pick,city,retry}){
+  const scroll=useRef();
+  useLayoutEffect(()=>{
+    if(active<0)scroll.current.scrollTop=0;
+    else scroll.current.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});
+  },[active,options[0]?.value]);
+  return <div className="address-results" ref={scroll}>
+    <div id="place-suggestions" role="listbox" aria-label="Подходящие адреса" className="location-options">
+      {options.map((row,index)=><button type="button" key={row.value} id={'suggestion-'+index}
+        role="option" tabIndex={-1} aria-selected={index===active}
+        onMouseDown={event=>event.preventDefault()} onClick={()=>pick(row)}>
+        <span className="place-label">{row.name}{row.address&&<small>{row.address}</small>}</span>
+        {row.street&&<Glyph name="alt-arrow-right" size={16}/>}
       </button>)}
+    </div>
+    {city===null&&<div className="city-sources" role="status">
+      Адреса не загрузились. Можно ввести вручную.
+      <button type="button" onClick={retry}>Повторить</button>
     </div>}
-  </Picker>;
+    {!!options.length&&<div className="city-sources">
+      <a href="https://fias.nalog.ru/Frontend" target="_blank" rel="noopener noreferrer">Адреса · ФИАС ФНС России</a>
+      <a href="https://www.openstreetmap.org/copyright/ru" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+    </div>}
+  </div>;
 }
 
-export function LocationFeeds({feed,values,choose,disabled}){
-  return <section className="location-feeds" aria-label="Ленты встречи">
-    <div className="location-heading"><span>Ленты · {findCommunity('all').name}</span>
+function SchoolRows({value,select}){
+  return <>{['Вузы','Колледжи'].map(section=>
+    <ChoiceRow key={section} label={section} value={value}>
+      {schools.filter(s=>s.section===section).map(school=>
+        <Button key={school.id} size="xxs" family="neutral" className="chip" data-community={school.id}
+          aria-pressed={value===school.id} title={school.about} startIcon={<CommunityMark place={school}/>}
+          onClick={()=>select(value===school.id?'all':school.id)}>{school.name}</Button>)}
+    </ChoiceRow>)}</>;
+}
+
+// Только «Сохранить» меняет родительскую форму. У поиска и карты свой шаг истории.
+export function AddressPage({value,page,open,feed,save,hidden}){
+  const [draft,setDraft]=useState(value);
+  const [query,setQuery]=useState(value.place);
+  const [active,setActive]=useState(-1);
+  const [error,setError]=useState(null);
+  const [city,setCity]=useState();
+  const form=useRef();
+  const search=page==='search';
+  const {place,point,directions,school}=draft;
+  const community=school??schoolForAddress(city,place,point);
+  const results=search?searchCity(city,query,feed,40):[];
+  useEffect(()=>{
+    if(city!==undefined)return;
+    let alive=true;
+    cityData('cityCatalog').then(data=>{if(alive)setCity(data);}).catch(()=>{if(alive)setCity(null);});
+    return ()=>{alive=false;};
+  },[city]);
+  useLayoutEffect(()=>{
+    if(hidden)return;
+    const input=form.current.elements.place;
+    setError(null);
+    if(search){
+      input.focus({preventScroll:true});
+      input.select();
+    }else if(page==='address'){
+      input.blur();
+      form.current.focus({preventScroll:true});
+    }
+  },[page,hidden]);
+  function change(text){
+    setQuery(text);
+    setActive(-1);
+    setError(null);
+  }
+  function begin(){
+    if(page!=='address')return;
+    change(place);
+    open('search');
+  }
+  function validStreet(text){
+    if(!text)return false;
+    if(/(?:^|[\s,;])(?:кв(?:артира)?|комн(?:ата)?|каб(?:инет)?|подъезд|этаж)\.?\s*№?\s*\d/iu.test(text)){
+      setError({message:'Укажи номер помещения в отдельном поле',emoji:'📍'});
+      return false;
+    }
+    return true;
+  }
+  function accept(raw,coords){
+    const next=raw.trim();
+    if(!validStreet(next))return;
+    const changed=place.trim()!==next;
+    const pin=coords===undefined?(changed?findPoint(city,next):point):coords;
+    setDraft({...draft,place:next,point:normalizePoint(pin),
+      directions:changed&&place.trim()?{}:directions,school:changed&&school==='all'?undefined:school});
+    change(next);
+    history.back();
+  }
+  function pick(row){
+    if(!row.street){accept(row.value,row.point);return;}
+    change(row.value+', ');
+    const input=form.current.elements.place;
+    input.focus({preventScroll:true});
+    requestAnimationFrame(()=>input.setSelectionRange(input.value.length,input.value.length));
+  }
+  function keyDown(event){
+    if(event.nativeEvent.isComposing)return;
+    if(search&&['ArrowUp','ArrowDown'].includes(event.key)&&results.length){
+      event.preventDefault();
+      const step=event.key==='ArrowDown'?1:-1;
+      setActive(i=>i<0?(step>0?0:results.length-1):(i+step+results.length)%results.length);
+    }
+    if(event.key!=='Enter'||event.target.tagName!=='INPUT')return;
+    event.preventDefault();
+    if(event.repeat)return;
+    if(search){finishQuery();return;}
+    const next={entrance:'floor',floor:'room'};
+    const field=form.current.elements[next[event.target.name]];
+    if(field)field.focus();else event.target.blur();
+  }
+  function finishQuery(){
+    const row=results[active]||results.find(r=>r.value===query.trim());
+    if(query.trim()===place&&active<0)accept(place);
+    else if(row)pick(row);
+    else accept(query);
+  }
+  function submit(event){
+    event.preventDefault();
+    if(search){finishQuery();return;}
+    if(page!=='address'||!validStreet(place.trim()))return;
+    if(community==='all'){
+      setError({message:'Выбери вуз или колледж',emoji:'📍'});
+      form.current.querySelector('.choice-row button')?.focus();
+      return;
+    }
+    const details=normalizeDirections(directions);
+    if(!details){setError({message:'Проверь данные адреса',emoji:'📍'});return;}
+    save({...draft,community,directions:details});
+  }
+  function detail(name,label,maxLength){
+    return <FloatingField name={name} label={label} maxLength={maxLength} autoComplete="off"
+      enterKeyHint={name==='room'?'done':'next'} value={directions[name]||''}
+      onChange={e=>{setError(null);setDraft({...draft,directions:{...directions,[name]:e.target.value}});}}/>;
+  }
+  return <form id="form" data-stage="address" data-searching={search} tabIndex={-1} ref={form}
+    noValidate hidden={hidden} onKeyDown={keyDown} onSubmit={submit}>
+    <div className="creation-fields address-fields form-scroll">
+      <FloatingField name="place" className="address-input" label="Улица и дом" value={search?query:place}
+        showLabel={!search} autoComplete="off" maxLength={120} enterKeyHint="done" role="combobox"
+        aria-autocomplete="list" aria-expanded={search} aria-controls={search?'place-suggestions':undefined}
+        aria-activedescendant={results[active]?'suggestion-'+active:undefined}
+        onFocus={begin} onChange={e=>change(e.target.value)}
+        action={search&&query.trim()?<button type="submit" className="accept-place" aria-label="Применить адрес">
+          <Glyph name="check" size={24}/></button>:null}/>
+      {search?<PlaceSuggestions options={results} active={active} pick={pick} city={city} retry={()=>setCity(undefined)}/>:<>
+        <div className="pair">{detail('entrance','Подъезд',12)}{detail('floor','Этаж',12)}</div>
+        {detail('room','Комната или кабинет',40)}
+        <div className="creation-tags">
+          <Button family="neutral" className="chip" size="xxs" aria-haspopup="dialog" aria-expanded={page==='map'}
+            startIcon={<Glyph name="map-point" size={20}/>} onClick={()=>open('map')}>
+            {point?'Уточнить точку':'На карте'}
+          </Button>
+          {point&&<button type="button" className="remove-pin" aria-label="Убрать точку с карты"
+            onClick={()=>setDraft({...draft,point:null})}><Glyph name="close" size={18}/></button>}
+        </div>
+        <SchoolRows value={community} select={id=>{setDraft({...draft,school:id});setError(null);}}/>
+      </>}
     </div>
-    <div className="creation-tags">
-      <FeedPicker label="Район" empty="Район" icon="buildings" items={districts} disabled={disabled}
-        value={values.district} feed={feed} select={id=>choose('district',id)}/>
-      <FeedPicker label="Учебное заведение" empty="Вуз или колледж" icon="square-academic-cap" items={schools}
-        value={values.community} feed={feed} disabled={disabled} select={id=>choose('community',id||'all')}/>
-    </div>
-  </section>;
+    {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
+    {!search&&<ActionBar className="form-actions"><Button className="primary-pill" type="submit"
+      startIcon={<Glyph name="check" size={24}/>} disabled={!place.trim()}>Сохранить</Button></ActionBar>}
+    {page==='map'&&<BottomSheet label="Точка на карте" centered={!compact.matches} close={()=>history.back()}>
+      {(hide,exit)=><section className="location-sheet"><h2>Точка на карте</h2>
+        <MapPanel value={place} point={point} confirmed={!!place} select={(label,pin)=>exit(()=>accept(label,pin))}/>
+      </section>}
+    </BottomSheet>}
+  </form>;
 }
