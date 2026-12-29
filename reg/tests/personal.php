@@ -24,6 +24,27 @@ $login=function($name)use($a,&$box,$ip){
 $x=$login('first');$y=$login('second');
 $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
     in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'',$ip);
+// Две сессии одного владельца и чужой профиль. Картинка — рисунок из тестового canvas.
+$image='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
+$edit=['id'=>$x['user']['id'],'name'=>'first','emoji'=>$x['user']['emoji']];
+$upload=$edit+['syncPhoto'=>true,'profilePhoto'=>$image,'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0];
+check(parseRequest('/auth-api/profile',json_encode($upload,JSON_UNESCAPED_SLASHES))===$upload);
+denied(413,fn()=>parseRequest('/auth-api/start',json_encode($upload)));
+denied(413,fn()=>parseRequest('/auth-api/profile',json_encode(['extra'=>str_repeat('z',4096)]+$upload)));
+denied(409,fn()=>$a->profile($y['token'],$upload));
+denied(400,fn()=>$a->profile($x['token'],$edit+['profilePhoto'=>$image]));
+denied(400,fn()=>$a->profile($x['token'],['profilePhoto'=>str_repeat('x',5000)]+$upload));
+denied(422,fn()=>$a->profile($x['token'],['photoPrivacy'=>'old']+$upload));
+check(!isset($a->current($x['token'])['user']['photo']));
+$stored=$a->profile($x['token'],$upload)['user'];
+check($stored['photo']===$image&&$stored['syncedPhoto']&&$stored['photoRevision']===1);
+check(!isset($a->current($y['token'])['user']['photo']));
+check(!isset($a->current('')['user']['photo']));
+check($a->profile($x['token'],$edit)['user']['photo']===$image);
+$off=$edit+['syncPhoto'=>false,'photoRevision'=>1];
+check(!isset($a->profile($x['token'],$off)['user']['photo']));
+denied(409,fn()=>$a->profile($x['token'],$upload));
+$a->profile($x['token'],['photoRevision'=>2]+$upload);
 $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
 $save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'all','listed'=>true,
@@ -66,6 +87,10 @@ check(count($copy['reports'])===1&&$copy['reports'][0]['meeting_id']===$third&&$
 check(!preg_match('/second|email_hash|proof|token|source|member_id|pixels|owner_id/',json_encode($copy)));
 $age=fn()=>$db->exec('UPDATE tvs_email_sends SET sent=sent-61');
 $age();$secondSession=$login('first');
+check($secondSession['user']['photo']===$image);
+check($a->current($secondSession['token'])['user']['photo']===$image);
+check(!str_contains(json_encode($copy,JSON_UNESCAPED_SLASHES),'data:image'));
+check(!str_contains(json_encode($call(['op'=>'list'],null)),'data:image'));
 denied(429,fn()=>$call($request,$x));
 $age();
 $id=$call($request,$x)['id'];
@@ -92,6 +117,7 @@ try{$call($remove,$x);throw new RuntimeException('Нет отката');}catch(P
 check($call($export,$x)===$copy);
 $db->exec('DROP TRIGGER fail');
 check($call($remove,$x)===['removed'=>true]);
+check($a->photo($edit['id'])===[]);
 denied(401,fn()=>$call($remove,$x));
 check(!$a->current($secondSession['token'])['user']&&!$a->current($x['token'])['user']);
 check($call(['op'=>'get','id'=>$third],$y)['mine']);

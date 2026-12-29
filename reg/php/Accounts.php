@@ -8,7 +8,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use RequestLimits;
+    use RequestLimits, ProfilePhotos;
     private const MAIL_DOMAINS = __MAIL_DOMAINS__;
     private const MAIL_POLICY = '__MAIL_POLICY__:';
     public const AGREEMENT = '__AGREEMENT_VERSION__';
@@ -215,6 +215,7 @@ final class Accounts {
         $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
             VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
+        $this->changePhoto($id,$data);
         return $this->user($emailHash);
     }
 
@@ -223,7 +224,7 @@ final class Accounts {
         $code = $data['code'] ?? null;
         if (!is_string($id) || !preg_match('/^[a-f0-9]{64}$/D',$id) ||
             !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
-        if (array_diff(array_keys($data),['id','code','name','emoji','agreement','privacy'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','code','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy'])) throw new ApiError(400,'format');
         if (($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous) {
             $row = $this->query('SELECT email_hash,proof,tries,expires FROM tvs_email_challenges
@@ -250,6 +251,7 @@ final class Accounts {
         $expires=time()+($user?604800:300);
         $scope=$user?'session':'pending:'.self::MAIL_POLICY;
         $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest($scope,$token),$hash,$expires);
+        if ($user) $user+=$this->photo($user['id']);
         return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
     }
 
@@ -261,13 +263,16 @@ final class Accounts {
             time(),$this->digest('pending:'.self::MAIL_POLICY,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    public function current(string $token): array {
+    public function current(string $token,bool $withPhoto=true): array {
         $row = $this->session($token);
-        return $row ? ['user'=>$this->user($row['email_hash']),'expires'=>$row['expires']*1000] : ['user'=>null];
+        if (!$row) return ['user'=>null];
+        $user=$this->user($row['email_hash']);
+        if ($user&&$withPhoto) $user+=$this->photo($user['id']);
+        return ['user'=>$user,'expires'=>$row['expires']*1000];
     }
 
     public function profile(string $token,array $data): array {
-        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
@@ -275,6 +280,7 @@ final class Accounts {
             if (($user['id'] ?? null) !== ($data['id'] ?? null)) throw new ApiError(409,'changed');
             if ($user) {
                 [$name,$emoji] = $this->details($data,$user['emoji']);
+                $this->changePhoto($user['id'],$data);
                 $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$row['email_hash']);
             } else {
                 $created=$this->create($row['email_hash'],$data);

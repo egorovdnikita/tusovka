@@ -9,6 +9,7 @@ const messages={
   email:'Проверьте адрес почты.',
   consent:'Условия обновились. Обновите страницу и подтвердите новую редакцию документов.',
   emoji:'Выбери один эмодзи.',
+  image:'Не удалось сохранить фото. Выбери изображение заново.',
   name:'Укажите имя длиной до 40 символов.',
   code:'Код не подошёл. Попробуйте ещё раз.',
   limit:'Лимит отправок исчерпан. Попробуйте позже.',
@@ -36,10 +37,10 @@ function withPhoto(user){
   if(!user)return null;
   try{
     const raw=localStorage.getItem(photoKey(user.id));
-    // Старые фото были обещаны только этому браузеру.
-    if(!raw||raw.startsWith('data:'))return {...user,photo:raw||''};
-    const saved=JSON.parse(raw);
-    return {...user,photo:saved.photo,publicPhoto:saved.publicPhoto===true};
+    // Разрешение на публикацию действует только для этой фотографии на этом устройстве.
+    const saved=raw?.startsWith('data:')?{photo:raw}:JSON.parse(raw||'null');
+    if(!saved||(saved.revision??0)!==(user.photoRevision??0))return user;
+    return {...user,photo:user.syncedPhoto?user.photo:saved.photo,publicPhoto:saved.publicPhoto===true};
   }catch{return user;}
 }
 
@@ -96,9 +97,10 @@ export function useEmail(){
     let warning='';
     if(next.user&&photo!==undefined&&(route==='profile'||next.created)){
       try{
-        if(photo)localStorage.setItem(photoKey(next.user.id),JSON.stringify({photo,publicPhoto}));
+        if(photo&&(!next.user.syncedPhoto||publicPhoto))localStorage.setItem(photoKey(next.user.id),
+          JSON.stringify({photo:next.user.syncedPhoto?'':photo,publicPhoto,revision:next.user.photoRevision??0}));
         else localStorage.removeItem(photoKey(next.user.id));
-      }catch{warning='Фото не сохранилось на устройстве.';}
+      }catch{warning='Не удалось сохранить настройки фото на устройстве.';}
     }
     const user=withPhoto(next.user);
     setState({...next,user,signedInHere:route==='verify'||next.created===true});

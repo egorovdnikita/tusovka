@@ -72,7 +72,7 @@ const header='<?php\ndeclare(strict_types=1);';
 if(!mailDomains.length||new Set(mailDomains).size!==mailDomains.length||
    !mailDomains.every(domain=>/^[a-z0-9-]+[.]ru$/.test(domain)))throw Error('Проверьте домены почты');
 const mailPolicy=sha(JSON.stringify([...mailDomains].sort())).slice(0,16);
-const lib=['Security','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const lib=['Security','ProfilePhotos','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length).replace('__MAIL_DOMAINS__',JSON.stringify(mailDomains)).replace('__MAIL_POLICY__',mailPolicy);

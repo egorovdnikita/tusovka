@@ -103,7 +103,7 @@ final class Board {
         if ($op==='export') {
             $hasConsents=$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_registration_consents'")->fetchColumn();
             return [
-                'profile'=>$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC),
+                'profile'=>$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
                 'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
                     FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
                 'meetings'=>$this->query('SELECT id,title,place,community,created,COALESCE(original_start,starts) AS starts,stopped,
@@ -161,7 +161,7 @@ final class Board {
     }
     private function perform(array $a,string $token):array {
         $op=$a['op']??null;
-        $user=$this->accounts->current($token)['user'];
+        $user=$this->accounts->current($token,false)['user'];
         $viewer=$user['id']??'';
         if (in_array($op,['queue','decide'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');

@@ -56,7 +56,7 @@ function runMaintenance(array $args):int {
 }
 function runLive():void {
     $route=validateRequest($_SERVER);
-    $size=$route==='/board.php'?310000:2048;
+    $size=requestLimit($route);
     $raw=file_get_contents('php://input',false,null,0,$size+1);
     if ($raw===false||strlen($raw)>$size) reject(413,'format');
     $data=parseRequest($route,$raw);
@@ -82,7 +82,7 @@ function runLive():void {
         $documentsReady=Accounts::documentsMatch($html);
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
-        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy']);
+        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy'],$data['photoPrivacy']);
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);

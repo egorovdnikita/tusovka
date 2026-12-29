@@ -17,6 +17,8 @@ function DocumentLink({id,children}){
 function ProfileForm({initial,finish,account,setStep,step}){
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
   const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
+  const original=useRef(initial).current;
+  const [syncPhoto,setSyncPhoto]=useState(initial?.syncedPhoto===true);
   const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
   const [address,setAddress]=useState('');
   const email=normalizeEmail(address);
@@ -52,7 +54,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
     if(!file)return;
     e.target.value='';
     setBusy(true);
-    try{setPhoto(await avatarPhoto(file));setPublicPhoto(false);inform('');}
+    try{setPhoto(await avatarPhoto(file));setPublicPhoto(false);setSyncPhoto(false);inform('');}
     catch{inform('Не удалось загрузить фото. Выберите JPG, PNG или WebP до 12 МБ.');}
     finally{setBusy(false);}
   }
@@ -96,6 +98,11 @@ function ProfileForm({initial,finish,account,setStep,step}){
     run(async current=>{
       if(local)return finish(saveProfile({name,emoji,photo}));
       const details={name:name.trim(),emoji};
+      if(photo&&syncPhoto&&(!original?.syncedPhoto||photo!==original.photo)){
+        Object.assign(details,{syncPhoto:true,profilePhoto:photo,photoRevision:original?.photoRevision??0,photoPrivacy:'__PRIVACY_VERSION__'});
+      }else if(original?.syncedPhoto&&(!photo||!syncPhoto)){
+        Object.assign(details,{syncPhoto:false,photoRevision:original.photoRevision});
+      }
       if(registration){
         details.agreement='__AGREEMENT_VERSION__';
         details.privacy='__PRIVACY_VERSION__';
@@ -124,12 +131,20 @@ function ProfileForm({initial,finish,account,setStep,step}){
   </form>;
   return <form className="profile-form" onSubmit={submit}>
     <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
+    {!local&&original?.syncedPhoto&&(!photo||!syncPhoto)&&<p className="profile-note" role="status">
+      После сохранения фото исчезнет с сервера и из профиля на других устройствах.
+    </p>}
     {!local&&photo&&<div className="registration-documents">
+      <label>
+        <input type="checkbox" name="syncPhoto" checked={syncPhoto} disabled={busy} onChange={e=>setSyncPhoto(e.target.checked)}/>
+        <span>Сохранить фото в профиле на всех устройствах</span>
+      </label>
+      <p className="profile-note">Без этой отметки фото профиля останется в этом браузере. <DocumentLink id="privacy">Как хранится фото</DocumentLink></p>
       <label>
         <input type="checkbox" name="publicPhoto" checked={publicPhoto} disabled={busy} onChange={e=>setPublicPhoto(e.target.checked)}/>
         <span>Показывать это фото в новых встречах с этого устройства</span>
       </label>
-      <p className="profile-note">Без отметки будет виден эмодзи. Уже опубликованные встречи не изменятся.</p>
+      <p className="profile-note">Без этой отметки в ленте будет виден эмодзи. Уже опубликованные встречи не изменятся.</p>
     </div>}
     {login&&enabled&&<p className="legal-note" id="email-hint">{providerHint} На почту придёт код входа. Сетевой адрес помогает ограничить частые запросы. <DocumentLink id="privacy">Подробнее</DocumentLink></p>}
     {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
