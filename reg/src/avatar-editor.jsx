@@ -43,7 +43,7 @@ function EmojiSheet({emoji,select,close}){
             if(validEmoji(custom)){select(custom);hide();}
           }}/>
         <button type="button" disabled={!validEmoji(custom)} aria-label="Выбрать свой эмодзи"
-          onClick={()=>{select(custom);hide();}}><Glyph name="check"/></button>
+          onClick={()=>{select(custom);hide();}}><Glyph name="check" size={24}/></button>
       </div>
       <div className="emoji-categories" role="group" aria-label="Категории эмодзи">
         {emojiGroups.map(section=><button key={section.name} type="button" aria-pressed={section===group}
@@ -79,9 +79,17 @@ export function AvatarEditor({emoji,photo,busy,setEmoji,setPhoto,choose}){
   useLayoutEffect(()=>{
     const row=strip.current,choice=row.querySelector('[aria-pressed=true]');
     if(!choice)return;
-    const bounds=row.getBoundingClientRect(),item=choice.getBoundingClientRect();
-    if(item.right>bounds.right-16)row.scrollLeft+=item.right-bounds.right+16;
-    else if(item.left<bounds.left+16)row.scrollLeft+=item.left-bounds.left-16;
+    function reveal(){
+      const bounds=row.getBoundingClientRect(),item=choice.getBoundingClientRect();
+      const style=getComputedStyle(row);
+      const endInset=parseFloat(style.paddingRight)+parseFloat(style.columnGap);
+      if(item.right>bounds.right-endInset)row.scrollLeft+=item.right-bounds.right+endInset;
+      else if(item.left<bounds.left+20)row.scrollLeft+=item.left-bounds.left-20;
+    }
+    reveal();
+    const size=new ResizeObserver(reveal);
+    size.observe(row);
+    return ()=>size.disconnect();
   },[emoji]);
   const [suggestions]=useState(()=>quickEmojis(emoji));
   const options=suggestions.includes(emoji)?suggestions:[emoji,...suggestions.slice(1)];

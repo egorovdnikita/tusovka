@@ -71,3 +71,16 @@ assert.equal(pendingChallenge(recent,{...edit,email:'other@example.com'},10001),
 assert.equal(pendingChallenge(recent,edit,70001),null);
 assert.equal(pendingChallenge({...recent,editProfileId:undefined},edit,10001),null);
 console.log('Проверено разделение кодов входа и редактирования, владельцев и сроков повторного запроса');
+
+const {photoStorageFeedback}=await import('../src/identity.js');
+const stored={user:{id:'owner',syncedPhoto:true},ownerId:'owner',photo:'test-image',route:'profile',created:false};
+const receipt=photoStorageFeedback(stored);
+assert.equal(receipt.reviewPhoto,true);
+assert.equal(receipt.warning,'Фото сохранено. Браузер не сохранил настройку показа');
+assert.equal(photoStorageFeedback({...stored,photo:''}).warning,'Профиль сохранён. Браузер не очистил настройки фото');
+assert.equal(photoStorageFeedback({...stored,user:{id:'owner',syncedPhoto:false}}).warning,
+  'Профиль сохранён. Не удалось записать фото в браузере');
+for(const change of [{route:'verify'},{ownerId:'other'},{ownerId:undefined},{created:true}]){
+  assert.equal(photoStorageFeedback({...stored,...change}).reviewPhoto,false);
+}
+console.log('Проверены уведомления после локального сбоя, отдельное редактирование, вход и новый профиль');

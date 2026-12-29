@@ -1,6 +1,6 @@
 import {api} from '../src/api.mjs';
 import {Button,IconButton} from './product.jsx';
-import {createElement} from '../vendor/ui.js';
+import {createElement,useLayoutEffect,useRef} from '../vendor/ui.js';
 import {Glyph} from './person.jsx';
 
 export const board=!!api.board;
@@ -25,9 +25,15 @@ export function RoundButton({name,label,size=20,...props}) {
 export function FloatingField({label,action,multiline=false,className='',showLabel=true,...props}) {
   const Field=multiline?'textarea':'input';
   const id=props.id||'event-'+props.name;
+  const field=useRef();
+  useLayoutEffect(()=>{
+    // При переносе из быстрого ввода оставляем видимым конец длинной строки.
+    const input=field.current;
+    if((input.name==='title'||input.name==='place')&&input!==document.activeElement)input.scrollLeft=input.scrollWidth;
+  },[]);
   return <div className={'float-field '+className}>
     <div className="field-body" data-label={showLabel}>
-      <Field aria-label={label} placeholder={showLabel?' ':label} {...props} id={id}/>
+      <Field ref={field} aria-label={label} placeholder={showLabel?' ':label} {...props} id={id}/>
       {showLabel&&<label htmlFor={id}>{label}</label>}
     </div>
     {action}

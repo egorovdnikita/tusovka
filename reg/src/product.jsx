@@ -1,4 +1,4 @@
-import {menuIndex,noticePosition} from './layout.mjs';
+import {menuIndex,noticePosition,noticeTone} from './layout.mjs';
 import {createElement,createPortal,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {Glyph} from './person.jsx';
 
@@ -94,23 +94,35 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
       const scope=side||document.querySelector('#feed');
       if(!scope)return;
       const bar=side?.querySelector('[data-actions],.form-actions,.profile-create')||(!side?document.querySelector('#dock'):null);
-      const pos=noticePosition(scope.getBoundingClientRect(),bar?.getBoundingClientRect(),viewport,innerHeight);
+      // Во время входа страницы boundingClientRect включает сдвиг анимации.
+      // Для портала нужен центр уже разложенной колонки.
+      const rect=scope.getBoundingClientRect();
+      const pos=noticePosition({left:scope.offsetLeft,width:rect.width,top:rect.top,bottom:rect.bottom},
+        bar?.getBoundingClientRect(),viewport,innerHeight);
       node.style.setProperty('--anchor-x',pos.center+'px');
       node.style.setProperty('--anchor-y',pos.bottom+'px');
       node.style.setProperty('--anchor-width',pos.width+'px');
     };
     measure();
+    const screen=document.querySelector('#side')||document.querySelector('#feed');
+    // Учесть и вертикальный сдвиг десктопной панели после завершения перехода.
+    const frame=requestAnimationFrame(()=>{
+      const transitions=screen?.getAnimations?.()||[];
+      if(transitions.length)Promise.allSettled(transitions.map(animation=>animation.finished)).then(()=>{
+        if(node.isConnected)measure();
+      });
+    });
     const resize=new ResizeObserver(measure);
     document.querySelectorAll('#feed,#side,[data-actions],.form-actions,.profile-create,#dock').forEach(el=>resize.observe(el));
     viewport?.addEventListener('resize',measure);
     viewport?.addEventListener('scroll',measure);
     window.addEventListener('resize',measure);
-    return ()=>{resize.disconnect();viewport?.removeEventListener('scroll',measure);viewport?.removeEventListener('resize',measure);window.removeEventListener('resize',measure);};
+    return ()=>{cancelAnimationFrame(frame);resize.disconnect();viewport?.removeEventListener('scroll',measure);viewport?.removeEventListener('resize',measure);window.removeEventListener('resize',measure);};
   },[message]);
   if(!message)return null;
   const icon=emoji||symbols[message]||'⚠️';
   return createPortal(<div ref={ref} className="notification" role="status"
-    data-tone={/🔗|🏁/.test(icon)?'info':/✅|👀|🙈|👋|📍|Скопировано|скопирован/.test(icon+message)?'success':'alert'}>
+    data-tone={noticeTone(message,icon)}>
     <span aria-hidden="true">{icon}</span><span>{message}</span>
     {action&&<button type="button" onClick={action.onClick}>{action.label}</button>}
   </div>,document.body);

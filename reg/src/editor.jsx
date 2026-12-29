@@ -53,6 +53,13 @@ function CategoryPicker({value,select,disabled,opening}){
   </div>;
 }
 
+// Если нужно исправить данные или подождать, повторная публикация
+// недоступна до изменения поля или закрытия сообщения об ошибке.
+function formWarning(reason){
+  const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
+  return {...creationWarning(reason),disabled};
+}
+
 function PhotoHint(){
   const [visible,setVisible]=useState(true);
   useEffect(()=>{
@@ -89,8 +96,8 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
   const [category,setCategory]=useState(seed.theme);
   const theme=selectedTheme(title,category);
   const [busy,setBusy] = useState(false);
-  const [error,setError]=useState(()=>seed.conflict?creationWarning('conflict'):
-    seed.error?creationWarning(seed.errorCode):null);
+  const [error,setError]=useState(()=>seed.conflict?formWarning('conflict'):
+    seed.error?formWarning(seed.errorCode):null);
   const [conflict,setConflict]=useState(seed.conflict);
   const fileInput = useRef(),fromEntry=useRef(false);
   const [date,setDate]=useState(seed.date||'');
@@ -125,7 +132,7 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     resize.observe(body);
     reveal();
     return ()=>resize.disconnect();
-  },[stage,hidden]);
+  },[stage,hidden,pendingPhoto]);
   function changePlace(event){
     manual.current.add('place');
     setPlaceName(event.target.value);
@@ -140,7 +147,7 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     const issue=meetingIssue({title,place:placeName,date,time},stage);
     if(issue){
       fields[issue]?.focus();
-      setError(creationWarning(issue));
+      setError(formWarning(issue));
       return;
     }
     if(review){
@@ -175,7 +182,7 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
       await publish({...details,theme});
     } catch(error) {
-      setError(creationWarning(error.conflict?'conflict':error.code));
+      setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
     } finally {setBusy(false);}
   }
@@ -186,12 +193,12 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
       onChange={value=>{manual.current.add('time');setTime(value);}}/>
   </div>;
   const attached=!!photo&&!pendingPhoto;
-  return <form id="form" data-stage={stage} aria-busy={busy} hidden={hidden} ref={formRef}
+  return <form id="form" data-stage={stage} data-conflict={!!conflict} aria-busy={busy} hidden={hidden} ref={formRef}
     noValidate onSubmit={submit} onKeyDown={onKeyDown} onInput={()=>setError(null)}>
     <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
       setError={message=>setError(message?{message,emoji:'📷'}:null)}
       onPhoto={image=>{setPhoto(image);setPendingPhoto(fromEntry.current);}}/>
-    <div className="creation-fields" ref={list}>
+    <div className="creation-fields form-scroll" ref={list}>
       <div className="upload" data-picture={attached}>
         <button type="button" className="choose-photo" disabled={busy||!!conflict}
           aria-label={attached?'Заменить фото':'Добавить фото'} onClick={()=>{fromEntry.current=false;fileInput.current.click();}}>
@@ -211,7 +218,7 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
         {review&&schedule}
       </fieldset>}
       {review&&emailEnabled&&<PublicationNote/>}
-      {review&&<CategoryPicker value={theme} select={setCategory} disabled={busy||!!conflict} opening={()=>setError(null)}/>}
+      {review&&!conflict&&<CategoryPicker value={theme} select={setCategory} disabled={busy} opening={()=>setError(null)}/>}
     </div>
     <ActionBar className={'form-actions create-actions'+(review?'':' creation-entry')}>
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
@@ -220,15 +227,15 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
           onClick={()=>window.open('/#meeting-'+encodeURIComponent(conflict.id),'_blank','noopener,noreferrer')}>Открыть публикацию</Button>
         <Button fullWidth family="neutral" disabled={busy} onClick={discardConflict}>Отменить правки</Button>
       </div>}
-      {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?photo:''} removePhoto={clearPhoto}
+      {!review&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?photo:''} attached={attached} removePhoto={clearPhoto}
         nextLabel={stage==='title'?'Указать место':stage==='place'?'Выбрать дату и время':'Проверить встречу'}
-        choosePhoto={attached?undefined:()=>{fromEntry.current=true;fileInput.current.click();}}>
+        choosePhoto={()=>{fromEntry.current=true;fileInput.current.click();}}>
         {stage==='title'?<input name="title" id="event-title" value={title} onChange={e=>suggest(e.target.value)}
           required maxLength={90} enterKeyHint="next" aria-label="Что будем делать?" placeholder="Что будем делать?"/>:
           stage==='place'?<input name="place" id="event-place" value={placeName} onChange={changePlace}
             required maxLength={120} enterKeyHint="next" aria-label="Где встречаемся?" placeholder="Где встречаемся?"/>:schedule}
       </EntryRow>}
-      {review&&!conflict&&<Button className="primary-pill" type="submit" loading={busy} startIcon={<Glyph name="check" size={24}/>}>
+      {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
         {draftOnly?'Сохранить черновик':'Опубликовать'}
       </Button>}
     </ActionBar>

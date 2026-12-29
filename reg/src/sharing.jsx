@@ -5,6 +5,10 @@ import {Glyph} from './person.jsx';
 import {compact} from './ui.jsx';
 import {BottomSheet} from './sheets.jsx';
 
+function initialStory(){
+  return {manual:!navigator.share||!navigator.canShare};
+}
+
 function canShare(file){
   try{return !!navigator.share&&!!navigator.canShare?.({files:[file]});}
   catch{return false;}
@@ -12,11 +16,11 @@ function canShare(file){
 
 export function Story({item,close}){
   const canvas=useRef();
-  const [state,setState]=useState({}),[busy,setBusy]=useState(false);
+  const [state,setState]=useState(initialStory),[busy,setBusy]=useState(false);
   const {file,failed,manual,error}=state;
   useEffect(()=>{
     const task=new AbortController();
-    setState({});
+    setState(initialStory());
     meetingPNG(item,canvas.current,task.signal).then(file=>{
       if(!task.signal.aborted)setState({file,manual:!canShare(file)});
     }).catch(()=>{if(!task.signal.aborted)setState({failed:true});});
@@ -44,11 +48,14 @@ export function Story({item,close}){
         <Button fullWidth endIcon={arrow} onClick={hide}>Открыть встречу</Button>
       </Fragment>:<Fragment>
         {manual&&<p>Скачай картинку и добавь её в сторис.</p>}
-        <canvas ref={canvas} width="1080" height="1920" role="img" aria-label={'Приглашение · '+item.title}/>
+        <div className="story-preview" aria-busy={!file}>
+          <canvas ref={canvas} width="1080" height="1920" role="img" aria-label={'Приглашение · '+item.title}/>
+          {!file&&<span className="spinner" role="status" aria-label="Готовим приглашение"/>}
+        </div>
         {error&&<InlineAlert>{error}</InlineAlert>}
         <div className="story-tools">
-          {manual?<Button fullWidth onClick={download}>Скачать PNG</Button>:<Fragment>
-            <Button fullWidth loading={!file||busy} endIcon={arrow} onClick={share}>Поделиться</Button>
+          {manual?<Button fullWidth disabled={!file} onClick={download}>Скачать PNG</Button>:<Fragment>
+            <Button fullWidth disabled={!file} loading={busy} endIcon={arrow} onClick={share}>Поделиться</Button>
             <IconButton size="l" disabled={!file||busy} aria-label="Скачать PNG"
               icon={<Glyph name="download" size={24}/>} onClick={download}/>
           </Fragment>}

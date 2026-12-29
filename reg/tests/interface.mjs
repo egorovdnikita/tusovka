@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {menuIndex,noticePosition,scrollEdges} from '../src/layout.mjs';
+import {menuIndex,noticePosition,scrollEdges,noticeTone} from '../src/layout.mjs';
 const side={top:0,left:972,width:560,bottom:1080};
 assert.deepEqual(noticePosition(side,null,null,1080),{center:1252,bottom:0,width:560});
 assert.equal(noticePosition(side,{top:984},null,1080).bottom,96);
@@ -16,6 +16,13 @@ assert.deepEqual(scrollEdges(0,0),{before:false,after:false});
 assert.deepEqual(scrollEdges(0,60),{before:false,after:true});
 assert.deepEqual(scrollEdges(15,60),{before:true,after:true});
 assert.deepEqual(scrollEdges(59.8,60),{before:true,after:false});
+for(const [message,emoji,expected] of [
+  ['Ссылка скопирована','🔗','success'],['Встреча недоступна','🔗','alert'],
+  ['Место скопировано','📍','success'],['Укажи место встречи','📍','alert'],
+  ['Встреча скрыта','🙈','success'],['Скрыто до перезагрузки','🙈','warning'],
+  ['Встреча завершена','🏁','info'],['Условия изменились','📄','warning'],
+  ['Проверяем вход…','⏳','info'],['Лимит писем исчерпан','⏳','alert']
+])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
 const css=['style','forms','events'].map(name=>read(name+'.css')).join('\n');
 const vars=css+['primitives','theme','adaptive','controls'].map(name=>read('foundation/'+name+'.css')).join('\n');

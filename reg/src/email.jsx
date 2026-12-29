@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from '../vendor/ui.js';
 import {pendingChallenge} from './email-address.js';
+import {photoStorageFeedback} from './identity.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
@@ -103,13 +104,15 @@ export function useEmail(){
       const check=await request('session');
       if(!check.expires||check.user?.id!==next.user?.id)throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
     }
-    let warning='';
+    let feedback={warning:'',reviewPhoto:false};
     if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
       try{
         if(photo&&(!next.user.syncedPhoto||publicPhoto))localStorage.setItem(photoKey(next.user.id),
           JSON.stringify({photo:next.user.syncedPhoto?'':photo,publicPhoto,revision:next.user.photoRevision??0}));
         else localStorage.removeItem(photoKey(next.user.id));
-      }catch{warning='Фото не сохранилось';}
+      }catch{
+        feedback=photoStorageFeedback({user:next.user,photo,route,created:next.created,ownerId:data.id});
+      }
     }
     const user=withPhoto(next.user);
     // В базе хранится только контрольное значение почты. Адрес показываем самому
@@ -118,7 +121,7 @@ export function useEmail(){
       ownerEmail:route==='verify'?verifiedAddress:
         route==='profile'&&(next.created||previous.user?.id===user?.id)?previous.ownerEmail:undefined}));
     channel.current?.postMessage('refresh');
-    return {warning,user,created:!!next.created,pending:!!next.expires&&!next.user};
+    return {...feedback,user,created:!!next.created,pending:!!next.expires&&!next.user};
   }
   async function start(data){
     // При отмене и повторе в течение паузы можно ввести уже отправленный код.

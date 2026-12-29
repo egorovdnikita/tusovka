@@ -1,3 +1,4 @@
+import {usePageMotion} from './motion.jsx';
 import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
 import {StopDialog} from './personal-data.jsx';
@@ -82,7 +83,9 @@ function App() {
     viewer.current=owner;
     setDraftReady(true);
     if(previous!==undefined){
-      setToast(null);
+      // В том же кадре может завершиться регистрация. Очистить сообщения
+      // прежнего сеанса, сохранив результат для нового владельца.
+      setToast(current=>current?.audience===owner?current:null);
       reload();
       setReports({});
       if(previous===null&&owner&&account.signedInHere&&intent.current){
@@ -225,6 +228,10 @@ function App() {
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
   const open = !!active || !!checking || editing || choosing || personal || !!profileKey;
+  const showLoader=(!draftReady&&account.checking&&hash==='#create')||
+    (loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')));
+  const returning=useRef(false);
+  usePageMotion({showLoader,open,route:open?(personal?'profile/'+step:hash):'',mobile,topic,community:community.id,returning});
   const [stopping,setStopping]=useState(null);
   function onStop(item){
     if(account.user)setStopping({owner:account.user.id,item});
@@ -239,17 +246,18 @@ function App() {
     reload();
     notify('Показ прекращён');
   }
-  const profileTitle=['code','editCode'].includes(step)?'Код из почты':step==='email'?'Знакомство':
+  const profileTitle=['code','editCode'].includes(step)?'Код из почты':['email','consent'].includes(step)?'Знакомство':
     step==='account'?account.user?'Изменить профиль':'Знакомство':'Профиль';
   const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
-  function notify(message,duration=3000,emoji,action){
-    setToast({message,duration,emoji,action,sequence:++sequence.current});
+  function notify(message,duration=3000,emoji,action,audience=owner){
+    setToast({message,duration,emoji,action,audience,sequence:++sequence.current});
   }
   async function logoutProfile(){
     await account.change('logout');
     if(location.hash==='#mine')leavePanel();
   }
   function go(next) {
+    returning.current=false;
     if(joining)stopJoining();
     setToast(null);
     if(next==='#mine')setStep(account.user||account.expires?'view':'email');
@@ -263,8 +271,9 @@ function App() {
     setHash(next);
   }
   function close() {
+    returning.current=true;
     if(joining&&sending.current){stopJoining();return;}
-    if(personal&&step==='code'){setStep('email');return;}
+    if(personal&&['code','consent'].includes(step)){setStep('email');return;}
     if(personal&&step==='editCode'){setStep('account');return;}
     if(joining){stopJoining();return;}
     if(personal&&step!=='view'&&account.user){setStep('view');return;}
@@ -329,26 +338,25 @@ function App() {
     if(!draft){
       if(history.state?.from)history.back();else leavePanel();
       setStep('view');
-      if(warning||created)notify(warning||'Профиль создан');
+      if(warning||created)notify(warning||'Профиль создан',3000,undefined,undefined,user.id);
       return;
     }
     if(location.hash!=='#create'||sending.current)return;
-    if(warning)notify(warning,4000);
-    try{await sendDraft(draft,user,true);}
+    try{await sendDraft(draft,user,true,warning);}
     catch(error){
       if(intent.current!==draft)return;
       setSeed({...draft,error:error.message,errorCode:error.code,conflict:error.conflict});
       stopJoining();
     }
   }
-  async function sendDraft(draft,user,afterLogin=false){
+  async function sendDraft(draft,user,afterLogin=false,warning=''){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
       const ticket={profileId:user.id,draftId};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
-      await saveMeeting({...data,author:publicationAuthor(user)},ticket);
+      await saveMeeting({...data,author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;
       forgetPublication(user.id);
       setSaved(undefined);
@@ -361,7 +369,7 @@ function App() {
     setSeed(undefined);
     leavePanel();
   }
-  async function saveMeeting(data,ticket){
+  async function saveMeeting(data,ticket,warning){
     const started=revision();
     const item=await api.save(data,ticket);
     if(ticket&&viewer.current!==ticket.profileId)return;
@@ -378,14 +386,15 @@ function App() {
     if(location.hash==='#create'){
       leavePanel();
       setSeed(undefined);
-      notify('Создано');
+      notify(warning?'Создано. '+warning:'Создано',warning?6000:3000,warning?'📷':undefined,undefined,ticket.profileId);
       return;
     }
-    notify('Встреча опубликована');
+    notify(warning?'Встреча опубликована. '+warning:'Встреча опубликована',warning?6000:3000,warning?'📷':'✅',undefined,ticket.profileId);
   }
   useEffect(()=>{
     const resize = ()=>setMobile(compact.matches);
     const navigate = ()=>{
+      returning.current=true;
       stopJoining();
       if(location.hash==='#create')setSeed(restorePublication(viewer.current));
       setHash(location.hash);
@@ -447,7 +456,7 @@ function App() {
       {active&&<Detail key={active.id} item={active} user={account.user} onLogin={()=>go('#mine')} {...{go,notify,like,now,reload}}/>}
     </aside>;
   }
-  if((!draftReady&&account.checking&&hash==='#create')||loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')))return <Loader/>;
+  if(showLoader)return <Loader/>;
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>

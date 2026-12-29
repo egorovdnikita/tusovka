@@ -48,10 +48,10 @@
     .sign{padding-top:var(--spacing-12)}
     pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
     #complaints{background:transparent;padding:0;line-height:inherit}
-    .empty{text-align:center;padding-block:var(--spacing-12) var(--spacing-16)}
-    .empty span{display:block;font-size:64px;line-height:76px}
+    .empty{text-align:center;padding:var(--spacing-16) var(--spacing-20)}
+    .empty span{display:block;font-size:var(--size-68);line-height:1}
     .empty h2{margin-top:var(--spacing-12);font-size:var(--type-h3-font-size);line-height:var(--type-h3-line-height)}
-    .empty p{margin-top:var(--spacing-8)}
+    .empty p{margin-top:var(--spacing-12)}
     #complaints .stack,.contact{margin-top:var(--spacing-12)}
     .contact{padding:var(--spacing-20);background:var(--surface-base-fill-raised);border-radius:var(--rounding-26)}
     .contact .button{margin-top:var(--spacing-8)}
@@ -61,6 +61,13 @@
       main:has(>section:target,>section :target) .back{display:grid}
       main:has(>#complaints:target) .support-title{display:block}
       main:has(>#complaints:target) .title{display:none}
+    }
+    @media screen and (max-width:600px){html{scrollbar-width:none}}
+    @media screen and (prefers-reduced-motion:no-preference){
+      .button,.action,header a{transition:scale 130ms ease-out,box-shadow 130ms}
+      :is(.button,.action,header a):active{scale:.98}
+      main>section:target,main>section:has(:target),nav:target{animation:open-doc 180ms ease-out}
+      @keyframes open-doc{from{opacity:.42;translate:0 var(--spacing-8)}}
     }
     @media print{
       :root{color-scheme:light}

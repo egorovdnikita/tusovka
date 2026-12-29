@@ -7,7 +7,7 @@ import agatu from '../reg/marks/agatu.png';
 import aguikki from '../reg/marks/aguikki.png';
 import ypk from '../reg/marks/ypk.png';
 import ymk from '../reg/marks/ymk.png';
-import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef} from '../vendor/ui.js';
+import {createElement, Fragment, useLayoutEffect, useRef} from '../vendor/ui.js';
 import {communities} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
@@ -30,14 +30,19 @@ function CommunityTitle({current,open,toggle,profile,go}) {
     </button>
     <button className="profile-link" type="button" aria-label={profile?'Профиль':'Знакомство'}
       data-guest={!profile||undefined} onClick={()=>go('#mine')}>
-      {profile?<Avatar person={profile}/>:<Glyph name="add" size={24}/>}
+      {profile?<Avatar person={profile}/>:<>
+        <svg className="guest-ring" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="19.5" fill="none" stroke="currentColor" strokeDasharray="4 4"/>
+        </svg>
+        <Glyph name="add" size={24}/>
+      </>}
     </button>
   </div>;
 }
 
 export function CommunityList({current,select}) {
   return <div className="communities">
-    {communities.map((place,i)=><ReactFragment key={place.id}>
+    {communities.map((place,i)=><Fragment key={place.id}>
       {place.section && communities[i-1]?.section!==place.section && <h3>{place.section}</h3>}
       <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={current.id===place.id} data-community={place.id}
         title={current.id===place.id?'Обновить ленту':undefined}
@@ -46,7 +51,7 @@ export function CommunityList({current,select}) {
         <span>{place.name}{place.about && <small>{place.about}</small>}</span>
         {current.id===place.id && <Glyph name="check-circle" size={24}/>}
       </button>
-    </ReactFragment>)}
+    </Fragment>)}
   </div>;
 }
 

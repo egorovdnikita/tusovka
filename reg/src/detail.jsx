@@ -52,7 +52,10 @@ function EventActions({item,user,past,like,onLogin,share}){
     {notice&&<p id="participation-notice">Твоё имя и аватар будут видны всем</p>}
     {!past&&<Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
       aria-pressed={item.liked} aria-describedby={notice?'participation-notice':undefined} onClick={toggle}>
-      Я бы пошёл<span className="count"><CheckMark variant="interest"/>{item.interest}</span>
+      Я бы пошёл
+      <span className="count" aria-live="polite" aria-atomic="true">
+        <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
+      </span>
     </Button>}
     <Button fullWidth family="neutral" className="story-entry" aria-haspopup="dialog" onClick={share}>
       Поделиться<ShareIcons/>
@@ -69,10 +72,10 @@ export function Detail({item,user,like,go,onLogin,notify,now,reload}){
   async function copy(){
     if(!await copyEventText(item.place,notify,true))setSheet('place');
   }
-  return <section id="detail">
+  return <section id="detail" aria-labelledby="event-title">
     <div className="event-body">
       {item.photo&&<Cover item={item}/>}
-      <h2>{item.title}</h2>
+      <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo item={item} now={now} onCopy={copy}/>
       {item.listed&&<ParticipantList {...{item,user,go,reload}}/>}

@@ -38,7 +38,17 @@ export function CreateButton({newDraft,resume}){
   </Button>;
 }
 
-export function EntryRow({photo,removePhoto,choosePhoto,busy,ready,nextLabel,children}){
+export function EntryRow({photo,attached,removePhoto,choosePhoto,busy,ready,nextLabel,children}){
+  const row=useRef();
+  useLayoutEffect(()=>{
+    if(!ready||!photo)return;
+    const input=row.current.querySelector('input[name=title],input[name=place]');
+    // Системный выбор фото снимает фокус и может прокрутить текст в начало.
+    // Не перехватываем фокус и не сдвигаем введённую пользователем каретку.
+    if(input&&(input!==document.activeElement||input.selectionStart===input.value.length)){
+      input.scrollLeft=input.scrollWidth;
+    }
+  },[photo,ready]);
   function advance(event){
     if(event.key!=='Enter'||event.nativeEvent.isComposing||event.target.type!=='text')return;
     event.preventDefault();
@@ -51,8 +61,8 @@ export function EntryRow({photo,removePhoto,choosePhoto,busy,ready,nextLabel,chi
         <Glyph name="close" size={16}/>
       </button>
     </div>}
-    <div className="quick-row">
-      <button type="button" aria-label={photo?'Заменить фото':'Добавить фото'}
+    <div className="quick-row" ref={row}>
+      <button type="button" aria-label={photo||attached?'Заменить фото':'Добавить фото'}
         disabled={busy||!choosePhoto} onClick={choosePhoto}>
         <Glyph name="add" size={24}/>
       </button>

@@ -8,8 +8,9 @@ import {mergeMembers} from './event-model.mjs';
 import {ended} from './experience.mjs';
 
 function ParticipantRow({person,go}){
-  return <li>
-    <button type="button" className="participant-row" data-box-control="" data-appearance="ghost" onClick={()=>go(person.mine?'#mine':'#person-'+person.publicId)}>
+  return <li data-self={person.mine||undefined}>
+    <button type="button" className="participant-row" data-box-control="" data-appearance="ghost"
+      onClick={()=>go(person.mine?'#mine':'#person-'+person.publicId)}>
       <Avatar person={person}/><Author person={person}/>
     </button>
   </li>;
@@ -77,7 +78,7 @@ export function ParticipantList({item,go,user,reload}){
     <h3 id="member-title">Участники</h3>
     {page?.members.length>0&&<ul>{page.members.map(person=>
       <ParticipantRow key={person.publicId} {...{person,go}}/>)}</ul>}
-    {!page&&!error&&<p role="status">Загружаем участников…</p>}
+    {!page&&!error&&<span className="spinner" role="status" aria-label="Загружаем участников"/>}
     {page?.interest===0&&<p>Пока никого</p>}
     {page?.anonymous>0&&<p>Без публичного профиля · {page.anonymous}</p>}
     {error&&<InlineAlert>{error}</InlineAlert>}

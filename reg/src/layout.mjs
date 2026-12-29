@@ -14,3 +14,12 @@ export function menuIndex(key,index,count){
 export function scrollEdges(start,end){
   return {before:start>1,after:end-start>1};
 }
+
+// Один значок встречается с разным смыслом. Ссылка бывает скопированной
+// и недоступной, метка места — подсказкой в форме и результатом копирования.
+export function noticeTone(message,icon){
+  if(/до перезагрузки|Условия изменились|Фото не сохранилось|Профиль сохранён|Фото сохранено|Опубликована другая версия/.test(message))return 'warning';
+  if(icon==='🏁'||message==='Проверяем вход…')return 'info';
+  if(['✅','👀','🙈','👋'].includes(icon)||/скопирован/i.test(message))return 'success';
+  return 'alert';
+}

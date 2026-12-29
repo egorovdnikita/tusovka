@@ -84,3 +84,14 @@ export function profilePhotoUpdate(original,photo,privacy){
   if(!photo&&original?.syncedPhoto)return {syncPhoto:false,photoRevision};
   return {};
 }
+
+// Вызывается только после успешного ответа сервера и ошибки localStorage.
+// Идентификатор нужен для проверки, что сохранён именно редактируемый профиль.
+export function photoStorageFeedback({user,photo,route,created,ownerId}){
+  let warning='Профиль сохранён. Браузер не очистил настройки фото';
+  if(photo)warning=user.syncedPhoto
+    ?'Фото сохранено. Браузер не сохранил настройку показа'
+    :'Профиль сохранён. Не удалось записать фото в браузере';
+  const reviewPhoto=route==='profile'&&!created&&!!ownerId&&user.id===ownerId;
+  return {warning,reviewPhoto};
+}

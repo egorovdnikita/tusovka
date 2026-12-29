@@ -54,19 +54,43 @@ function CodeInput({value,onChange,input,locked,error}){
   </div>;
 }
 
-function ResendButton({seconds,busy,send}){
+function ResendButton({seconds,busy,send,early}){
   return <Button type="button" size="xs" family="neutral" className="resend-button"
     disabled={busy||seconds>0} onClick={send}>
-    {seconds?'Запросить новый через: '+remainingTime(seconds):'Запросить новый код'}
+    {seconds?'Запросить новый через'+(early?' ':': ')+remainingTime(seconds):'Запросить новый код'}
   </Button>;
 }
 
 const alerts={address:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
 
-function ProfileForm({initial,finish,account,setStep,step}){
+// Когда пользователь начал с почты, поля меняются местами без пересоздания
+// активного input. Берём координаты из раскладки, без сдвига экранной клавиатуры.
+function useProfileMotion(step,emailFirst,expanded){
+  const root=useRef(),previous=useRef(new Map());
+  useLayoutEffect(()=>{
+    const before=previous.current,next=new Map();
+    previous.current=next;
+    if(!root.current||!matchMedia('(prefers-reduced-motion:no-preference)').matches)return;
+    const moves=[];
+    for(const node of root.current.querySelectorAll('.float-field,.face-strip,.round-check')){
+      const top=node.offsetTop;
+      next.set(node,top);
+      if(!before.has(node)||before.get(node)===top||!node.animate)continue;
+      const offset=before.get(node)-top;
+      moves.push(node.animate([{translate:'0 '+offset+'px'},{translate:'0 0'}],
+        {duration:180,easing:'cubic-bezier(.22,.72,.16,1)'}));
+    }
+    return ()=>moves.forEach(move=>move.cancel());
+  },[step,emailFirst,expanded]);
+  return root;
+}
+
+function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const original=useRef(initial).current;
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
   const [photo,setPhoto]=useState(initial?.photo||''),[busy,setBusy]=useState(false);
+  const [storageNotice,showStorageNotice]=useState('');
+  const locked=busy||!!storageNotice;
   const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
   const [address,setAddress]=useState(initial&&account.ownerEmail||'');
   const [emailFirst,setEmailFirst]=useState(false);
@@ -77,14 +101,20 @@ function ProfileForm({initial,finish,account,setStep,step}){
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
   const active=useRef(0),running=useRef(false),redirectNotice=useRef();
-  const login=step==='email',confirm=step==='code'||step==='editCode';
+  const login=step==='email'||step==='consent',confirm=step==='code'||step==='editCode';
   const changingIdentity=profileNeedsCode(original,name,emoji);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
   const registration=!initial&&(step==='account'||!!name.trim());
-  const missingConsent=registration&&(!agreement||!privacy);
+  // Перед запросом кода нового пользователя показываем отдельный шаг
+  // согласий. Вход по одной почте сразу переходит к подтверждению.
+  const preview=registration&&step==='email';
+  const photoEdit=initial&&(photo!==(initial.photo||'')||publicPhoto!==(initial.publicPhoto===true));
+  const expanded=initial?!!photoEdit||!!storageNotice||notice?.reason==='image':(registration&&!preview)||(login&&emailFirst);
+  const fields=useProfileMotion(step,login&&emailFirst,expanded);
+  const missingConsent=registration&&!preview&&(!agreement||!privacy);
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
   useCreationViewport();
@@ -145,7 +175,12 @@ function ProfileForm({initial,finish,account,setStep,step}){
   }
   function submit(e){
     e.preventDefault();
-    if(missingConsent||!enabled||busy||(!confirm&&waiting))return;
+    if(locked||missingConsent||!enabled||(!confirm&&waiting))return;
+    if(preview){
+      if(!email){inform('Проверь адрес почты','email');return;}
+      setStep('consent');
+      return;
+    }
     if(!confirm&&needsCode){
       if(challenge&&seconds&&challenge.email===email){
         setCode('');setNotice(null);setStep(targetStep);
@@ -161,12 +196,16 @@ function ProfileForm({initial,finish,account,setStep,step}){
         details.agreement='__AGREEMENT_VERSION__';
         details.privacy='__PRIVACY_VERSION__';
       }
-      const {warning,pending,user,created}=confirm
+      const {warning,pending,user,created,reviewPhoto}=confirm
         ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,publicPhoto,email)
         :await account.change('profile',{id:initial?.id,...details},photo,publicPhoto);
       if(current()){
         setCode('');
         if(pending)setStep('account');
+        else if(reviewPhoto&&!publishing){
+          setPublicPhoto(user.publicPhoto===true);
+          showStorageNotice(warning);
+        }
         else await finish(warning,user,created);
       }
     });
@@ -176,7 +215,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
       <div className="code-recipient"><span>Отправили код на</span><strong>{address.trim()}</strong></div>
       <CodeInput value={code} input={input} locked={busy||!challenge} error={notice?.reason==='code'}
         onChange={value=>{setCode(value);setNotice(null);}}/>
-      <ResendButton {...{busy,seconds,send}}/>
+      <ResendButton {...{busy,seconds,send}} early={notice?.reason==='wait'}/>
     </div>
     <ActionBar className="form-actions">
       {warning}
@@ -185,32 +224,36 @@ function ProfileForm({initial,finish,account,setStep,step}){
     </ActionBar>
   </form>;
 
+  const invalid=['email','address','limit','paused','name','consent'].includes(notice?.reason);
   const label=waiting?'Повторить через '+remainingTime(seconds):login?
-    (!address.trim()||challenge&&seconds?'Продолжить':'Получить код'):
-    initial?(changingIdentity?'Продолжить':'Сохранить'):'Создать профиль';
+    (preview||!address.trim()||challenge&&seconds?'Продолжить':'Получить код'):
+    initial?(changingIdentity||(!photoEdit&&notice?.reason!=='image')?'Продолжить':'Сохранить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
-    <div className="profile-fields form-scroll" data-email-first={login&&emailFirst}>
-      <AvatarEditor {...{emoji,photo,busy,setEmoji,setPhoto,choose}}/>
+    <div className="profile-fields form-scroll" ref={fields} data-email-first={login&&emailFirst} data-expanded={expanded} data-saved={!!storageNotice}>
+      <AvatarEditor busy={locked} {...{emoji,photo,setEmoji,setPhoto,choose}}/>
       <FloatingField name="nickname" label={initial?'Меня зовут':login&&address&&!name?'Имя для нового профиля':'Как тебя зовут?'}
-        autoComplete="nickname" showLabel={step!=='account'||!!initial} maxLength={40} required={!login} disabled={busy} value={name}
+        autoComplete="nickname" showLabel={step!=='account'||!!initial} maxLength={40} required={!login} disabled={locked} value={name}
         aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
-          if(!e.target.value.trim())clearConsent();
+          if(!e.target.value.trim()){
+            clearConsent();
+            if(step==='consent')setStep('email');
+          }
           setName(e.target.value);setNotice(null);
         }}/>
       {(login||initial)&&<FloatingField name="email" label={initial?'Почта профиля':'Напиши свою почту'}
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
         aria-invalid={['email','address'].includes(notice?.reason)||undefined}
         inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-        required={needsCode} maxLength={254} disabled={busy} value={address} onChange={e=>{
+        required={needsCode} maxLength={254} disabled={locked} value={address} onChange={e=>{
           if(normalizeEmail(e.target.value)!==email)clearConsent();
           if(!address.trim()&&!name.trim())setEmailFirst(!!e.target.value);
           if(!e.target.value)setEmailFirst(false);
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
-      {photo&&<Checkbox name="publicPhoto" checked={publicPhoto} disabled={busy} onChange={e=>setPublicPhoto(e.target.checked)}>
+      {photo&&!preview&&<Checkbox name="publicPhoto" checked={publicPhoto} disabled={locked} onChange={e=>setPublicPhoto(e.target.checked)}>
         Показывать фото в новых встречах с этого устройства
       </Checkbox>}
-      {registration&&<>
+      {registration&&!preview&&<>
         <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
         </Checkbox>
@@ -220,10 +263,16 @@ function ProfileForm({initial,finish,account,setStep,step}){
       </>}
     </div>
     <ActionBar className="form-actions">
-      {warning}
-      <Button family="static" className="primary-pill" type="submit" loading={busy}
-        disabled={!enabled||busy||missingConsent||waiting||(needsCode&&!address.trim())||(!login&&!name.trim())}
-        endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
+      {storageNotice?<Fragment>
+        <Notification message={storageNotice} emoji="📷" duration={0}/>
+        <Button key="acknowledge" autoFocus type="button" className="primary-pill" onClick={()=>setStep('view')}
+          endIcon={<Glyph name="check" size={24}/>}>Готово</Button>
+      </Fragment>:<Fragment>
+        {warning}
+        <Button family="static" className="primary-pill" type="submit" loading={busy}
+          disabled={!enabled||busy||invalid||missingConsent||waiting||(needsCode&&!address.trim())||(!login&&!name.trim())}
+          endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
+      </Fragment>}
     </ActionBar>
   </form>;
 }
@@ -273,7 +322,7 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
   const pending=!!account.expires&&!user;
   const editing=step==='account'||step==='editCode';
   if(step!=='view')return <ProfileForm key={editing&&user?user.id:'email'}
-    initial={editing?user:null} {...{account,step,setStep}}
+    initial={editing?user:null} {...{account,step,setStep,publishing}}
     finish={(warning,verified,created)=>{
       if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning,created);
       setStep('view');notify(warning||'Профиль обновлён');
@@ -288,7 +337,6 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
         <Avatar person={person} large/>
         <h3>{person?<Author person={person}/>:'Гость'}</h3>
         {user&&account.ownerEmail&&<span className="profile-email">{account.ownerEmail}</span>}
-        {account.error&&<Button family="neutral" size="xs" onClick={account.refresh}>Повторить проверку</Button>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}
@@ -298,6 +346,7 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
     <ActionBar className="profile-create">
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}
       {account.checking&&<Notification message="Проверяем вход…" emoji="⏳" duration={0}/>}
+      {account.error&&<Button fullWidth className="profile-retry" family="neutral" onClick={account.refresh}>Повторить проверку</Button>}
       <CreateButton key={user?.id} newDraft={newDraft} resume={resume}/>
     </ActionBar>
   </section>;

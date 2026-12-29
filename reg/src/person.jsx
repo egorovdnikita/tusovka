@@ -19,7 +19,7 @@ export function Glyph({name,size=20}){
 // Фото и эмодзи выбираются независимо. При потере фото возвращаем тот же эмодзи в центр.
 function AvatarFrame({face,photo,large,root,onError}){
   return <span ref={root} aria-hidden="true" className={'person-avatar'+(large?' large-face':'')}
-    data-face={face} data-photo={!!photo||undefined} style={photo?undefined:{backgroundColor:emojiTint(face)}}>
+    data-face={face} data-photo={!!photo||undefined} style={photo?undefined:{'--avatar-color':emojiTint(face)}}>
     {photo?<img alt="" src={photo} onError={onError}/>:<span className="face-fallback">{face}</span>}
     {photo&&<span className="face-tag">{face}</span>}
   </span>;

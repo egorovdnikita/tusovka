@@ -46,17 +46,17 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
   };
   // Дополнительные строки адреса забирают пространство над карточками.
   // Подбираем кегль для всех строк, не отсекая номер корпуса и время.
-  function fit(value,w,h,start,ratio){
+  function fit(value,w,h,start,ratio,weight=700){
     for(let size=start;size>0;size--){
-      font(size,700);
+      font(size,weight);
       const rows=value.split('\n').flatMap(line=>wrapText(line,w,measure));
       const step=size*ratio;
-      if(step*rows.length<=h)return {rows,step,size};
+      if(step*rows.length<=h)return {rows,step,size,weight,width:Math.max(...rows.map(measure))};
     }
     throw Error('Не удалось уместить текст');
   }
   const render=(block,x,y,maxWidth)=>block.rows.forEach((line,i)=>
-    text(line,x,y+block.step*(i+.5),block.size,700,'#fff','left',maxWidth));
+    text(line,x,y+block.step*(i+.5),block.size,block.weight,'#fff','left',maxWidth));
   box(0,0,width,height,0,'#000');
   if(cover){
     crop(ctx,cover,0,0,width,height);
@@ -70,11 +70,12 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
     crop(ctx,avatar,34,38,66,66);
     ctx.restore();
   }else text(emoji,67,71,39,400,'#000','center');
-  let nameSize=38;
-  for(font(nameSize,600);measure(name)>356&&nameSize>24;)font(--nameSize,600);
-  text(name,120,71,nameSize,600,'#fff','left',356);
+  // Имя и галочка делят одну строку. Для длинного имени допускаем
+  // перенос в границах высоты фотографии без сплющивания букв.
+  const identity=fit(name,356,66,38,20/16,600);
+  render(identity,120,71-identity.rows.length*identity.step/2,356);
   ctx.save();
-  ctx.translate(129+Math.min(356,measure(name)),52);
+  ctx.translate(129+Math.min(356,identity.width),52);
   ctx.scale(38/16,38/16);
   ctx.fillStyle=verified;
   ctx.fill(new Path2D(checkPaths.verified),'evenodd');
