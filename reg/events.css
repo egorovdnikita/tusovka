@@ -1,0 +1,125 @@
+/* Event Detail. Панель скроллится целиком между закреплёнными действиями. */
+#detail {
+  display:flex;flex:1 0 auto;flex-direction:column;min-width:0;
+}
+.event-body {
+  display:flex;flex:1 0 auto;flex-direction:column;align-items:center;
+  gap:var(--spacing-2xs);padding:0 var(--inset) var(--spacing-2xs);
+}
+.event-body>.cover {
+  width:min(164px,100%);aspect-ratio:1;overflow:hidden;
+  border-radius:var(--rounding-48);background:var(--surface);
+}
+.event-body>.cover img {width:100%;height:100%;object-fit:cover}
+.event-body>h2 {
+  max-width:100%;font:var(--headline);letter-spacing:var(--type-h3-letter-spacing);
+  text-wrap:balance;text-align:center;overflow-wrap:anywhere;
+}
+.event-body>.topic-label {
+  display:inline-flex;align-items:center;gap:var(--gap);padding-inline:var(--spacing-xs);
+  min-height:var(--size-40);border-radius:var(--rounding-full);background:var(--surface);
+  font:var(--small-label);letter-spacing:var(--type-body-m-letter-spacing);
+}
+.event-info {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);
+  width:100%;min-height:108px;
+}
+.event-info>* {
+  display:flex;position:relative;align-items:flex-start;flex-direction:column;
+  gap:var(--gap);padding:var(--spacing-s);border-radius:var(--rounding-xl);
+  font:var(--small-label);letter-spacing:var(--type-body-m-letter-spacing);
+  overflow-wrap:anywhere;text-align:left;background:var(--surface);
+}
+.event-info>button {
+  --control-neutral-fill:var(--control-appearance-neutral-fill-default);
+  background:linear-gradient(var(--control-neutral-fill),var(--control-neutral-fill)),var(--surface);
+}
+.event-info>div>svg {color:var(--surface-base-content-subtle)}
+.event-info .location-logo {width:var(--size-24);height:var(--size-24);display:grid;place-items:center}
+.event-info .location-logo img {width:var(--size-20);height:var(--size-20)}
+.event-info>button>svg {
+  position:absolute;inset:var(--spacing-xs) var(--spacing-xs) auto auto;
+  color:var(--control-neutral-content-muted);
+}
+.event-info time,.event-info>button>span:last-child {max-width:100%}
+.participant-list {width:100%;padding-top:var(--spacing-2xs)}
+.participant-list h3 {
+  font:var(--title);letter-spacing:var(--type-h4-letter-spacing);
+  margin:0 0 var(--gap);
+}
+.participant-list p {color:var(--muted);margin-block:var(--gap)}
+.participant-list ul {padding:0;margin:0;list-style:none}
+.participant-list .inline-alert {margin-block:var(--gap)}
+.participant-row {
+  --control-neutral-fill:var(--control-appearance-neutral-fill-default);
+  display:flex;align-items:center;gap:var(--spacing-2xs);width:100%;min-height:var(--size-64);
+  padding-block:var(--gap);border-radius:var(--rounding-s);background:var(--control-neutral-fill);
+  text-align:left;font:var(--label);
+}
+.participant-row .author strong,.public-profile h3 .author strong {
+  white-space:normal;overflow-wrap:anywhere;
+}
+.public-profile h3 .author {justify-content:center;max-width:100%}
+.event-actions {position:sticky;bottom:0;z-index:2;background:var(--page)}
+.event-actions .product-button,.event-actions .count {
+  display:flex;align-items:center;justify-content:center;gap:var(--spacing-4xs);
+}
+.event-actions .interest[aria-pressed="true"] .count {color:var(--success)}
+#participation-notice {
+  color:var(--muted);text-align:center;
+  font:var(--type-font-weight-medium) var(--type-caption-l-font-size)/var(--type-caption-l-line-height) var(--rounded);
+}
+/* Вырезы между логотипами прозрачны и пропускают реальную подложку кнопки. */
+.share-icons {display:flex;align-items:center;flex:none}
+.share-icons>span {
+  width:var(--size-24);height:var(--size-24);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+.share-icons>span:not(:last-child) {
+  mask-image:radial-gradient(circle at 32px center,transparent 13px,#000 14px);
+}
+.share-icons>span+span {margin-left:calc(-1 * var(--spacing-4xs))}
+.share-icons img {width:var(--size-28);height:var(--size-28);max-width:none;flex:none}
+.share-icons .whatsapp {background:linear-gradient(#60d66a,#20b038)}
+.share-icons .whatsapp img {width:60.66%;height:60.66%}
+
+/* Приглашение, ручное копирование и выбор причины в общем Bottom Sheet. */
+.story-sheet canvas {
+  width:min(234.36px,100%);height:auto;aspect-ratio:9/16;display:block;
+  border-radius:10.04% / 5.65%;background:var(--page);margin-inline:auto;
+}
+.story-tools {display:flex;gap:var(--gap);align-items:center;width:100%}
+.story-tools .product-button:not(.icon-button) {flex:1 1 auto;min-width:0}
+.story-tools .product-button.icon-button {
+  flex:none;min-width:var(--control-height);width:var(--control-height);height:var(--control-height);
+}
+.report-sheet fieldset {
+  width:100%;border:0;min-width:0;display:block;margin:0;
+  padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-xl);
+  background:var(--page);
+}
+.report-reason {
+  display:flex;align-items:center;gap:var(--gap);position:relative;text-align:left;
+  cursor:pointer;min-height:var(--size-48);padding-block:var(--gap);overflow-wrap:anywhere;
+  font:var(--label);
+}
+.report-reason input {position:absolute;opacity:0;width:var(--size-24);height:var(--size-24);cursor:inherit}
+.report-reason>span {
+  display:grid;place-items:center;flex:none;width:var(--size-24);height:var(--size-24);
+  color:var(--success);border-radius:50%;
+}
+.report-reason input:not(:checked)+span {border:2px solid var(--surface-base-border-default)}
+.report-reason input:focus-visible+span {outline:2px solid var(--focus);outline-offset:2px}
+.report-reason:has(input:disabled) {cursor:wait}
+@media (hover:hover) {
+  .report-reason:hover input:not(:checked)+span {border-color:var(--surface-base-border-strong)}
+}
+.event-copy-proxy {position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none}
+.event-manual textarea {
+  display:block;width:100%;min-height:calc(var(--control-height) * 2);resize:none;
+  padding:var(--inset);border-radius:var(--rounding-l);background:var(--page);
+  text-align:left;overflow-wrap:anywhere;
+}
+@media (max-width:359px) {
+  .event-info>* {padding-inline:var(--spacing-2xs)}
+}

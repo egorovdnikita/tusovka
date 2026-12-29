@@ -9,8 +9,8 @@ final class ApiError extends RuntimeException {
 
 final class Accounts {
     use RequestLimits, ProfilePhotos;
-    private const MAIL_DOMAINS = __MAIL_DOMAINS__;
-    private const MAIL_POLICY = '__MAIL_POLICY__:';
+    // Совместимость с выпущенными кодами и короткими сессиями незавершённой регистрации.
+    private const LOGIN_FORMAT = '57f70dc73b09aa88:';
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
 
@@ -45,6 +45,11 @@ final class Accounts {
         return hash_hmac('sha256', $key.chr(0).$value, $this->pepper);
     }
 
+    // Публичная ссылка на профиль не содержит идентификатора владельца, почты или токена.
+    public function publicId(string $id):string {
+        return substr($this->digest('public-profile-v1',$id),0,32);
+    }
+
     private function query(string $sql, ...$args): PDOStatement {
         $q = $this->db->prepare($sql);
         $q->execute($args);
@@ -77,27 +82,28 @@ final class Accounts {
         $email=strtolower(trim($value));
         if (in_array($email,['noreply@__REG_HOST__','webmaster@__REG_HOST__'],true) || strlen($email)>254 || !preg_match('/^[a-z0-9][a-z0-9._+%-]{0,63}@[a-z0-9.-]+[.][a-z]{2,63}$/D',$email)
             || !filter_var($email,FILTER_VALIDATE_EMAIL)) throw new ApiError(400,'email');
-        if (!in_array(explode('@',$email,2)[1],self::MAIL_DOMAINS,true))
-            throw new ApiError(422,'emailDomain');
         return $email;
     }
 
-    public function start(array $data, string $ip): array {
-        if (array_keys($data)!==['email']) throw new ApiError(400,'email');
-        return $this->challenge(self::address($data['email']),$ip);
+    public function start(array $data,string $ip,string $token=''):array {
+        if (array_diff(array_keys($data),['email','editProfileId'])) throw new ApiError(400,'email');
+        $address=self::address($data['email']??null);
+        if (array_key_exists('editProfileId',$data))
+            return $this->challenge($address,$ip,'edit',$token,$data['editProfileId']);
+        return $this->challenge($address,$ip,'login');
     }
 
-    private function challenge(string $address,string $ip,string $session='',string $owner=''):array {
-        $deleting=$session!=='';
+    private function challenge(string $address,string $ip,string $purpose,string $session='',mixed $owner=null):array {
         $addr = inet_pton($ip);
         if (!$addr) throw new ApiError(503, 'unavailable');
         $emailHash = $this->digest('email', $address);
         $source = $this->digest('ip', $addr);
-        // Префикс исключает использование кода удаления в обычном verify, включая старую версию.
-        $id = ($deleting?'delete-':'').bin2hex(random_bytes(32));
+        // Пространства идентификаторов не пересекаются, в том числе со старыми версиями verify.
+        $id = ($purpose==='login'?'':$purpose.'-').bin2hex(random_bytes(32));
         $code = sprintf('%06d', random_int(0, 999999));
-        $this->atomic(function () use ($id,$code,$emailHash,$source,$deleting,$session,$owner) {
-            if ($deleting && $this->ownerHash($session,$owner)!==$emailHash) throw new ApiError(400,'address');
+        $this->atomic(function () use ($id,$code,$emailHash,$source,$purpose,$session,$owner) {
+            if ($purpose!=='login' && !hash_equals($this->ownerHash($session,$owner,$purpose==='edit'),$emailHash))
+                throw new ApiError(400,'address');
             $this->cleanup();
             $now = time();
             $counts = $this->query('SELECT COUNT(*) AS total, SUM(email_hash=?) AS per_email_hash,
@@ -107,16 +113,16 @@ final class Accounts {
                 throw new ApiError(429, 'limit');
             $delay = (int)$counts['last_sent'] + 60 - $now;
             if ($delay > 0) throw new ApiError(429, 'wait', $delay);
-            $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,$deleting?'email-delete-v1':'email-login-v1');
+            $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,'email-'.$purpose.'-v1');
             $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
-            // Старые коды из писем не подтверждают проверку домена.
+            // Не принимаем коды из предыдущего формата без префикса назначения.
             $proof=$this->digest($id.$session,$code);
-            if (!$deleting) $proof=self::MAIL_POLICY.$proof;
+            if ($purpose==='login') $proof=self::LOGIN_FORMAT.$proof;
             $this->query('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,0)',
                 $id,$emailHash,$proof,$now+300);
         });
         try {
-            ($this->send)($address,$code,$deleting);
+            ($this->send)($address,$code,$purpose==='delete',$purpose==='edit');
         } catch (Throwable) {
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
             throw new ApiError(503,'delivery',60);
@@ -126,11 +132,11 @@ final class Accounts {
         return ['id'=>$id,'retryAfter'=>60];
     }
 
-    private function ownerHash(string $token,mixed $owner):string {
+    private function ownerHash(string $token,mixed $owner,bool $editing=false):string {
         $session=$this->session($token);
-        if (!$session) throw new ApiError(401,'profile');
+        if (!$session) throw new ApiError(401,$editing?'expired':'profile');
         if (!is_string($owner)||($this->user($session['email_hash'])['id']??null)!==$owner)
-            throw new ApiError(409,'account');
+            throw new ApiError(409,$editing?'changed':'account');
         return $session['email_hash'];
     }
 
@@ -138,7 +144,7 @@ final class Accounts {
         if (array_diff(array_keys($data),['op','profileId','email'])) throw new ApiError(400,'fields');
         $owner=$data['profileId']??null;
         $this->ownerHash($token,$owner);
-        return $this->challenge(self::address($data['email']??null),$ip,$token,$owner);
+        return $this->challenge(self::address($data['email']??null),$ip,'delete',$token,$owner);
     }
 
     public function remove(array $data,string $token,Board $board):array {
@@ -222,21 +228,30 @@ final class Accounts {
     public function verify(array $data,string $previous): array {
         $id = $data['id'] ?? null;
         $code = $data['code'] ?? null;
-        if (!is_string($id) || !preg_match('/^[a-f0-9]{64}$/D',$id) ||
+        $editing=array_key_exists('editProfileId',$data);
+        $idPattern=$editing?'/^edit-[a-f0-9]{64}$/D':'/^[a-f0-9]{64}$/D';
+        if (!is_string($id) || !preg_match($idPattern,$id) ||
             !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
-        if (array_diff(array_keys($data),['id','code','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy'])) throw new ApiError(400,'format');
-        if (($data['name'] ?? '')!=='') $this->details($data);
-        $result = $this->atomic(function () use ($id,$code,$data,$previous) {
+        $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy'];
+        if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
+        if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
+        $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing) {
+            $owner=$editing?$this->ownerHash($previous,$data['editProfileId'],true):null;
             $row = $this->query('SELECT email_hash,proof,tries,expires FROM tvs_email_challenges
                 WHERE id=? AND ready=1 AND expires>? AND tries>0',$id,time())->fetch(PDO::FETCH_ASSOC);
-            if (!$row || (int)$row['expires']<=time() || !str_starts_with($row['proof'],self::MAIL_POLICY)) throw new ApiError(410,'expired');
-            if (!hash_equals($row['proof'],self::MAIL_POLICY.$this->digest($id,$code))) {
+            if (!$row || (int)$row['expires']<=time() ||
+                ($editing ? !hash_equals($owner,$row['email_hash']) : !str_starts_with($row['proof'],self::LOGIN_FORMAT)))
+                throw new ApiError(410,'expired');
+            // Подтверждение правки действует только в том же сеансе того же профиля.
+            $proof=$editing?$this->digest($id.$previous,$code):self::LOGIN_FORMAT.$this->digest($id,$code);
+            if (!hash_equals($row['proof'],$proof)) {
                 $this->query('UPDATE tvs_email_challenges SET tries=tries-1 WHERE id=?',$id);
                 // Сначала фиксируем использованную попытку, затем возвращаем ошибку.
                 return (int)$row['tries']===1 ? 'expired' : 'code';
             }
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
             $user = $this->user($row['email_hash']);
+            if ($editing) return $this->updateProfile($previous,$row['email_hash'],$user,$data);
             $created = !$user && ($data['name'] ?? '')!=='';
             if ($created) $user = $this->create($row['email_hash'],$data);
             $this->logout($previous);
@@ -249,7 +264,7 @@ final class Accounts {
     private function issueSession(string $hash,?array $user,bool $created):array {
         $token=bin2hex(random_bytes(32));
         $expires=time()+($user?604800:300);
-        $scope=$user?'session':'pending:'.self::MAIL_POLICY;
+        $scope=$user?'session':'pending:'.self::LOGIN_FORMAT;
         $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest($scope,$token),$hash,$expires);
         if ($user) $user+=$this->photo($user['id']);
         return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
@@ -260,7 +275,7 @@ final class Accounts {
         // Прежние сессии годятся только для уже существующих профилей.
         return $this->query('SELECT email_hash,expires FROM tvs_email_sessions s WHERE expires>? AND
             (digest=? OR (digest=? AND EXISTS (SELECT 1 FROM tvs_email_users u WHERE u.email_hash=s.email_hash)))',
-            time(),$this->digest('pending:'.self::MAIL_POLICY,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
+            time(),$this->digest('pending:'.self::LOGIN_FORMAT,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     public function current(string $token,bool $withPhoto=true): array {
@@ -278,16 +293,18 @@ final class Accounts {
             if (!$row) throw new ApiError(401,'expired');
             $user = $this->user($row['email_hash']);
             if (($user['id'] ?? null) !== ($data['id'] ?? null)) throw new ApiError(409,'changed');
-            if ($user) {
-                [$name,$emoji] = $this->details($data,$user['emoji']);
-                $this->changePhoto($user['id'],$data);
-                $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$row['email_hash']);
-            } else {
-                $created=$this->create($row['email_hash'],$data);
-                return $this->issueSession($row['email_hash'],$created,true);
-            }
-            return $this->current($token);
+            if ($user) return $this->updateProfile($token,$row['email_hash'],$user,$data);
+            $created=$this->create($row['email_hash'],$data);
+            return $this->issueSession($row['email_hash'],$created,true);
         });
+    }
+
+    // Всегда внутри транзакции. Ошибка фотографии откатывает и подтверждение кода.
+    private function updateProfile(string $token,string $hash,array $user,array $data):array {
+        [$name,$emoji]=$this->details($data,$user['emoji']);
+        $this->changePhoto($user['id'],$data);
+        $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
+        return $this->current($token);
     }
 
     public function logoutOthers(string $token,array $data):array {
@@ -303,7 +320,7 @@ final class Accounts {
 
     public function logout(string $token): array {
         if ($token!=='') $this->query('DELETE FROM tvs_email_sessions WHERE digest IN (?,?)',
-            $this->digest('session',$token),$this->digest('pending:'.self::MAIL_POLICY,$token));
+            $this->digest('session',$token),$this->digest('pending:'.self::LOGIN_FORMAT,$token));
         return ['user'=>null];
     }
 }

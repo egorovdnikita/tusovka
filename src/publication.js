@@ -1,9 +1,12 @@
+import {themes} from '../src/meetings.mjs';
+
 // Только явно отправленный новый черновик, отдельно от старых встреч и данных входа.
 // Старый черновик v1 не содержал владельца. Его нельзя выдавать следующему посетителю.
 const key=owner=>'tusovki.publication.v2.'+(owner||'guest');
 export function publicationDraft(fields,draftId=crypto.randomUUID()){
-  const {title,place,date,time,community,image}=fields;
-  return {draftId,title,place,date,time,community,image:image||'',listed:true};
+  const {title,place,date,time,community,image,theme}=fields;
+  return {draftId,title,place,date,time,community,image:image||'',listed:true,
+    ...(typeof theme==='string'&&Object.hasOwn(themes,theme)?{theme}:{})};
 }
 export function restorePublication(owner){
   try{

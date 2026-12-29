@@ -1,24 +1,30 @@
 import {enabled as emailEnabled} from './email.jsx';
 import {Avatar,Glyph} from './person.jsx';
-import {staticDemo} from '../src/api.mjs';
-import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef, Button} from '../vendor/ui.js';
+import {Button,EmptyState} from './product.jsx';
+import all from '../reg/marks/yakutia.svg';
+import svfu from '../reg/marks/svfu.png';
+import agatu from '../reg/marks/agatu.png';
+import aguikki from '../reg/marks/aguikki.png';
+import ypk from '../reg/marks/ypk.png';
+import ymk from '../reg/marks/ymk.png';
+import {createElement, Fragment as ReactFragment, useLayoutEffect, useRef} from '../vendor/ui.js';
 import {communities} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
-import {rankThemes, matches, themes} from '../src/meetings.mjs';
-import {board, icon, CategoryIcon, Action} from './ui.jsx';
+import {matches, themes} from '../src/meetings.mjs';
+import {CategoryIcon} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 
-function CommunityMark({place}) {
-  return place.logo && !staticDemo
-    ? <img className="place-mark" data-school={place.id} width="28" height="28" src={'assets/'+place.logo} alt=""/>
-    : <span className="place-mark" data-school={place.id}>{icon(place.icon||'square-academic-cap',20)}</span>;
+const marks={all,svfu,agatu,aguikki,ypk,ymk};
+export function CommunityMark({place}) {
+  return marks[place.id]?<img className="place-mark" data-school={place.id} src={marks[place.id]} alt=""/>:
+    <span className="place-mark" data-school={place.id}><Glyph name={place.icon} size={24}/></span>;
 }
 
 function CommunityTitle({current,open,toggle,profile,go}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
     <h1 className="sr-only">Тусовки</h1>
-    <button type="button" className="select-community" title={current.name} aria-haspopup="dialog"
+    <button type="button" className="select-community" title={current.name} aria-controls={open?"side":undefined}
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
@@ -33,20 +39,20 @@ export function CommunityList({current,select}) {
   return <div className="communities">
     {communities.map((place,i)=><ReactFragment key={place.id}>
       {place.section && communities[i-1]?.section!==place.section && <h3>{place.section}</h3>}
-      <button type="button" aria-pressed={current.id===place.id} data-community={place.id}
-        title={current.id===place.id&&!staticDemo?'Обновить ленту':undefined}
+      <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={current.id===place.id} data-community={place.id}
+        title={current.id===place.id?'Обновить ленту':undefined}
         onClick={()=>select(place)}>
         <CommunityMark place={place}/>
         <span>{place.name}{place.about && <small>{place.about}</small>}</span>
-        {current.id===place.id && icon('check-circle',22)}
+        {current.id===place.id && <Glyph name="check-circle" size={24}/>}
       </button>
     </ReactFragment>)}
   </div>;
 }
 
-function CategoryStrip({items,topic,setTopic}) {
+export function FilterBar({items,topic,setTopic}) {
   const ref=useRef();
-  const ids=items.some(i=>i.scene)?['','coffee','study','music','games','anime','photo','sport',...(items.some(i=>i.theme==='other')?['other']:[])]:rankThemes(items);
+  const ids=['','coffee','study','music','games','anime','photo','sport',...(items.some(i=>i.theme==='other')?['other']:[])];
   const order=ids.join('|');
   useLayoutEffect(()=>{
     const el=ref.current;
@@ -73,32 +79,25 @@ function CategoryStrip({items,topic,setTopic}) {
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</Button>)}
   </nav>;
 }
-export function Feed({account,profile,status,reload,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,reset,hiddenCount,restore,now,preferences}) {
-  const results=items.filter(item=>matches(item,topic));
-  const examples=results.filter(item=>item.scene);
-  const real=rankFeed(relevance(results.filter(item=>!item.scene),now,preferences),now);
+export function EventList({items,now,profile,active,go}){
+  return <section id="list" aria-label="Публичные встречи">
+    {items.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)}
+      selected={active?.id===item.id} go={go}/>)}
+  </section>;
+}
+
+export function Feed({account,profile,status,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
+  const results=rankFeed(relevance(items.filter(item=>matches(item,topic)),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
       <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} go={go} profile={emailEnabled?account:profile}/>
-      <CategoryStrip key={community.id} {...{items,topic,setTopic}}/>
-      {status&&<div className="feed-status" role="status">
-        <span>{status}</span>
-        <button type="button" onClick={reload}>Повторить</button>
-      </div>}
+      <FilterBar key={community.id} {...{items,topic,setTopic}}/>
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
-    <section id="list" aria-label="Публичные встречи">
-      {real.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)} selected={active===item} go={go}/>)}
-      {!import.meta.localPreview&&examples.length>0&&<p className="example-heading">Примеры</p>}
-      {examples.map(item=><Meeting key={item.id} item={item} selected={active===item} go={go}/>)}
-    </section>
-    {board && !status && !items.length && !topic ? <section id="empty">
-      <h2>Пока нет встреч</h2><p>Создайте первую встречу или выберите другую ленту.</p>
-    </section> : !results.length && !status && <section id="empty">
-      <h2>Встреч не нашлось</h2><p>Выберите другую категорию.</p>
-      <Action onClick={reset}>Все категории</Action>
-    </section>}
-    {hiddenCount>0 && <button type="button" className="text-btn" onClick={restore}>Вернуть скрытые встречи · {hiddenCount}</button>}
+    {results.length?<EventList items={results} {...{now,profile,active,go}}/>:
+      !status&&(topic?<EmptyState emoji="🔎" title="Встреч не нашлось" caption="Попробуй другую категорию или посмотри все встречи."/>:
+        <EmptyState emoji="📭" title="Пока нет встреч" caption="Создай первую встречу или выбери другую ленту."/>)}
+    {hiddenCount>0&&<button type="button" className="text-btn" onClick={()=>restore()}>Вернуть скрытые встречи · {hiddenCount}</button>}
     <footer className="legal-note feed-documents">
       <a href="/requisites.html">Правила и документы</a>
       <a href="/requisites.html#complaints">Сообщить о нарушении</a>

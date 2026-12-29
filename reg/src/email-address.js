@@ -1,14 +1,3 @@
-// Из этого же списка сборка формирует константу PHP. Только точные домены.
-export const mailDomains=[
-  'mail.ru','bk.ru','inbox.ru','list.ru','internet.ru',
-  'yandex.ru','ya.ru','rambler.ru','ro.ru'
-];
-export const providerError='Укажи другую почту.';
-export function supportedEmail(email){
-  const normalized=normalizeEmail(email);
-  return !!normalized&&mailDomains.includes(normalized.split('@')[1]);
-}
-
 // Столько же символов и те же допустимые адреса, что в Accounts::address.
 export function normalizeEmail(input){
   if(typeof input!=='string'||/[^\x20-\x7e]/.test(input))return '';
@@ -17,4 +6,25 @@ export function normalizeEmail(input){
     !/^[a-z0-9][a-z0-9._+%-]{0,63}@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return '';
   const labels=email.split('@')[1].split('.');
   return labels.every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))?email:'';
+}
+
+export const supportedEmail=input=>!!normalizeEmail(input);
+
+export function codeDigits(value){
+  return value.replace(/[^0-9]/g,'').slice(0,6);
+}
+export function remainingTime(seconds){
+  return [Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
+}
+
+// Пробелы нормализуем так же, как Accounts::details. Фото и выбор видимости
+// сами по себе не требуют письма, для имени и эмодзи нужен код владельца.
+export function profileNeedsCode(original,name,emoji){
+  return !!original&&(original.name!==name.trim().replace(/\s+/gu,' ')||original.emoji!==emoji);
+}
+
+// Код входа нельзя повторно использовать для редактирования, и наоборот.
+export function pendingChallenge(recent,data,now=Date.now()){
+  if(!recent||recent.email!==data.email||recent.editProfileId!==data.editProfileId||recent.until<=now)return null;
+  return {id:recent.id,retryAfter:Math.ceil((recent.until-now)/1000)};
 }

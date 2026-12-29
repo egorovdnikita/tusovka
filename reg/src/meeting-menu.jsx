@@ -1,0 +1,96 @@
+import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
+import {reasons} from './validation.mjs';
+import {Button,ContextMenu,InlineAlert} from './product.jsx';
+import {Glyph} from './person.jsx';
+import {meetingPNG,savePNG} from './meeting-png.js';
+import {meetingLink} from './event-model.mjs';
+import {copyEventText,ManualCopy} from './event-copy.jsx';
+import {BottomSheet} from './sheets.jsx';
+
+function ReportReason({reason,selected,choose,busy}){
+  return <label className="report-reason">
+    <input type="radio" name="reason" checked={selected} onChange={choose} disabled={busy}/>
+    <span>{selected&&<Glyph name="check-circle" size={24}/>}</span>
+    {reason}
+  </label>;
+}
+
+function ReportSheet({item,onLogin,report,notify,mobile,close}){
+  const [reason,setReason]=useState(reasons[0]);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const sending=useRef(false);
+  const title=onLogin?'Войди в профиль':'Что случилось?';
+  async function submit(exit){
+    if(sending.current||!reason)return;
+    setBusy(true);
+    sending.current=true;
+    setError('');
+    try{
+      // После подтверждения родитель убирает карточку вместе с меню и шторкой.
+      await report(item.id,reason);
+    }catch(e){
+      sending.current=false;
+      setBusy(false);
+      if(e.code==='reportLimit'){
+        exit(()=>{close();notify('Достигнут лимит жалоб за час',3000,'⏳');});
+        return;
+      }
+      setError(e.message);
+    }
+  }
+  return <BottomSheet label={title} close={close} centered={!mobile} busy={busy}>
+    {(hide,exit)=><section className="action-sheet report-sheet">
+      <div className="illustration" aria-hidden="true">{onLogin?'🔐':'🚩'}</div>
+      <h2>{title}</h2>
+      {onLogin?<Fragment>
+        <p>Чтобы отправить жалобу на встречу, войди в профиль или напиши оператору.</p>
+        <Button fullWidth endIcon={<Glyph name="arrow-right" size={24}/>} onClick={()=>exit(()=>{close();onLogin();})}>Войти в профиль</Button>
+        <Button fullWidth family="neutral" onClick={()=>exit(()=>{close();location.assign('/requisites.html#complaints');})}>Написать оператору</Button>
+      </Fragment>:<Fragment>
+        <fieldset aria-label="Причина жалобы">
+          {reasons.map(text=><ReportReason key={text} reason={text} selected={text===reason}
+            choose={()=>{setReason(text);setError('');}} busy={busy}/>)}
+        </fieldset>
+        {error&&<InlineAlert>{error}</InlineAlert>}
+        <Button fullWidth loading={busy} disabled={busy||!reason} startIcon={<Glyph name="check" size={24}/>}
+          onClick={()=>submit(exit)}>{error?'Повторить':'Отправить и скрыть'}</Button>
+      </Fragment>}
+    </section>}
+  </BottomSheet>;
+}
+
+export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}){
+  const [sheet,setSheet]=useState('');
+  const [busy,setBusy]=useState(false);
+  const pending=useRef(null);
+  useEffect(()=>()=>pending.current?.abort(),[item.id,item.listed,item.version]);
+  function close(){setSheet('');}
+  async function download(){
+    if(pending.current||!item.listed)return;
+    const task=pending.current=new AbortController();
+    setBusy(true);
+    try{
+      const file=await meetingPNG(item,document.createElement('canvas'),task.signal);
+      if(!task.signal.aborted)savePNG(file);
+    }catch{
+      if(!task.signal.aborted)notify('Не удалось скачать картинку',3000,'📥');
+    }finally{
+      if(pending.current===task){pending.current=null;setBusy(false);}
+    }
+  }
+  async function copy(){
+    if(!await copyEventText(meetingLink(item,location.href),notify))setSheet('copy');
+  }
+  const items=[
+    {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
+    {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
+  ];
+  if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'eye-closed',danger:true,onClick:onStop});
+  if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
+  return <Fragment>
+    <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>
+    {sheet==='report'&&<ReportSheet {...{item,report,mobile,notify,onLogin,close}}/>}
+    {sheet==='copy'&&<ManualCopy value={meetingLink(item,location.href)} close={close}/>}
+  </Fragment>;
+}

@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
@@ -12,19 +12,40 @@ for(const [,file,integrity] of assets){
   assert.equal(integrity,'sha384-'+createHash('sha384').update(readFileSync(web+file)).digest('base64'));
 }
 assert.ok(html.includes("default-src 'none'; script-src 'self';"));
-const licenses=read(web+'credits.html');
-assert.match(read(web+'index.html'),/<link rel="help" href="\/requisites\.html">/);
+const page=read('.data/reg/requisites.html');
+const legacy=read(web+'credits.html');
+assert.equal(readdirSync(web).length,5);
+assert.match(legacy,/http-equiv="refresh" content="0;url=\/requisites\.html#licenses"/);
+assert.match(legacy,/href="\/requisites\.html#licenses"/);
+assert.match(html,/<link rel="help" href="\/requisites\.html">/);
 assert.doesNotMatch(template,/\d{12}|[\w.-]+@[\w.-]+\.[a-z]+|v\/[a-f0-9]{20}\//i);
-for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.includes(field));
-for(const id of ['seller','tariffs','agreement','privacy','rules','processing','removal','complaints','recommendations']){
-  assert.ok(licenses.includes('href="/requisites.html#'+id+'"'));
-  assert.ok(template.includes('href="#'+id+'"'));
+for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.includes(field)&&page.includes(field));
+assert.doesNotMatch(page,/LICENSE_TEXTS|BOX_UI|__REG_HOST__|\/credits\.html|<(?:script|form|textarea|input)\b/i);
+assert.ok(Buffer.byteLength(page)<100000);
+assert.match(page,/--surface-base-fill-page:[^;]+;/);
+assert.match(page,/@media\(prefers-color-scheme:dark\)/);
+assert.match(page,/\bui-rounded/);
+const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
+assert.equal(ids.length,new Set(ids).size,'Повторный идентификатор');
+for(const [,id] of (page+legacy).matchAll(/href="(?:\/requisites\.html)?#([^"]+)"/g)){
+  assert.ok(ids.includes(id),'Проверить ссылку #'+id);
 }
-for(const page of [template,licenses]){
-  for(const [,path,id] of page.matchAll(/href="([^"#]*)#([^"]+)"/g)){
-    const target=path==='/credits.html'?licenses:path==='/requisites.html'?template:page;
-    assert.equal(target.split('id="'+id+'"').length,2,'Проверить ссылку '+path+'#'+id);
-  }
+for(const id of ['seller','tariffs','agreement','privacy','rules','processing','distribution','image','removal','complaints','report','recommendations','licenses']){
+  assert.ok(ids.includes(id),'Пропущен раздел '+id);
+  if(id!=='tariffs'&&id!=='licenses')assert.ok(page.includes('href="#'+id+'"'),'Нет ссылки на '+id);
+}
+for(const label of ['О сервисе','Помощь и контакты','Данные и согласия','Лицензии','Интерфейс и шрифты','Приглашения',
+  'Пожаловаться на встречу','Написать оператору','Написать на почту','Как отозвать согласие']){
+  assert.ok(page.includes('>'+label+'<'),label);
+}
+for(const file of readdirSync('assets').filter(file=>file.endsWith('-LICENSE.txt'))){
+  const notice=read('assets/'+file).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  assert.ok(page.includes(notice)&&ids.includes(file.slice(0,-4)),file);
+}
+for(const id of ['agreement','privacy']){
+  const section=html=>html.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  assert.equal(section(page),section(template),'Сборка изменила редакцию '+id);
+  assert.ok(read(web+'live.php').includes(createHash('sha256').update(section(page)).digest('hex')));
 }
 assert.equal(JSON.parse(read('deploy/firebase-redirect.example.json')).hosting.redirects
   .find(rule=>rule.source==='/requisites.html').destination,'https://example.com/requisites.html');
@@ -33,8 +54,8 @@ for(const id of ['processing','distribution','image']){
 }
 assert.doesNotMatch(template,/<(?:form|input|textarea|script)\b/i);
 assert.match(template,/https:\/\/__REG_HOST__\/#meeting-/);
-for(const file of ['editor','profile','feed']){
-  const source=read('reg/src/'+file+'.jsx');
+for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
+  const source=read('reg/src/'+file);
   for(const [,id] of source.matchAll(/(?:requisites\.html#|<DocumentLink id=")([a-z]+)/g)){
     assert.equal(template.split('id="'+id+'"').length,2,file+': '+id);
   }
@@ -42,14 +63,21 @@ for(const file of ['editor','profile','feed']){
 const publish=read('reg/publish.mjs');
 assert.doesNotMatch(publish,/post\(['"]\/board\.php/);
 assert.match(publish,/session\.boardReady/);
-assert.ok(template.includes('«Мои данные»')&&template.includes('«Прекратить показ»'));
+assert.match(page,/«Прекратить показ»/);
+assert.match(page,/зарубежная почтовая служба/);
+assert.match(page,/список участников доступен без входа/);
+assert.match(page,/При отмене участия строка исчезает из списка/);
+assert.match(page,/Старые анонимные отклики/);
+assert.doesNotMatch(page,/без списка имён|до перезагрузки страницы или возврата скрытых/);
 assert.match(read('reg/src/profile.jsx'),/setPhoto\(await avatarPhoto\(file\)\);setPublicPhoto\(false\)/);
 assert.match(read('reg/src/profile.jsx'),/name="publicPhoto" checked=\{publicPhoto\}/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
 
 // Панель модератора не должна возвращаться в профиль или открываться из старых ссылок.
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
-assert.doesNotMatch(client+template,/Мои жалобы|myReports|#reports|#moderation/);
+assert.doesNotMatch(client+page,/Мои жалобы|myReports|#reports|#moderation|Мои данные|Снять все встречи|Удалить профиль|Показать лицензии|\/credits\.html/);
+assert.match(client,/Правила и документы/);
+assert.match(client,/Выйти из профиля/);
 assert.doesNotMatch(read('reg/src/profile.jsx'),/onReview|onReports|Модерация|\?admin/);
 assert.match(client,/Модерация · Тусовка/);
 assert.match(client,/Отправить и скрыть/);

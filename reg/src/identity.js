@@ -30,7 +30,7 @@ export function meetingAuthor(item,localProfile){
   if(item.sample)return {sample:true,scene:item.scene,host:item.host,emoji:item.emoji,badge:item.badge};
   if(item.author){
     const {name,emoji}=item.author;
-    return {name,emoji,...(item.hasAvatar?{avatarMeeting:item.id,version:item.version}:{})};
+    return {name,emoji,publicId:item.author.publicId,registered:true,...(item.hasAvatar?{avatarMeeting:item.id,version:item.version}:{})};
   }
   if(item.mine&&localProfile&&!item.host)return localProfile;
   return {host:item.host,emoji:item.emoji};

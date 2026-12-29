@@ -1,4 +1,4 @@
-// В демо округ выбирается как лента.
+// Единый справочник для списка, заголовка и публикации.
 export const communities=[
   {id:'all',name:'Весь Якутск',icon:'city'},
   {id:'svfu',section:'Вузы',name:'СВФУ',about:'Северо-Восточный федеральный университет'},
@@ -12,7 +12,7 @@ export const communities=[
     ['saysar','Сайсарский','square-academic-cap'],['stroitel','Строительный','buildings'],['center','Центральный','compass']
   ].map(([id,name,icon])=>({id,name,icon,section:'Районы'}))
 ];
-export const findCommunity=id=>communities.find(c=>c.id===id)||communities[1];
+export const findCommunity=id=>communities.find(c=>c.id===id)||communities[0];
 export function inCommunity(item,id) {
   return id==='all'||(item.community||'svfu')===id||item.district===id;
 }

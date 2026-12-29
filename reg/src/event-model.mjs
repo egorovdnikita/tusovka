@@ -1,0 +1,21 @@
+// Не копируем query, хеш формы или состояние профиля в ссылку/QR.
+export function meetingLink(item,origin){
+  if(!item?.listed||item.snapshot||item.hidden||!/^[a-f0-9]{32}$/.test(item.id))throw Error('Встреча недоступна.');
+  const page=new URL(origin);
+  if(!['https:','http:'].includes(page.protocol))throw Error('Не удалось создать ссылку.');
+  return new URL('/#meeting-'+item.id,page.origin).href;
+}
+
+// При пролистывании состав списка может измениться. Повторная страница
+// обновляет публичные данные, не дублирует строку и не добавляет фиктивных людей.
+export function mergeMembers(existing,page){
+  const people=new Map(existing.map(person=>[person.publicId,person]));
+  for(const {publicId,name,emoji,avatarMeeting,mine} of page){
+    people.set(publicId,{publicId,name,emoji,avatarMeeting,mine:mine===true});
+  }
+  return [...people.values()].sort((a,b)=>Number(b.mine)-Number(a.mine));
+}
+
+export function stopState(error){
+  return [401,403,409].includes(error.status)?'session':error.status===404?'missing':'offline';
+}

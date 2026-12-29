@@ -14,8 +14,10 @@ function needConsent(Closure $action):void {
     throw new RuntimeException('Удалось создать профиль без подтверждения документов');
 }
 $page=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера','owner@example.com',str_repeat('0',12)],
-    file_get_contents(__DIR__.'/../documents.html'));
+    file_get_contents(__DIR__.'/../../.data/reg/requisites.html'));
 ensure(Accounts::documentsMatch($page));
+ensure(Accounts::documentsMatch(str_replace("\n","\r\n",$page)));
+ensure(!Accounts::documentsMatch(str_replace('После нажатия «Я бы пошёл»','Ошибочная редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
 ensure(!Accounts::documentsMatch(str_replace('Пользовательское соглашение','Другая редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('Политика конфиденциальности','Устаревшая редакция',$page)));

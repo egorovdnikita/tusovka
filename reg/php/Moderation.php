@@ -16,6 +16,30 @@ trait Moderation {
         )');
     }
 
+    // Восстановление в своей ленте не отзывает обращение и не отменяет решения модератора.
+    private function hideReported(string $meeting,string $viewer):void {
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_hidden (
+            meeting_id TEXT NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+            member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+            PRIMARY KEY (member_id,meeting_id))');
+        $this->query('INSERT INTO tvs_board_hidden(meeting_id,member_id) VALUES(?,?) ON CONFLICT DO NOTHING',
+            $meeting,$viewer);
+    }
+
+    private function restoreHidden(array $a,string $viewer):array {
+        $this->fields($a,['op','profileId','id']);
+        if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+        $args=[$viewer];
+        $where='member_id=?';
+        if (array_key_exists('id',$a)) {
+            if (!is_string($a['id'])||!preg_match('/^[a-f0-9]{32}$/D',$a['id'])) throw new ApiError(400,'fields');
+            $where.=' AND meeting_id=?';
+            $args[]=$a['id'];
+        }
+        if (!$this->hasTable('tvs_board_hidden')) return ['restored'=>0];
+        return ['restored'=>$this->query("DELETE FROM tvs_board_hidden WHERE $where",...$args)->rowCount()];
+    }
+
     private function fileReport(string $meeting,string $viewer,string $reason):array {
         $this->reviewSchema();
         $prior=$this->query('SELECT r.id,d.verdict FROM tvs_board_reports r

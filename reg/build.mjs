@@ -1,6 +1,6 @@
+import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
-import {mailDomains} from './src/email-address.js';
-import {readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -32,10 +32,13 @@ mkdirSync(out+'/web',{recursive:true});
 const put=(name,content)=>writeFileSync(out+'/web/'+name,content);
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
-  loader:{'.svg':'dataurl'},define:{'import.meta.localPreview':'false','import.meta.showSamples':'false'},
+  loader:{'.svg':'dataurl','.png':'dataurl'},define:{'import.meta.localPreview':'false','import.meta.showSamples':'false'},
   plugins:[{name:'reg',setup(b){
     // Сохраняем разрешение относительных импортов общих компонентов из src.
-    b.onResolve({filter:/(?:email(?:-address)?|personal-data)\.(?:jsx|js)$/},a=>({path:resolve('src',basename(a.path))}));
+    b.onResolve({filter:/^\.{1,2}\//},a=>{
+      const path=resolve(a.resolveDir,a.path);
+      if(dirname(path)===resolve('src')&&existsSync('reg/src/'+basename(path)))return {path};
+    });
     b.onLoad({filter:/\.(?:js|jsx|mjs)$/},({path})=>{
       const source='reg/src/'+basename(path);
       if(dirname(path)===resolve('src')&&existsSync(source))
@@ -44,7 +47,9 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
   }}]});
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
-const css=read('assets/app.css')+'\n'+read('reg/style.css').replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
+const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
+const css=[...foundation,...['style','forms','events'].map(file=>read('reg/'+file+'.css'))].join('\n')
+  .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);
 put(prefix+'.css',css);
@@ -52,30 +57,15 @@ const integrity=bytes=>'sha384-'+createHash('sha384').update(bytes).digest('base
 const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix)
   .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
-const credits=read('deploy/credits.html').replace(/href="assets\/([\w-]+)\.txt"/g,'href="#$1"')
-  .replace('<h1>Лицензии</h1>',`<h1>Лицензии</h1>
-  <nav aria-label="Документы">
-    <a href="/requisites.html#seller">Реквизиты</a> ·
-    <a href="/requisites.html#tariffs">Услуги</a> ·
-    <a href="/requisites.html#agreement">Пользовательское соглашение</a> ·
-    <a href="/requisites.html#privacy">Политика конфиденциальности</a> ·
-    <a href="/requisites.html#rules">Правила сообщества</a> ·
-    <a href="/requisites.html#processing">Формы согласий</a> ·
-    <a href="/requisites.html#removal">Удаление данных</a> ·
-    <a href="/requisites.html#complaints">Жалобы</a> ·
-    <a href="/requisites.html#recommendations">Рекомендации</a>
-  </nav>`);
-const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
-put('credits.html',credits.replace('</main>',notices+'</main>'));
+writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
+// Старые закладки и контракт приёмника сохраняют путь credits.html.
+put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
+  '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
 const header='<?php\ndeclare(strict_types=1);';
-if(!mailDomains.length||new Set(mailDomains).size!==mailDomains.length||
-   !mailDomains.every(domain=>/^[a-z0-9-]+[.]ru$/.test(domain)))throw Error('Проверьте домены почты');
-const mailPolicy=sha(JSON.stringify([...mailDomains].sort())).slice(0,16);
-const lib=['Security','ProfilePhotos','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const lib=['Security','ProfilePhotos','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
-  return code.slice(header.length).replace('__MAIL_DOMAINS__',JSON.stringify(mailDomains)).replace('__MAIL_POLICY__',mailPolicy);
+  return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 writeFileSync(out+'/core.php',header+'\n'+lib);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`

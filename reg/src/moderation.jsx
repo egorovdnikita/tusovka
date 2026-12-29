@@ -1,7 +1,8 @@
 import {useEmail} from './email.jsx';
 import {Loader} from './ui.jsx';
 import {api} from './api.mjs';
-import {createElement,Fragment,BoxUIProvider,useEffect,useLayoutEffect,useState,useRef,Button} from '../vendor/ui.js';
+import {Button} from './product.jsx';
+import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef} from '../vendor/ui.js';
 import {Cover} from './cards.jsx';
 import {Avatar} from './person.jsx';
 
@@ -151,8 +152,7 @@ function Cases({user}){
 export function Admin(){
   const {checking,user,error,refresh,monitor}=useEmail();
   if(checking)return <Loader/>;
-  return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
-    <main className="admin-page">
+  return <main className="admin-page">
       <header><h1>Модерация</h1><a href="/">К ленте</a></header>
       {user?.moderator&&monitor&&<p className="profile-note" role="status">
         {!monitor.checked||Date.now()-monitor.checked*1000>25*60000?'Нет свежей проверки хостинга':
@@ -168,6 +168,5 @@ export function Admin(){
               <><p>Войди в профиль модератора и вернись на эту вкладку.</p>
                 <a href="/#mine" target="_blank" rel="noopener noreferrer">Войти в профиль</a></>}
         </section>}
-    </main>
-  </BoxUIProvider>;
+  </main>;
 }

@@ -17,15 +17,21 @@ $a=new Accounts($db,$secret,80,static function($address,$code)use(&$letters,&$la
 $b=new Board($db,$a);
 $ip='192.0.2.1';
 $start=fn($email)=>dispatch($a,$b,'/auth-api/start',['email'=>$email],'',$ip);
-foreach(['example.com','gmail.com','example.ru','mail.ru.example.com','sub.ya.ru','notmail.ru','yandex.com'] as $bad)
-    rejectAs('emailDomain',fn()=>$start(mailbox('other',$bad)));
+foreach(['example.com','example.ru','mail.ru.example.com','sub.example.org','example.edu'] as $domain) {
+    $email=mailbox('other',$domain);
+    check(Accounts::address('  '.strtoupper($email).'  ')===$email);
+}
+foreach(['a..b@example.com','a.@example.com','a@-mail.example','a@mail-.example','a@mail..example',
+    'a@mail','a@abc.1','a@localhost','a@localhost.','a@example.com,b@example.org',
+    str_repeat('a',65).'@example.com','a@'.str_repeat('d',64).'.org'] as $invalid)
+    rejectAs('email',fn()=>$start($invalid));
 foreach(['maіl.ru','mail.ru.',"mail.ru\n",'mail.ru@example.com'] as $bad)
     rejectAs('email',fn()=>$a->start(['email'=>mailbox('other',$bad)],$ip));
 check(!$letters);
 foreach(['tvs_email_sends','tvs_email_challenges','tvs_email_users'] as $table)
     check(!(int)$db->query("SELECT COUNT(*) FROM $table")->fetchColumn());
 $details=['name'=>'Тест','emoji'=>'🐱','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
-foreach(['mail.ru','list.ru','bk.ru','inbox.ru','internet.ru','ya.ru','yandex.ru','rambler.ru','ro.ru'] as $i=>$domain){
+foreach(['example.com','example.org','sub.example.net','example.info','example.ru','ya.ru','yandex.ru','rambler.ru','ro.ru'] as $i=>$domain){
     $email=mailbox('valid',$domain);
     check(Accounts::address(' '.strtoupper($email).' ')===$email);
     $id=$a->start(['email'=>$email],$ip)['id'];
@@ -34,7 +40,7 @@ foreach(['mail.ru','list.ru','bk.ru','inbox.ru','internet.ru','ya.ru','yandex.ru
     check($v['created']&&$v['user']['name']==='Тест');
 }
 check($letters===9);
-// У прошлой версии нет информации о домене для выданного кода и временной сессии.
+// Не принимаем старые коды без назначения. Сохраняем сессию готового профиля.
 $digest=fn($k,$v)=>hash_hmac('sha256',$k.chr(0).$v,$secret);
 $hash=$digest('email','old@example.com');
 $id=str_repeat('b',64);
@@ -46,7 +52,24 @@ rejectAs('expired',fn()=>$a->profile($token,$details));
 check((int)$db->query('SELECT COUNT(*) FROM tvs_email_users')->fetchColumn()===9);
 $db->prepare('INSERT INTO tvs_email_users VALUES(?,?,?,?)')->execute([$hash,'existing','Тест','🐱']);
 check($a->current($token)['user']['id']==='existing');
-rejectAs('emailDomain',fn()=>$a->start(['email'=>'old@example.com'],$ip));
-rejectAs('emailDomain',fn()=>$a->requestRemoval(['email'=>'old@example.com','profileId'=>'existing'],$token,$ip));
-check($a->current($token)['user']['id']==='existing'&&$letters===9);
-echo "Все девять доменов, оба пути регистрации, отказ до отправки и старые сессии проверены\n";
+$entry=$a->start(['email'=>'old@example.com'],$ip);
+$new=$a->verify(['id'=>$entry['id'],'code'=>$last],'');
+check(!$new['created']&&$new['user']['id']==='existing');
+check($a->current($token)['user']['id']==='existing'&&$letters===10);
+rejectAs('wait',fn()=>$a->requestRemoval(['email'=>'old@example.com','profileId'=>'existing'],$token,'192.0.2.2'));
+$db->exec('UPDATE tvs_email_sends SET sent=sent-61');
+$receipt=$a->requestRemoval(['email'=>'old@example.com','profileId'=>'existing'],$token,'192.0.2.2');
+check(str_starts_with($receipt['id'],'delete-')&&$letters===11);
+// Выпущенные до обновления коды и короткие сессии используют прежнюю метку.
+$format='57f70dc73b09aa88:';
+$issued=str_repeat('d',64);
+$hash=$digest('email','issued@example.com');
+$db->prepare('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,1)')
+    ->execute([$issued,$hash,$format.$digest($issued,'301205'),time()+300]);
+$alreadyVerified=$a->verify(['id'=>$issued,'code'=>'301205'],'');
+check($alreadyVerified['user']===null&&$a->profile($alreadyVerified['token'],$details)['created']);
+$pending=str_repeat('e',64);
+$db->prepare('INSERT INTO tvs_email_sessions VALUES(?,?,?)')
+    ->execute([$digest('pending:'.$format,$pending),$digest('email','pending@example.com'),time()+300]);
+check($a->profile($pending,$details)['created']&&$letters===11);
+echo "Произвольные почтовые домены, формат, оба пути регистрации, лимиты и старые сессии проверены\n";

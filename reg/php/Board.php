@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Имя и эмодзи берутся из профиля.
 final class Board {
-    use Moderation;
+    use Moderation, Participation;
     public function __construct(private PDO $db, private Accounts $accounts) {}
     private function query(string $sql, ...$args): PDOStatement {
         $q=$this->db->prepare($sql);
@@ -27,10 +27,19 @@ final class Board {
         return $b;
     }
     private function get(string $viewer,?string $id=null):array {
-        $args=[$viewer,time()-1800];
+        $theme=$this->hasTable('tvs_board_themes')?
+            '(SELECT theme FROM tvs_board_themes t WHERE t.meeting_id=m.id)':'NULL';
+        $args=[];
+        $hidden='0';
+        if ($viewer!==''&&$this->hasTable('tvs_board_hidden')) {
+            $hidden='EXISTS(SELECT 1 FROM tvs_board_hidden h WHERE h.meeting_id=m.id AND h.member_id=?)';
+            $args[]=$viewer;
+        }
+        $args[]=$viewer;
+        $args[]=time()-1800;
         if ($id!==null) $args[]=$id;
         $rows=$this->query('SELECT m.id,m.title,m.place,m.starts,m.community,m.owner_id,
-            m.cover IS NOT NULL AS photo,m.avatar IS NOT NULL AS face,
+            '.$theme.' AS theme,'.$hidden.' AS hidden,m.cover IS NOT NULL AS photo,m.avatar IS NOT NULL AS face,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             EXISTS(SELECT 1 FROM tvs_board_reactions r WHERE r.meeting_id=m.id AND r.member_id=?) AS liked
             FROM tvs_board_meetings m
@@ -41,7 +50,8 @@ final class Board {
             $fields=implode(',',array_fill(0,count($ids),'?'));
             $q=$this->db->prepare("SELECT id,name,emoji FROM tvs_email_users WHERE id IN ($fields)");
             $q->execute($ids);
-            foreach ($q as $author) $authors[$author['id']]=['name'=>$author['name'],'emoji'=>$author['emoji']];
+            foreach ($q as $author) $authors[$author['id']]=['name'=>$author['name'],'emoji'=>$author['emoji'],
+                'publicId'=>$this->accounts->publicId($author['id'])];
         }
         $items=[];
         foreach ($all as $r) {
@@ -49,6 +59,7 @@ final class Board {
             $local=(int)$r['starts']+32400;
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
+                'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
                 'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'description'=>'','group'=>'',
                 'author'=>$authors[$r['owner_id']]];
@@ -57,13 +68,16 @@ final class Board {
         return $items[0]??throw new ApiError(404,'missing');
     }
     private function publish(string $owner,array $a):array {
-        $this->fields($a,['op','profileId','draftId','title','place','date','time','community','pixels','avatar','listed']);
+        $this->fields($a,['op','profileId','draftId','title','place','date','time','community','theme','pixels','avatar','listed']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
             || ($a['listed']??null)!==true) throw new ApiError(400,'fields');
         $title=$this->text($a['title']??null,90);
         $place=$this->text($a['place']??null,120);
+        $theme=$a['theme']??null;
+        if ($theme!==null&&!in_array($theme,['coffee','study','music','games','anime','photo','sport','other'],true))
+            throw new ApiError(400,'fields');
         $community=$a['community']??null;
         if (!in_array($community,['all','svfu','agatu','aguikki','ypk','ymk','auto','gagarin','gubin','october','industry','saysar','stroitel','center'],true)) throw new ApiError(400,'fields');
         $local=$this->text($a['date']??null,10).' '.$this->text($a['time']??null,5);
@@ -76,8 +90,8 @@ final class Board {
         if ($prior) {
             // После потери ответа идентичный повтор безопасен. Другую редакцию не выдаём за сохранённую.
             $item=$this->get($owner,$prior['id']);
-            if ([$prior['title'],$prior['place'],$prior['community'],(int)$prior['starts'],$prior['cover'],$prior['avatar']]
-                !==[$title,$place,$community,$start->getTimestamp(),$cover,$avatar]) $item['draftConflict']=true;
+            if ([$prior['title'],$prior['place'],$prior['community'],(int)$prior['starts'],$prior['cover'],$prior['avatar'],$item['theme']]
+                !==[$title,$place,$community,$start->getTimestamp(),$cover,$avatar,$theme]) $item['draftConflict']=true;
             return $item;
         }
         $now=time();
@@ -86,6 +100,11 @@ final class Board {
         $id=bin2hex(random_bytes(16));
         $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
             VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$community,$cover,$avatar);
+        if ($theme!==null) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (
+                meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, theme TEXT NOT NULL)');
+            $this->query('INSERT INTO tvs_board_themes(meeting_id,theme) VALUES(?,?)',$id,$theme);
+        }
         return $this->get($owner,$id);
     }
     // При откате старый PHP тоже отфильтрует starts=0. Точное время хранится отдельно.
@@ -138,6 +157,9 @@ final class Board {
         $this->query('DELETE FROM tvs_board_reports WHERE member_id=?',$owner);
         $this->stops();
         $this->query("DELETE FROM tvs_board_stops WHERE meeting_id IN ($mine)",$owner);
+        foreach (['tvs_board_hidden','tvs_board_themes'] as $table) {
+            if ($this->hasTable($table)) $this->query("DELETE FROM $table WHERE meeting_id IN ($mine)",$owner);
+        }
         // Чужие жалобы сохраняют номер и причину, но не содержимое публикации и не связь с автором.
         $this->query("DELETE FROM tvs_board_meetings WHERE owner_id=? AND NOT EXISTS
             (SELECT 1 FROM tvs_board_reports WHERE meeting_id=tvs_board_meetings.id)",$owner);
@@ -147,9 +169,9 @@ final class Board {
 
     public function handle(array $a,string $token):array {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        if (!in_array($a['op']??null,['save','stop','stopAll','export','report','interest','queue','decide'],true))
-            return $this->perform($a,$token);
-        $this->db->exec('BEGIN IMMEDIATE');
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide'],true);
+        // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
+        $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
         try {
             $result=$this->perform($a,$token);
             $this->db->exec('COMMIT');
@@ -170,6 +192,11 @@ final class Board {
             $this->reviewSchema();
             return $op==='decide'?$this->decide($a,$viewer):$this->reports($a);
         }
+        if ($op==='publicProfile') return $this->publicProfile($a,$viewer);
+        if ($op==='restoreHidden') {
+            if (!$viewer) throw new ApiError(401,'profile');
+            return $this->restoreHidden($a,$viewer);
+        }
         if ($op==='list' && count($a)!==1) throw new ApiError(400,'fields');
         if ($op==='list') return $this->get($viewer);
         if (in_array($op,['stop','stopAll','export'],true)) {
@@ -183,6 +210,7 @@ final class Board {
         $id=$a['id']??null;
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
         if (in_array($op,['get','avatar','cover'],true)) $this->fields($a,['op','id']);
+        if ($op==='participants') return $this->participants($a,$viewer,$id);
         if ($op==='get') return $this->get($viewer,$id);
         if ($op==='cover'||$op==='avatar') {
             $field=$op==='cover'?'cover':'avatar';
@@ -193,15 +221,13 @@ final class Board {
         if (!$viewer) throw new ApiError(401,'profile');
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
-        $this->fields($a,['op','id','profileId',$op==='interest'?'liked':'reason']);
+        $this->fields($a,$op==='interest'?['op','id','profileId','liked','participate']:['op','id','profileId','reason']);
         $this->get($viewer,$id);
-        if ($op==='interest' && is_bool($a['liked']??null)) {
-            $this->query($a['liked']?'INSERT INTO tvs_board_reactions VALUES(?,?) ON CONFLICT DO NOTHING':
-                'DELETE FROM tvs_board_reactions WHERE meeting_id=? AND member_id=?',$id,$viewer);
-            return $this->get($viewer,$id);
-        }
+        if ($op==='interest') return $this->changeInterest($a,$id,$viewer);
         if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'],true)) {
-            return $this->fileReport($id,$viewer,$a['reason']);
+            $receipt=$this->fileReport($id,$viewer,$a['reason']);
+            $this->hideReported($id,$viewer);
+            return $receipt+['hidden'=>true];
         }
         throw new ApiError(400,'fields');
     }

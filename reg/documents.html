@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-device="xs" data-theme="light" data-radius="high" data-font="inter">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <title>Правила и документы · Тусовка</title>
@@ -7,97 +7,167 @@
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" href="data:,">
   <style>
-    :root {color-scheme:light dark;--page:#f5f5f5;--surface:#fff;--main:#191919;--heading:#111;--muted:#656565;--text:#464646;--rounded:ui-rounded,"SF Pro Rounded","Inter Tight",system-ui,sans-serif}
-    @media(prefers-color-scheme:dark){:root{--page:#0a0a0a;--surface:#191919;--main:#fff;--heading:#fff;--muted:#aaa;--text:#dedede;}}
-    * {box-sizing:border-box}
-    body,h1,h2,h3,p {margin:0}
-    .documents {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
-    #privacy,#licenses {margin-top:20px}
-    #privacy p {max-width:76ch}
-    [id] {scroll-margin-top:32px}
-    body::before,body::after {content:"";position:fixed;inset:0 0 auto;height:24px;pointer-events:none;background:linear-gradient(var(--page),transparent)}
-    body::after {inset:auto 0 0;transform:scaleY(-1)}
-    body {background:var(--page);color:var(--main);font:500 16px/1.45 var(--rounded);letter-spacing:-.005em}
-    main {width:min(calc(100% - 32px),840px);margin:40px auto 64px}
-    header {margin:0 8px 26px}
-    a {color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#aaa49f}
-    a:hover {text-decoration-color:currentColor}
-    h1,h2,h3 {color:var(--heading);font-family:var(--rounded);letter-spacing:-.023em}
-    h1 {margin-top:18px;font-size:32px;line-height:38px;font-weight:710}
-    h2 {font-weight:680;font-size:23px;line-height:28px;margin-bottom:16px}
-    h3 {font-size:17px;line-height:22px;font-weight:650;margin:20px 0 6px}
-    .columns {display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
-    section {border-radius:var(--rounding-32,32px);background:var(--surface);padding:26px 28px;scroll-margin-top:24px}
-    section+section {margin-top:20px}
-    p {color:var(--text);text-wrap:pretty}
-    p+p {margin-top:10px}
-    dl {margin:0}
-    dt {color:var(--muted);font-size:14px;line-height:20px;margin-bottom:3px}
-    dd {margin:0;font-size:18px;line-height:24px;font-weight:610;overflow-wrap:anywhere}
-    dd+dt {margin-top:15px}
-    ul {list-style:none;margin:0;padding:0}
-    li {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0;font-weight:570}
-    li strong {white-space:nowrap;font-size:17px;font-weight:640}
-    html {overflow-wrap:anywhere}
-    .documents a,.top-link {padding:10px 15px;background:var(--surface);border-radius:24px;text-decoration:none;font-size:14px}
-    .documents a:hover,.top-link:hover {text-decoration:underline}
-    header>p {margin:8px 0 18px;color:var(--muted)}
-    h2 {text-wrap:balance}
-    section {position:relative}
-    .columns {margin-bottom:20px}
-    .columns section {margin:0}
-    .points {list-style:disc;padding-left:22px}
-    .points li,.fields li {display:list-item;font-weight:500;color:var(--text);padding:5px 0}
-    .fields {margin:12px 0}
-    .notice,blockquote {border-radius:16px;background:var(--page);margin:14px 0;padding:14px 16px;font-size:15px}
-    .space {display:inline-block;border-bottom:1px solid var(--muted);font-size:14px;color:var(--muted);padding:0 4px}
-    .sign {padding-top:14px}
-    .top-link {display:inline-block;margin-top:16px}
-    a:focus-visible {outline:2px solid currentColor;outline-offset:3px}
-    @media(max-width:850px){.columns{grid-template-columns:1fr}main{max-width:620px;margin-top:28px}section{padding:22px}.documents a{padding:9px 12px}}
+    /* BOX_UI */
+    :root{color-scheme:light dark;overflow-wrap:anywhere}
+    *{box-sizing:border-box}
+    body,h1,h2,h3,p,dd,dl,ul{margin:0}
+    body{background:var(--surface-base-fill-page);color:var(--surface-base-content-strong);font:var(--font-weight-medium) var(--type-body-l-font-size)/var(--type-body-l-line-height) ui-rounded,"SF Pro Rounded","Inter Tight",var(--font-fallback);letter-spacing:var(--type-body-l-letter-spacing)}
+    main{max-width:672px;padding-inline:var(--spacing-16);margin:auto;padding-bottom:calc(var(--spacing-24) + env(safe-area-inset-bottom))}
+    body::after,header::after{content:"";pointer-events:none;position:fixed;inset:auto 0 0;height:var(--size-20);background:linear-gradient(transparent,var(--surface-base-fill-page));z-index:1}
+    header::after{position:absolute;inset:100% 0 auto;transform:scaleY(-1);height:var(--spacing-8)}
+    header{position:sticky;z-index:2;top:0;display:grid;grid-template-columns:var(--size-40) 1fr var(--size-40);align-items:center;min-height:var(--size-76);background:var(--surface-base-fill-page)}
+    header a{display:grid;place-items:center;width:var(--size-40);height:var(--size-40);border-radius:50%}
+    h1,h2{font-weight:var(--font-weight-bold);font-size:var(--type-h4-font-size);line-height:var(--type-h4-line-height);letter-spacing:var(--type-h4-letter-spacing)}
+    h1{text-align:center}
+    h3{font-size:inherit;font-weight:var(--font-weight-semibold);line-height:var(--type-body-l-line-height)}
+    a{color:inherit;text-underline-offset:3px}
+    a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+    svg{width:var(--size-24);height:var(--size-24);flex:none}
+    svg.sprite{position:absolute;width:0;height:0}
+    [id]{scroll-margin-top:var(--size-76)}
+    .group+.group{margin-top:var(--spacing-24)}
+    .stack{margin-top:var(--spacing-8);padding-block:var(--spacing-4);background:var(--surface-base-fill-raised);border-radius:var(--rounding-26)}
+    .action,.button{display:flex;align-items:center;gap:var(--spacing-12);padding-inline:var(--spacing-16);min-height:var(--size-52);font-weight:var(--font-weight-semibold);text-decoration:none;border-radius:var(--rounding-22)}
+    .action span{flex:1}
+    .action svg:last-child{width:var(--size-20);height:var(--size-20);color:var(--surface-base-content-muted)}
+    .button{justify-content:center;min-height:var(--size-60);background:var(--surface-base-fill-layer-subtle);border-radius:var(--size-60)}
+    @media(hover:hover){:is(.button,.action,header a):hover{box-shadow:inset 0 0 0 100vmax var(--surface-base-border-subtle)}}
+    :is(.button,.action,header a):active{box-shadow:inset 0 0 0 100vmax var(--surface-base-border-default)}
+    #licenses h3,.caption,dt,#complaints p{color:var(--surface-base-content-muted)}
+    #licenses h3,.caption{margin-top:var(--spacing-12)}
+    .caption,.space,dt{font-size:var(--type-body-m-font-size);line-height:var(--type-body-m-line-height)}
+    .caption p+p{margin-top:var(--spacing-8)}
+    main>section{background:var(--surface-base-fill-raised);padding:var(--spacing-20);border-radius:var(--rounding-26);line-height:1.5}
+    section h3,dd+dt{margin-top:var(--spacing-16)}
+    section p,section dl,section ul{margin-top:var(--spacing-8)}
+    ul{padding-left:var(--spacing-20)}
+    .fields{padding:0;list-style:none}
+    .fields li,.points li{padding-block:var(--spacing-4)}
+    .notice,blockquote{background:var(--surface-base-fill-page);margin:var(--spacing-12) 0;padding:var(--spacing-16);border-radius:var(--rounding-16)}
+    .space{display:inline-block;max-width:100%;border-bottom:1px solid currentColor;padding-inline:var(--spacing-4)}
+    .sign{padding-top:var(--spacing-12)}
+    pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+    #complaints{background:transparent;padding:0;line-height:inherit}
+    .empty{text-align:center;padding-block:var(--spacing-12) var(--spacing-16)}
+    .empty span{display:block;font-size:64px;line-height:76px}
+    .empty h2{margin-top:var(--spacing-12);font-size:var(--type-h3-font-size);line-height:var(--type-h3-line-height)}
+    .empty p{margin-top:var(--spacing-8)}
+    #complaints .stack,.contact{margin-top:var(--spacing-12)}
+    .contact{padding:var(--spacing-20);background:var(--surface-base-fill-raised);border-radius:var(--rounding-26)}
+    .contact .button{margin-top:var(--spacing-8)}
+    .back,.support-title{display:none}
+    @supports selector(:has(*)){
+      main>section:not(:target):not(:has(:target)),main:has(>section:target,>section :target) :is(nav,.home){display:none}
+      main:has(>section:target,>section :target) .back{display:grid}
+      main:has(>#complaints:target) .support-title{display:block}
+      main:has(>#complaints:target) .title{display:none}
+    }
     @media print{
-      :root {color-scheme:light;--main:#111;--surface:white;--page:white;--heading:black;--text:#222;--muted:#444}
-      main,section {width:100%;max-width:none;margin:0;padding:0}
-      header,body:before,body:after,.top-link {display:none}
-      main:has(>.blank:target)>:not(.blank:target){display:none}
-      body {font:11pt/1.35 system-ui,sans-serif}
-      h2,h3{break-after:avoid}p,li,.sign{break-inside:avoid}
-      .space {min-width:40mm;padding-top:10px}
+      :root{color-scheme:light}
+      body,main>section,.notice,blockquote{background:white;color:black}
+      body::after,header,nav{display:none}
+      main,main>section{max-width:none;padding:0}
+      .blank{break-before:page}
+      .blank:target{break-before:auto}
+      .fields li,.sign,blockquote{break-inside:avoid}
+      .space{min-width:8em}
     }
   </style>
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-alt-arrow-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m15 5l-6 7l6 7"/></symbol>
+  <symbol id="icon-shield-check" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M3.378 5.082C3 5.62 3 7.22 3 10.417v1.574c0 5.638 4.239 8.375 6.899 9.536c.721.315 1.082.473 2.101.473c1.02 0 1.38-.158 2.101-.473C16.761 20.365 21 17.63 21 11.991v-1.574c0-3.198 0-4.797-.378-5.335c-.377-.537-1.88-1.052-4.887-2.081l-.573-.196C13.595 2.268 12.812 2 12 2s-1.595.268-3.162.805L8.265 3c-3.007 1.03-4.51 1.545-4.887 2.082M15.06 10.5a.75.75 0 0 0-1.12-.999l-3.011 3.374l-.87-.974a.75.75 0 0 0-1.118 1l1.428 1.6a.75.75 0 0 0 1.119 0z" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-alt-arrow-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m9 5l6 7l-6 7"/></symbol>
+  <symbol id="icon-document-text" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4.172 3.172C3 4.343 3 6.229 3 10v4c0 3.771 0 5.657 1.172 6.828S7.229 22 11 22h2c3.771 0 5.657 0 6.828-1.172S21 17.771 21 14v-4c0-3.771 0-5.657-1.172-6.828S16.771 2 13 2h-2C7.229 2 5.343 2 4.172 3.172M7.25 8A.75.75 0 0 1 8 7.25h8a.75.75 0 0 1 0 1.5H8A.75.75 0 0 1 7.25 8m0 4a.75.75 0 0 1 .75-.75h8a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75M8 15.25a.75.75 0 0 0 0 1.5h5a.75.75 0 0 0 0-1.5z" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-info-circle" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12S6.477 2 12 2s10 4.477 10 10m-10 5.75a.75.75 0 0 0 .75-.75v-6a.75.75 0 0 0-1.5 0v6c0 .414.336.75.75.75M12 7a1 1 0 1 1 0 2a1 1 0 0 1 0-2" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-danger-triangle" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5.312 10.762C8.23 5.587 9.689 3 12 3s3.77 2.587 6.688 7.762l.364.644c2.425 4.3 3.638 6.45 2.542 8.022S17.786 21 12.364 21h-.728c-5.422 0-8.134 0-9.23-1.572s.117-3.722 2.542-8.022zM12 7.25a.75.75 0 0 1 .75.75v5a.75.75 0 0 1-1.5 0V8a.75.75 0 0 1 .75-.75M12 17a1 1 0 1 0 0-2a1 1 0 0 0 0 2" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-letter" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M3.172 5.172C2 6.343 2 8.229 2 12s0 5.657 1.172 6.828S6.229 20 10 20h4c3.771 0 5.657 0 6.828-1.172S22 15.771 22 12s0-5.657-1.172-6.828S17.771 4 14 4h-4C6.229 4 4.343 4 3.172 5.172M18.576 7.52a.75.75 0 0 1-.096 1.056l-2.196 1.83c-.887.74-1.605 1.338-2.24 1.746c-.66.425-1.303.693-2.044.693s-1.384-.269-2.045-.693c-.634-.408-1.352-1.007-2.239-1.745L5.52 8.577a.75.75 0 0 1 .96-1.153l2.16 1.799c.933.777 1.58 1.315 2.128 1.667c.529.34.888.455 1.233.455s.704-.114 1.233-.455c.547-.352 1.195-.89 2.128-1.667l2.159-1.8a.75.75 0 0 1 1.056.097" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-eye-closed" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M1.606 6.08a1 1 0 0 1 1.313.526L2 7l.92-.394v-.001l.003.009l.021.045l.094.194c.086.172.219.424.4.729a13.4 13.4 0 0 0 1.67 2.237a12 12 0 0 0 .59.592C7.18 11.8 9.251 13 12 13a8.7 8.7 0 0 0 3.22-.602c1.227-.483 2.254-1.21 3.096-1.998a13 13 0 0 0 2.733-3.725l.027-.058l.005-.011a1 1 0 0 1 1.838.788L22 7l.92.394l-.003.005l-.004.008l-.011.026l-.04.087a14 14 0 0 1-.741 1.348a15.4 15.4 0 0 1-1.711 2.256l.797.797a1 1 0 0 1-1.414 1.415l-.84-.84a12 12 0 0 1-1.897 1.256l.782 1.202a1 1 0 1 1-1.676 1.091l-.986-1.514c-.679.208-1.404.355-2.176.424V16.5a1 1 0 0 1-2 0v-1.544c-.775-.07-1.5-.217-2.177-.425l-.985 1.514a1 1 0 0 1-1.676-1.09l.782-1.203c-.7-.37-1.332-.8-1.897-1.257l-.84.84a1 1 0 0 1-1.414-1.414l.797-.797a15.4 15.4 0 0 1-1.87-2.519a14 14 0 0 1-.591-1.107l-.033-.072l-.01-.021l-.002-.007l-.001-.002v-.001C1.08 7.395 1.08 7.394 2 7l-.919.395a1 1 0 0 1 .525-1.314" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-user" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="6" r="4"/><path d="M20 17.5c0 2.485 0 4.5-8 4.5s-8-2.015-8-4.5S7.582 13 12 13s8 2.015 8 4.5"/></g></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2.07 5.258C2 5.626 2 6.068 2 6.95V14c0 3.771 0 5.657 1.172 6.828S6.229 22 10 22h4c3.771 0 5.657 0 6.828-1.172S22 17.771 22 14v-2.202c0-2.632 0-3.949-.77-4.804a3 3 0 0 0-.224-.225C20.151 6 18.834 6 16.202 6h-.374c-1.153 0-1.73 0-2.268-.153a4 4 0 0 1-.848-.352C12.224 5.224 11.816 4.815 11 4l-.55-.55c-.274-.274-.41-.41-.554-.53a4 4 0 0 0-2.18-.903C7.53 2 7.336 2 6.95 2c-.883 0-1.324 0-1.692.07A4 4 0 0 0 2.07 5.257M12.25 10a.75.75 0 0 1 .75-.75h5a.75.75 0 0 1 0 1.5h-5a.75.75 0 0 1-.75-.75" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-undo-left" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M7.53 3.47a.75.75 0 0 1 0 1.06L5.81 6.25h9.226c.904 0 1.633 0 2.222.053c.606.055 1.136.172 1.617.45a3.75 3.75 0 0 1 1.373 1.372c.277.481.394 1.011.449 1.617c.053.589.053 1.318.053 2.222v.072c0 .904 0 1.633-.053 2.222c-.055.606-.171 1.136-.45 1.617a3.75 3.75 0 0 1-1.372 1.373c-.481.277-1.011.394-1.617.449c-.589.053-1.318.053-2.222.053H8a.75.75 0 0 1 0-1.5h7c.948 0 1.61 0 2.122-.047c.503-.046.788-.13 1.003-.254a2.25 2.25 0 0 0 .824-.824c.124-.215.208-.5.254-1.003c.046-.512.047-1.174.047-2.122s0-1.61-.047-2.122c-.046-.503-.13-.788-.254-1.003a2.25 2.25 0 0 0-.824-.824c-.215-.124-.5-.208-1.003-.254c-.512-.046-1.174-.047-2.122-.047H5.81l1.72 1.72a.75.75 0 1 1-1.06 1.06l-3-3a.75.75 0 0 1 0-1.06l3-3a.75.75 0 0 1 1.06 0" clip-rule="evenodd"/></symbol>
+  <symbol id="icon-widget-2" viewBox="0 0 24 24"><g fill="currentColor"><path fill-rule="evenodd" d="M2 6.634a4.634 4.634 0 1 1 9.268 0a4.634 4.634 0 0 1-9.268 0m10.732 10.732a4.634 4.634 0 1 1 9.268 0a4.634 4.634 0 0 1-9.268 0" clip-rule="evenodd"/><path d="M2 17.5c0-2.121 0-3.182.659-3.841S4.379 13 6.5 13s3.182 0 3.841.659S11 15.379 11 17.5s0 3.182-.659 3.841S8.621 22 6.5 22s-3.182 0-3.841-.659S2 19.621 2 17.5m11-11c0-2.121 0-3.182.659-3.841S15.379 2 17.5 2s3.182 0 3.841.659S22 4.379 22 6.5s0 3.182-.659 3.841S19.621 11 17.5 11s-3.182 0-3.841-.659S13 8.621 13 6.5"/></g></symbol>
+  <symbol id="icon-text" viewBox="0 0 24 24"><g fill="currentColor"><path fill-rule="evenodd" d="M7.934 2h8.132c.886 0 1.65 0 2.262.082c.655.088 1.284.287 1.793.797c.51.51.709 1.138.797 1.793C21 5.284 21 6.048 21 6.934V7.95a1 1 0 1 1-2 0V7c0-.971-.002-1.599-.064-2.061c-.059-.434-.153-.57-.229-.646s-.212-.17-.646-.229C17.6 4.002 16.971 4 16 4h-3v17a1 1 0 1 1-2 0V4H8c-.971 0-1.599.002-2.061.064c-.434.059-.57.153-.646.229s-.17.212-.229.646C5.002 5.4 5 6.029 5 7v.95a1 1 0 1 1-2 0V6.934c0-.886 0-1.65.082-2.262c.088-.655.287-1.284.797-1.793c.51-.51 1.138-.709 1.793-.797C6.284 2 7.048 2 7.934 2" clip-rule="evenodd"/><path d="M17 20a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></g></symbol>
+  <symbol id="icon-code" viewBox="0 0 24 24"><path fill="currentColor" d="M14.18 4.276a.75.75 0 0 1 .531.918l-3.973 14.83a.75.75 0 0 1-1.45-.389l3.974-14.83a.75.75 0 0 1 .919-.53m2.262 3.053a.75.75 0 0 1 1.059-.056l1.737 1.564c.737.662 1.347 1.212 1.767 1.71c.44.525.754 1.088.754 1.784c0 .695-.313 1.258-.754 1.782c-.42.499-1.03 1.049-1.767 1.711l-1.737 1.564a.75.75 0 0 1-1.004-1.115l1.697-1.527c.788-.709 1.319-1.19 1.663-1.598c.33-.393.402-.622.402-.818s-.072-.424-.402-.817c-.344-.409-.875-.89-1.663-1.598l-1.697-1.527a.75.75 0 0 1-.056-1.06m-8.94 1.06a.75.75 0 1 0-1.004-1.115L4.761 8.836c-.737.662-1.347 1.212-1.767 1.71c-.44.525-.754 1.088-.754 1.784c0 .695.313 1.258.754 1.782c.42.499 1.03 1.049 1.767 1.711l1.737 1.564a.75.75 0 0 0 1.004-1.115l-1.697-1.527c-.788-.709-1.319-1.19-1.663-1.598c-.33-.393-.402-.622-.402-.818s.072-.424.402-.817c.344-.409.875-.89 1.663-1.598z"/></symbol>
+  <symbol id="icon-qr-code" viewBox="0 0 24 24"><g fill="currentColor"><path fill-rule="evenodd" d="M16.525 2h.068c.884 0 1.597 0 2.17.055c.592.056 1.108.175 1.571.459c.47.288.864.682 1.152 1.152c.284.463.403.979.46 1.57C22 5.81 22 6.524 22 7.407v.07c0 .58 0 1.064-.037 1.458c-.04.412-.124.795-.34 1.147c-.21.344-.5.633-.844.844c-.352.216-.736.3-1.147.34c-.394.037-.879.037-1.46.037h-1.104c-.836 0-1.533 0-2.086-.074c-.584-.079-1.111-.251-1.535-.675s-.596-.95-.675-1.535c-.074-.553-.074-1.25-.074-2.086V5.827c0-.58 0-1.065.037-1.459c.04-.411.124-.795.34-1.146c.21-.345.5-.634.844-.845c.352-.216.735-.3 1.147-.34C15.459 2 15.944 2 16.525 2m.824 5.814c-.48 0-.72 0-.889-.12a.7.7 0 0 1-.154-.154c-.12-.17-.12-.41-.12-.889s0-.719.12-.888a.7.7 0 0 1 .154-.155c.17-.12.41-.12.889-.12s.719 0 .888.12q.09.065.155.155c.12.169.12.409.12.888s0 .72-.12.889a.7.7 0 0 1-.155.154c-.169.12-.409.12-.888.12M10.08 2.377c-.35-.216-.734-.3-1.146-.34C8.54 2 8.056 2 7.475 2h-.068c-.884 0-1.597 0-2.17.055c-.592.056-1.108.175-1.571.459c-.47.288-.864.682-1.152 1.152c-.284.463-.403.979-.46 1.57C2 5.81 2 6.524 2 7.407v.07c0 .58 0 1.064.037 1.458c.04.412.124.795.34 1.147c.21.344.5.633.845.844c.351.216.735.3 1.146.34c.394.037.878.037 1.46.037h1.104c.836 0 1.533 0 2.086-.074c.584-.079 1.111-.251 1.535-.675s.596-.95.675-1.535c.074-.553.074-1.25.074-2.086V5.827c0-.58 0-1.065-.037-1.459c-.04-.411-.124-.795-.34-1.146a2.56 2.56 0 0 0-.844-.845M5.764 7.694c.169.12.409.12.888.12s.72 0 .889-.12a.7.7 0 0 0 .154-.154c.12-.17.12-.41.12-.889s0-.719-.12-.888a.7.7 0 0 0-.154-.155c-.17-.12-.41-.12-.889-.12s-.719 0-.888.12a.7.7 0 0 0-.155.155c-.12.169-.12.409-.12.888s0 .72.12.889a.7.7 0 0 0 .155.154m3.254 5.078c.584.079 1.111.251 1.535.675s.596.95.675 1.535c.074.553.074 1.25.074 2.086v1.105c0 .58 0 1.065-.037 1.459c-.04.411-.124.795-.34 1.146c-.21.345-.5.634-.844.845c-.352.216-.735.3-1.147.34C8.54 22 8.056 22 7.475 22h-.068c-.884 0-1.597 0-2.17-.055c-.592-.056-1.108-.175-1.571-.459a3.5 3.5 0 0 1-1.152-1.152c-.284-.463-.403-.979-.46-1.57C2 18.19 2 17.477 2 16.594v-.07c0-.58 0-1.065.037-1.458c.04-.412.124-.795.34-1.147c.21-.344.5-.633.845-.844c.351-.216.735-.3 1.146-.34c.394-.037.878-.037 1.46-.037h1.104c.836 0 1.533 0 2.086.074m-2.367 5.74c-.48 0-.719 0-.888-.12a.7.7 0 0 1-.155-.155c-.12-.169-.12-.409-.12-.888s0-.72.12-.889a.7.7 0 0 1 .155-.154c.169-.12.409-.12.888-.12s.72 0 .889.12q.09.065.154.154c.12.17.12.41.12.889s0 .719-.12.888a.7.7 0 0 1-.154.155c-.17.12-.41.12-.889.12" clip-rule="evenodd"/><path d="M12.698 16.616v.035h1.395c0-.668 0-1.116.036-1.458c.033-.33.093-.482.16-.583a1.2 1.2 0 0 1 .32-.321c.102-.067.254-.127.584-.16c.342-.035.79-.036 1.458-.036h1.86v-1.395h-1.895c-.623 0-1.143 0-1.564.042c-.44.045-.849.143-1.217.389c-.28.186-.52.426-.706.706c-.246.368-.344.777-.389 1.217c-.042.42-.042.94-.042 1.564M22 18.535v-.023h-1.395c0 .443 0 .74-.016.97c-.016.224-.043.333-.073.405a1.16 1.16 0 0 1-.63.63c-.07.029-.18.056-.404.072c-.23.015-.527.016-.97.016h-1.86V22h1.883c.414 0 .759 0 1.042-.02a2.6 2.6 0 0 0 .844-.175a2.56 2.56 0 0 0 1.384-1.384c.112-.27.156-.549.176-.844c.019-.283.019-.628.019-1.042m-7.907 2.767a.698.698 0 1 1-1.395 0v-2.79h1.395zm7.209-8.604a.7.7 0 0 0-.697.697v3.256H22v-3.256a.7.7 0 0 0-.698-.697m-5.226 3.919c-.076.184-.076.417-.076.883s0 .699.076.883a1 1 0 0 0 .541.54c.184.077.417.077.883.077s.699 0 .883-.076a1 1 0 0 0 .54-.541c.077-.184.077-.417.077-.883s0-.699-.076-.883a1 1 0 0 0-.541-.54C18.199 16 17.966 16 17.5 16s-.699 0-.883.076a1 1 0 0 0-.54.541"/></g></symbol>
+</svg>
 <main>
-  <header id="contents">
-    <a href="/">Вернуться к встречам</a>
-    <h1>Правила и документы</h1>
-    <p>«Тусовка» · Якутск · Редакция от 29 декабря 2026 года · № 4</p>
-    <nav class="documents" aria-label="Разделы документов">
-      <a href="#agreement">Соглашение</a><a href="#rules">Правила сообщества</a>
-      <a href="#privacy">Конфиденциальность</a><a href="#processing">Обработка данных</a>
-      <a href="#distribution">Распространение данных</a><a href="#image">Использование изображения</a>
-      <a href="#removal">Удаление и отзыв</a><a href="#complaints">Жалобы и авторские права</a>
-      <a href="#recommendations">Правила рекомендаций</a><a href="#seller">Реквизиты</a>
-      <a href="#tariffs">Услуги</a><a href="#licenses">Лицензии</a>
-    </nav>
+  <header>
+    <a class="home" href="/" aria-label="К встречам"><svg aria-hidden="true"><use href="#icon-alt-arrow-left"/></svg></a>
+    <a class="back" href="#contents" aria-label="К разделам"><svg aria-hidden="true"><use href="#icon-alt-arrow-left"/></svg></a>
+    <h1><span class="title">Правила и документы</span><span class="support-title">Сообщить о нарушении</span></h1>
   </header>
-  <div class="columns">
-      <section aria-labelledby="seller">
-        <h2 id="seller">Реквизиты</h2>
-        <dl>
-          <dt>Самозанятый</dt><dd>__NAME__</dd>
-          <dt>ИНН</dt><dd>__INN__</dd>
-          <dt>Электронная почта</dt><dd><a href="mailto:__EMAIL__">__EMAIL__</a></dd>
-        </dl>
-      </section>
-      <section id="tariffs" aria-labelledby="prices">
-        <h2 id="prices">Услуги</h2>
-        <ul>
-          <li>Публикация встречи <strong>Бесплатно</strong></li>
-        </ul>
-      </section>
+  <nav id="contents" aria-label="Разделы документов">
+    <div class="group">
+      <h2>О сервисе</h2>
+      <div class="stack">
+        <a class="action" href="#rules"><svg aria-hidden="true"><use href="#icon-shield-check"/></svg><span>Правила сообщества</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#agreement"><svg aria-hidden="true"><use href="#icon-document-text"/></svg><span>Пользовательское соглашение</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#recommendations"><svg aria-hidden="true"><use href="#icon-info-circle"/></svg><span>Как работают рекомендации</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Помощь и контакты</h2>
+      <div class="stack">
+        <a class="action" href="#complaints"><svg aria-hidden="true"><use href="#icon-danger-triangle"/></svg><span>Сообщить о нарушении</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#seller"><svg aria-hidden="true"><use href="#icon-letter"/></svg><span>Реквизиты и услуги</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Данные и согласия</h2>
+      <div class="stack">
+        <a class="action" href="#privacy"><svg aria-hidden="true"><use href="#icon-eye-closed"/></svg><span>Конфиденциальность</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#processing"><svg aria-hidden="true"><use href="#icon-user"/></svg><span>Обработка данных</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#distribution"><svg aria-hidden="true"><use href="#icon-folder"/></svg><span>Распространение данных</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#image"><svg aria-hidden="true"><use href="#icon-user"/></svg><span>Использование изображения</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#removal"><svg aria-hidden="true"><use href="#icon-undo-left"/></svg><span>Как отозвать согласие</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+    </div>
+    <div class="group" id="licenses">
+      <h2>Лицензии</h2>
+      <h3>Интерфейс и шрифты</h3>
+      <div class="stack">
+        <a class="action" href="#Box-UI-LICENSE"><svg aria-hidden="true"><use href="#icon-widget-2"/></svg><span>Box UI и Solar</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#Inter-LICENSE"><svg aria-hidden="true"><use href="#icon-text"/></svg><span>Inter и Inter Tight</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+        <a class="action" href="#React-LICENSE"><svg aria-hidden="true"><use href="#icon-code"/></svg><span>React, React DOM и Scheduler</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+      <h3>Приглашения</h3>
+      <div class="stack">
+        <a class="action" href="#QR-LICENSE"><svg aria-hidden="true"><use href="#icon-qr-code"/></svg><span>QR Code Generator</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+      <div class="caption">
+        <p>Solar · 480 Design · CC BY 4.0<br>Inter · The Inter Project Authors · SIL OFL 1.1<br>QR Code Generator · Kazuhiko Arase · MIT</p>
+      </div>
+    </div>
+  </nav>
+<section id="complaints">
+  <div class="empty">
+    <span aria-hidden="true">📨</span>
+    <h2>Куда обратиться?</h2>
+    <p>Выбери способ обращения.</p>
   </div>
-
+      <div class="stack">
+        <a class="action" href="#report"><svg aria-hidden="true"><use href="#icon-danger-triangle"/></svg><span>Пожаловаться на встречу</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
+      </div>
+  <div class="contact">
+    <h2>Написать оператору</h2>
+    <p>Пришли ссылку на встречу и опиши, что произошло.</p>
+    <a class="button" href="mailto:__EMAIL__">Написать на почту</a>
+  </div>
+</section>
+<section id="seller">
+  <h2>Реквизиты и услуги</h2>
+  <dl>
+    <dt>Самозанятый</dt><dd>__NAME__</dd>
+    <dt>ИНН</dt><dd>__INN__</dd>
+    <dt>Электронная почта</dt><dd><a href="mailto:__EMAIL__">__EMAIL__</a></dd>
+  </dl>
+  <h3 id="tariffs">Услуги</h3>
+  <p>Публикация встречи <strong>Бесплатно</strong></p>
+  <p>«Тусовка» — независимый проект. Названия учебных заведений служат для выбора ленты и не означают их участия.</p>
+  <p class="caption">«Тусовка» · Якутск · Редакция от 29 декабря 2026 года · № 5</p>
+</section>
 <section id="agreement" aria-labelledby="terms">
   <h2 id="terms">Пользовательское соглашение</h2>
   <p>«Тусовка» — бесплатная афиша встреч в Якутске. Сайт ведёт самозанятый __NAME__. <a href="#seller">Реквизиты и контакты</a>. Встречи проводят сами организаторы. Сайт не проверяет личность каждого участника и не гарантирует, что встреча состоится.</p>
@@ -108,6 +178,8 @@
   <p>Встречу видят все, в том числе посетители без профиля. Если вы начали как гость, после входа и завершения создания профиля начатая публикация может завершиться автоматически. До нажатия «Опубликовать» проверьте текст, время, место и изображения.</p>
   <p>В открытой карточке видны имя или псевдоним, эмодзи, добавленный к публикации аватар и сведения о встрече. Ссылку и изображение карточки могут сохранить другие люди. Почта для входа в карточке не показывается. Время указано по Якутску. Через 30 минут после начала встреча исчезает из ленты.</p>
   <p>Не размещайте сведения и материалы, для которых у вас нет прав или необходимых разрешений. Публикуйте только то, что готовы показать всем. Соблюдайте <a href="#rules">правила сообщества</a>. Права на материалы остаются у их правообладателей. В пределах имеющихся у вас прав вы разрешаете безвозмездно показывать материалы на сайте, изменять их размер и формировать изображение карточки для обмена в течение срока показа. Использование в рекламе требует отдельного разрешения.</p>
+  <h3>Участие во встречах</h3>
+  <p>После нажатия «Я бы пошёл» в списке участников всем видны ваши имя или псевдоним, эмодзи и ссылка на открытый профиль. Фотография показывается только из уже открытой публикации с вашим аватаром. Почта и непубличное фото в список не попадают. При отмене участия ваша строка исчезает из списка. Прежние анонимные отклики учитываются только в счётчике.</p>
   <h3>Обращения и ограничения</h3>
   <p>Доступ к материалам, нарушающим закон или правила, может быть ограничен. Если вы не согласны с решением, <a href="#complaints">напишите оператору</a>. Для прекращения показа своей встречи или удаления профиля используйте <a href="#removal">инструкцию</a>. Соглашение не ограничивает права, предоставленные законом.</p>
 </section>
@@ -130,14 +202,15 @@
   <h2>Политика конфиденциальности</h2>
   <p>Оператор персональных данных на сайте «Тусовка» — __NAME__, самозанятый. Обратиться можно по адресу <a href="mailto:__EMAIL__">__EMAIL__</a>. Политика касается посетителей, участников, авторов и людей, направляющих обращения.</p>
   <h3>Вход и работа профиля</h3>
-  <p>При запросе кода сервис обрабатывает почту и сетевой адрес. Почта передаётся службе доставки писем. В базе приложения для проверки входа используются защищённые контрольные значения адреса и кода. Код действует пять минут. Для защиты от злоупотреблений используются время, назначение и количество запросов, контрольные значения почты и IP-адреса.</p>
+  <p>При запросе кода сервис обрабатывает почту и сетевой адрес. Почта передаётся службе доставки писем. Если вы укажете иностранный адрес, зарубежная почтовая служба может обрабатывать адрес и письмо с кодом за пределами России. В базе приложения для проверки входа используются защищённые контрольные значения адреса и кода. Код действует пять минут. Для защиты от злоупотреблений используются время, назначение и количество запросов, контрольные значения почты и IP-адреса.</p>
   <p>Профиль содержит внутренний идентификатор, имя или псевдоним и эмодзи. При регистрации записываются время и версии принятых документов. Эти записи нужны для подтверждения выбора пользователя. Сервисные письма содержат коды входа. Рекламная рассылка не предусмотрена.</p>
   <h3>Фото профиля</h3>
   <p>Фото профиля необязательно. При сохранении профиля с фотографией уменьшенная копия сохраняется на сервере в России вместе с идентификатором профиля, временем сохранения и версией политики. После входа в тот же профиль фото доступно владельцу на всех его устройствах. Само сохранение фото не разрешает его публичный показ.</p>
   <p>Чтобы убрать фото с других устройств, удалите его в редакторе профиля и сохраните изменения. При удалении или замене фото либо удалении профиля прежний снимок удаляется из рабочей базы. Копии могут оставаться в защищённых резервных архивах до окончания их хранения. Показ фото в новых встречах разрешается отдельно на каждом устройстве. Уже опубликованные карточки не меняются.</p>
   <h3>Встречи, отклики и обращения</h3>
   <p>При публикации сохраняются связь с профилем, идентификаторы, текст, место, дата, время, лента, время создания, прикреплённая картинка и переданный с публикацией аватар. Карточка, сведения об авторе и изображения открыты для просмотра без входа. Имя и эмодзи берутся из профиля. Их изменение может отразиться на ранее созданных карточках. Фотографии не служат для распознавания личности.</p>
-  <p>Отклики и жалобы связаны с профилем и встречей. Другим посетителям показывается количество откликов, без списка имён. В жалобе сохраняются причина и время. Для ответа по почте обрабатываются адрес отправителя, его обращение и предоставленные материалы. Не присылайте лишние данные.</p>
+  <p>Отклики и жалобы связаны с профилем и встречей. Для новых публичных откликов сохраняются также время, публичный идентификатор и версия политики. После нажатия «Я бы пошёл» список участников доступен без входа. В нём видны имя или псевдоним, эмодзи, ссылка на открытый профиль и аватар из активной открытой публикации, если он есть. В открытом профиле видны активные встречи автора. Непубличное фото профиля и почта для входа не раскрываются. При отмене участия строка исчезает из списка. Старые анонимные отклики учитываются в счётчике без показа имени.</p>
+  <p>В жалобе сохраняются причина и время. Сервис запоминает, какие встречи вы скрыли при отправке жалобы. Для ответа по почте обрабатываются адрес отправителя, его обращение и предоставленные материалы. Не присылайте лишние данные.</p>
   <h3>Основания и действия с данными</h3>
   <p>Для входа и оказания запрошенных услуг используются основания заключения и исполнения соглашения. Для защиты от злоупотреблений и рассмотрения жалоб учитываются законные интересы оператора и других людей при соблюдении ваших прав. Запросы о персональных данных обрабатываются также во исполнение закона. Когда основанием служит согласие, оно оформляется отдельно и может быть отозвано.</p>
   <p>Сайт автоматически собирает, записывает, систематизирует, накапливает, хранит, уточняет, извлекает и использует данные. Передача и открытый показ относятся к указанным выше целям. При рассмотрении обращений оператор может работать с данными вручную, ограничивать доступ, исправлять, удалять или уничтожать записи при наличии оснований.</p>
@@ -203,12 +276,11 @@
 </section>
 <section id="removal">
   <h2>Удаление данных и отзыв согласия</h2>
-  <h3>Что можно сделать в профиле</h3>
-  <p>Чтобы снять свою встречу, откройте её и выберите «…» → «Прекратить показ». Для всех активных встреч откройте «Профиль» → «…» → «Мои данные» → «Снять все встречи». После подтверждения карточки и фотографии недоступны по ссылке. Записи сохраняются в базе. Вернуть их в ленту нельзя.</p>
+  <h3>Что можно сделать на сайте</h3>
+  <p>Чтобы снять свою встречу, откройте её и выберите «…» → «Прекратить показ». После подтверждения карточка и её фотографии недоступны по ссылке. Записи сохраняются в базе. Вернуть их в ленту нельзя.</p>
   <p>Новое фото появится на всех устройствах после сохранения профиля. Если старое фото осталось в одном браузере, откройте в нём «Изменить профиль» и сохраните изменения. Чтобы удалить снимок из профиля на всех устройствах, нажмите крестик на фото и сохраните профиль.</p>
   <p>При выборе нового фото профиля отдельно отметьте, если хотите показывать его в будущих встречах с этого устройства. Изменить выбор можно через «Изменить профиль». Чтобы скрыть фото на старой карточке, прекратите её показ.</p>
-  <p>В разделе «Мои данные» можно скачать файл JSON с данными профиля, встреч, откликов, своих жалоб и отметок о документах. Фотографии в файл не входят. За дополнительными сведениями можно обратиться к оператору.</p>
-  <p>Для удаления профиля выберите «Удалить профиль», укажите почту профиля и подтвердите действие отдельным кодом из письма. Вход завершится на всех устройствах. Из рабочей базы удалятся профиль, содержимое встреч, фотографии, отклики, ваши жалобы и отметки о документах. Чужие жалобы сохранятся без связи с вашим профилем. Записи об отправках кодов очищаются в порядке, указанном в политике.</p>
+  <p>Чтобы получить копию своих данных, снять все встречи или удалить профиль, обратитесь по почте к оператору. При удалении профиля вход завершается на всех устройствах. Из рабочей базы удаляются профиль, содержимое встреч, фотографии, отклики, ваши жалобы и отметки о документах. Чужие жалобы сохраняются без связи с вашим профилем. Записи об отправках кодов очищаются в порядке, указанном в политике.</p>
   <p>Серверное фото профиля удаляется вместе с профилем. Чтобы убрать прежние локальные копии на других устройствах, очистите на них данные сайта. Снятие встречи и удаление профиля не стирают ранее сохранённые другими людьми копии или резервные копии хостинга.</p>
   <h3>Обращение к оператору без входа</h3>
   <p>Напишите на <a href="mailto:__EMAIL__">__EMAIL__</a>. Это можно сделать без входа и без профиля, в том числе если ваше фото или адрес разместил кто-то другой. Для вопросов о собственном профиле по возможности используйте связанную с ним почту.</p>
@@ -219,9 +291,9 @@
   <p>Согласие на распространение прекращает действовать с момента поступления соответствующего требования оператору. Другие запросы обрабатываются по правилам, установленным законом для каждого вида обращения. Для доступа к данным или удаления профиля оператор может запросить необходимые сведения для проверки полномочий заявителя.</p>
   <p>Выход из профиля завершает сеанс. Исчезновение встречи из ленты, очистка браузера и выход из профиля не удаляют записи из базы. Удаление с сайта не стирает копии, которые посетители сохранили ранее. Если часть данных нужно сохранять по закону, обработка ограничивается соответствующей целью.</p>
 </section>
-<section id="complaints">
+<section id="report">
   <h2>Жалобы и авторские права</h2>
-  <p>Чтобы пожаловаться на встречу, откройте меню «…» в карточке и выберите причину жалобы. Для этого нужен профиль. После отправки появится номер обращения. Карточка скроется у вас до перезагрузки страницы или возврата скрытых встреч. Для других людей она может оставаться видимой.</p>
+  <p>Чтобы пожаловаться на встречу, откройте меню «…» в карточке, нажмите «Пожаловаться» и выберите причину жалобы. Для этого нужен профиль. После отправки появится номер обращения. Карточка скроется у вас до возврата скрытых встреч. Для других людей она может оставаться видимой.</p>
   <p>Сохраните номер обращения. Чтобы узнать результат проверки, напишите оператору по указанной ниже почте и укажите этот номер. Повторная жалоба на ту же встречу получает прежний номер. В течение часа можно подать до 20 новых жалоб.</p>
   <p>Модератор проверяет причину жалобы и доступную карточку, затем оставляет встречу в ленте или прекращает её показ для всех. Если показ уже завершился, обращение можно закрыть без повторного открытия встречи. В истории сохраняются результат и время решения. Имя и почта заявителя в очереди и карточке встречи не показываются.</p>
   <p>Без аккаунта, при срочной проблеме или для пересмотра решения напишите на <a href="mailto:__EMAIL__">__EMAIL__</a>. Укажите ссылку, суть нарушения, способ связи и номер жалобы, если он есть. Приложите только необходимые доказательства. Не публикуйте их в ленте. Для личных сведений можно использовать <a href="#removal">требование о прекращении распространения</a>.</p>
@@ -237,16 +309,7 @@
   <p>Браузер считает открытия опубликованных встреч по темам. При сортировке каждое открытие даёт встречам этой темы преимущество в три минуты, максимум 18 минут. Каждый отклик уменьшает расчётное значение ещё на одну минуту. Чем меньше значение, тем выше карточка. Для уже начавшихся встреч используется отдельная поправка на прошедшее время. Фактическое время встречи не меняется.</p>
   <p>Источник счётчика тем — ваши действия в открытой странице, источник времени и числа откликов — данные ленты. Счётчик тем остаётся в памяти страницы и сбрасывается при её перезагрузке. Вопросы о порядке выдачи и юридически значимые сообщения принимает __NAME__ по адресу <a href="mailto:__EMAIL__">__EMAIL__</a>.</p>
 </section>
-<section id="licenses"><h2>Лицензии</h2>
-  <p>«Тусовка» — независимый проект. Названия учебных заведений служат для выбора ленты и не означают их участия.</p>
-  <h3>Иконки и интерфейс</h3>
-  <p>Solar © 480 Design · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. Из набора выбраны отдельные иконки. Цвет и размер заданы интерфейсом.</p>
-  <p><a href="/credits.html#Box-UI-LICENSE">Box UI и Solar</a> · <a href="/credits.html#React-LICENSE">React, React DOM и Scheduler</a></p>
-  <h3>Шрифты</h3>
-  <p><a href="/credits.html#Inter-regular-LICENSE">Inter</a> и <a href="/credits.html#Inter-LICENSE">Inter Tight</a> · The Inter Project Authors · SIL Open Font License 1.1</p>
-  <h3>QR-коды</h3>
-  <p><a href="/credits.html#QR-LICENSE">qrcode-generator</a> · Kazuhiko Arase · MIT</p>
-</section>
-<a class="top-link" href="#contents">К разделам ↑</a>
+<!-- LICENSE_TEXTS -->
 </main>
-</body></html>
+</body>
+</html>

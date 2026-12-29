@@ -1,0 +1,117 @@
+import {menuIndex,noticePosition} from './layout.mjs';
+import {createElement,createPortal,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
+import {Glyph} from './person.jsx';
+
+// Продуктовые варианты на Foundation. Размер и подложка не зависят от наличия иконки.
+export function Button({type='button',family='static',appearance='soft',size='l',className='',loading=false,disabled,
+  startIcon,endIcon,fullWidth,children,...props}){
+  return <button {...props} type={type} className={'product-button box-button '+className}
+    data-family={family} data-size={size} data-appearance={appearance} data-box-control=""
+    data-full={fullWidth||undefined} disabled={disabled||loading} aria-busy={loading||undefined}>
+    {loading?<span className="spinner" aria-hidden="true"/>:startIcon}
+    {children}{!loading&&endIcon}
+  </button>;
+}
+export const ActionButton=Button;
+export function IconButton({icon,className='',size='xs',family='neutral',...props}){
+  return <Button {...props} className={'icon-button '+className} size={size} family={family}>{icon}</Button>;
+}
+export function ActionBar({className='',...props}){
+  return <div {...props} className={'action-bar '+className} data-actions=""/>;
+}
+export function InlineAlert({children,className='',...props}){
+  return children?<div role="alert" {...props} className={'inline-alert '+className}>{children}</div>:null;
+}
+export function EmptyState({title,emoji,caption,compact=false,children}){
+  return <section className="empty-state" data-compact={compact||undefined} role="status">
+    <span aria-hidden="true">{emoji}</span><h2>{title}</h2>{caption&&<p>{caption}</p>}{children}
+  </section>;
+}
+
+export function ContextMenu({label,items,triggerClass='profile-options',disabled=false}){
+  const [open,setOpen]=useState(false);
+  const root=useRef(),trigger=useRef(),menu=useRef();
+  const entries=items.filter(Boolean);
+  function dismiss(restore){
+    setOpen(false);
+    if(restore)trigger.current?.focus({preventScroll:true});
+  }
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const links=()=>[...menu.current.querySelectorAll('[role=menuitem]:not(:disabled)')];
+    links()[0]?.focus({preventScroll:true});
+    function outside(e){if(!root.current?.contains(e.target))dismiss(false);}
+    function key(e){
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss(true);return;}
+      const list=links(),i=list.indexOf(document.activeElement);
+      const at=menuIndex(e.key,i,list.length);
+      if(at===undefined)return;
+      e.preventDefault();
+      list[at]?.focus();
+    }
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('focusin',outside,true);
+    document.addEventListener('keydown',key,true);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside,true);
+      document.removeEventListener('focusin',outside,true);
+      document.removeEventListener('keydown',key,true);
+    };
+  },[open]);
+  if(!entries.length)return null;
+  return <div ref={root} className="context-menu">
+    <button ref={trigger} type="button" disabled={disabled} aria-label={label} aria-haspopup="menu"
+      className={triggerClass} aria-expanded={open} onClick={()=>setOpen(!open)}><Glyph name="menu-dots" size={24}/></button>
+    {open&&<div ref={menu} role="menu" className="menu-list" aria-label={label}>
+      {entries.map(item=><MenuItem key={item.label} item={item} select={()=>dismiss(true)}/>)}
+    </div>}
+  </div>;
+}
+function MenuItem({item,select}){
+  const Tag=item.href?'a':'button';
+  return <Tag role="menuitem" className="menu-item" data-danger={item.danger||undefined}
+    href={item.href} type={item.href?undefined:'button'} disabled={item.disabled} onClick={e=>{select();item.onClick?.(e);}}>
+    {item.icon&&<Glyph name={item.icon} size={24}/>}{item.label}
+  </Tag>;
+}
+
+const symbols={'Создано':'✅','Показ прекращён':'✅','Профиль обновлён':'✅','Профиль создан':'👋',
+  'Встреча недоступна':'🔗','Встреча скрыта':'🙈','Встреча снова в ленте':'👀','Черновик до перезагрузки':'📝'};
+export function Notification({message,emoji,onDismiss,action,duration=3000}){
+  const ref=useRef(),dismiss=useRef(onDismiss);
+  dismiss.current=onDismiss;
+  useEffect(()=>{
+    if(!message||!duration)return;
+    const timer=setTimeout(()=>dismiss.current?.(),duration);
+    return ()=>clearTimeout(timer);
+  },[message,duration]);
+  useLayoutEffect(()=>{
+    if(!message)return;
+    const node=ref.current;
+    const viewport=window.visualViewport;
+    const measure=()=>{
+      const side=document.querySelector('#side');
+      const scope=side||document.querySelector('#feed');
+      if(!scope)return;
+      const bar=side?.querySelector('[data-actions],.form-actions,.profile-create')||(!side?document.querySelector('#dock'):null);
+      const pos=noticePosition(scope.getBoundingClientRect(),bar?.getBoundingClientRect(),viewport,innerHeight);
+      node.style.setProperty('--anchor-x',pos.center+'px');
+      node.style.setProperty('--anchor-y',pos.bottom+'px');
+      node.style.setProperty('--anchor-width',pos.width+'px');
+    };
+    measure();
+    const resize=new ResizeObserver(measure);
+    document.querySelectorAll('#feed,#side,[data-actions],.form-actions,.profile-create,#dock').forEach(el=>resize.observe(el));
+    viewport?.addEventListener('resize',measure);
+    viewport?.addEventListener('scroll',measure);
+    window.addEventListener('resize',measure);
+    return ()=>{resize.disconnect();viewport?.removeEventListener('scroll',measure);viewport?.removeEventListener('resize',measure);window.removeEventListener('resize',measure);};
+  },[message]);
+  if(!message)return null;
+  const icon=emoji||symbols[message]||'⚠️';
+  return createPortal(<div ref={ref} className="notification" role="status"
+    data-tone={/🔗|🏁/.test(icon)?'info':/✅|👀|🙈|👋|📍|Скопировано|скопирован/.test(icon+message)?'success':'alert'}>
+    <span aria-hidden="true">{icon}</span><span>{message}</span>
+    {action&&<button type="button" onClick={action.onClick}>{action.label}</button>}
+  </div>,document.body);
+}

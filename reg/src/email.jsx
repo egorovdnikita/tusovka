@@ -1,22 +1,22 @@
-import {providerError} from './email-address.js';
 import {useEffect,useRef,useState} from '../vendor/ui.js';
+import {pendingChallenge} from './email-address.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
-  emailDomain:providerError,
-  paused:'Отправка кодов временно недоступна.',
-  slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
-  email:'Проверьте адрес почты.',
-  consent:'Условия обновились. Обновите страницу и подтвердите новую редакцию документов.',
-  emoji:'Выбери один эмодзи.',
-  image:'Не удалось сохранить фото. Выбери изображение заново.',
-  name:'Укажите имя длиной до 40 символов.',
-  code:'Код не подошёл. Попробуйте ещё раз.',
-  limit:'Лимит отправок исчерпан. Попробуйте позже.',
-  wait:'Новый код можно запросить чуть позже.',
-  expired:'Код истёк или уже использован. Запросите новый.',
-  delivery:'Не удалось отправить код. Проверьте адрес почты и попробуйте позже.',
-  changed:'Профиль изменился. Обновите страницу.'
+  paused:'Отправка кодов недоступна',
+  slowDown:'Повтори через минуту',
+  email:'Проверь адрес почты',
+  address:'Укажи почту этого профиля',
+  consent:'Условия изменились',
+  emoji:'Выбери один эмодзи',
+  image:'Фото не загрузилось',
+  name:'Укажи имя до 40 символов',
+  code:'Код не подошёл',
+  limit:'Лимит писем исчерпан',
+  wait:'Запроси код чуть позже',
+  expired:'Код истёк. Запроси новый',
+  delivery:'Не удалось отправить код',
+  changed:'Профиль изменился'
 };
 async function request(route,data={}){
   if(!enabled)throw Error('Вход недоступен.');
@@ -24,12 +24,12 @@ async function request(route,data={}){
     const response=await fetch('/auth-api/'+route,{method:'POST',credentials:'same-origin',redirect:'error',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
     const body=await response.json();
-    if(!response.ok)throw Object.assign(Error(response.status===401?'Войдите заново.':messages[body.error]||'Сервис входа недоступен.'),
-      {status:response.status,retryAfter:body.retryAfter});
+    if(!response.ok)throw Object.assign(Error(response.status===401?'Войди заново':messages[body.error]||'Нет связи с сервисом входа'),
+      {status:response.status,reason:body.error,retryAfter:body.retryAfter});
     return body;
   }catch(error){
     if(error.status)throw error;
-    throw Error('Нет связи с сервисом входа. Попробуйте ещё раз.');
+    throw Error('Нет связи с сервисом входа');
   }
 }
 const photoKey=id=>'tusovki.live.photo.'+id;
@@ -52,7 +52,11 @@ export function useEmail(){
     const version=++generation.current;
     try{
       const data=await request('session');
-      if(version===generation.current)setState({...data,user:withPhoto(data.user)});
+      if(version===generation.current){
+        const user=withPhoto(data.user);
+        setState(previous=>({...data,user,ownerEmail:previous.user?.id===user?.id&&previous.expires===data.expires
+          ?previous.ownerEmail:undefined}));
+      }
     }catch(error){
       if(version===generation.current&&background!==true)setState({error:error.message});
     }
@@ -80,41 +84,54 @@ export function useEmail(){
     const timer=setTimeout(()=>setState({}),Math.max(0,state.expires-Date.now()));
     return ()=>{clearTimeout(timer);clearInterval(check);};
   },[state.expires]);
-  async function change(route,data,photo,publicPhoto=false){
+  async function change(route,data,photo,publicPhoto=false,verifiedAddress){
     let next;
     try{next=await request(route,data);}
     catch(error){
-      if(error.status===401)await refresh();
+      if(error.status===401||error.reason==='changed')await refresh();
       if(route==='verify'&&error.status===410)sent.current=null;
       throw error;
     }
     ++generation.current;
-    if(route==='verify'||(route==='profile'&&next.created)){
-      sent.current=null;
+    const editing=route==='verify'&&!!data.editProfileId;
+    if(route==='verify'||route==='logout'||next.created)sent.current=null;
+    if(editing&&next.user?.id!==data.editProfileId){
+      await refresh();
+      throw Object.assign(Error(messages.changed),{reason:'changed'});
+    }
+    if((route==='verify'&&!editing)||(route==='profile'&&next.created)){
       const check=await request('session');
-      if(!check.expires||check.user?.id!==next.user?.id)throw Error('Не удалось сохранить вход. Разрешите cookie и войдите снова.');
+      if(!check.expires||check.user?.id!==next.user?.id)throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
     }
     let warning='';
-    if(next.user&&photo!==undefined&&(route==='profile'||next.created)){
+    if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
       try{
         if(photo&&(!next.user.syncedPhoto||publicPhoto))localStorage.setItem(photoKey(next.user.id),
           JSON.stringify({photo:next.user.syncedPhoto?'':photo,publicPhoto,revision:next.user.photoRevision??0}));
         else localStorage.removeItem(photoKey(next.user.id));
-      }catch{warning='Не удалось сохранить настройки фото на устройстве.';}
+      }catch{warning='Фото не сохранилось';}
     }
     const user=withPhoto(next.user);
-    setState({...next,user,signedInHere:route==='verify'||next.created===true});
+    // В базе хранится только контрольное значение почты. Адрес показываем самому
+    // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
+    setState(previous=>({...next,user,signedInHere:(route==='verify'&&!editing)||next.created===true,
+      ownerEmail:route==='verify'?verifiedAddress:
+        route==='profile'&&(next.created||previous.user?.id===user?.id)?previous.ownerEmail:undefined}));
     channel.current?.postMessage('refresh');
-    return {warning,user,pending:!!next.expires&&!next.user};
+    return {warning,user,created:!!next.created,pending:!!next.expires&&!next.user};
   }
   async function start(data){
     // При отмене и повторе в течение паузы можно ввести уже отправленный код.
-    const recent=sent.current;
-    if(recent?.email===data.email&&recent.until>Date.now())
-      return {id:recent.id,retryAfter:Math.ceil((recent.until-Date.now())/1000)};
+    const recent=pendingChallenge(sent.current,data);
+    if(recent)return recent;
     sent.current=null;
-    const next=await request('start',data);
-    sent.current={email:data.email,id:next.id,until:Date.now()+next.retryAfter*1000};
+    let next;
+    try{next=await request('start',data);}
+    catch(error){
+      if(data.editProfileId&&[401,409].includes(error.status))await refresh();
+      throw error;
+    }
+    sent.current={email:data.email,editProfileId:data.editProfileId,id:next.id,until:Date.now()+next.retryAfter*1000};
     return next;
   }
   function removed(id){

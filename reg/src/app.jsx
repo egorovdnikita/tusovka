@@ -5,16 +5,16 @@ import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
 import {missingMeeting,publicationDraft,restorePublication,rememberPublication,forgetPublication} from './publication.js';
-import {loadProfile,meetingAuthor,publicationAuthor} from './identity.js';
-import {samples,presentExamples} from './samples.js';
+import {meetingAuthor,publicationAuthor} from './identity.js';
+import {PublicProfile} from './participants.jsx';
+import {Notification,ActionBar,EmptyState,Button} from './product.jsx';
 import {useMeetings} from './use-meetings.jsx';
 import {api} from '../src/api.mjs';
-import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, BoxUIProvider} from '../vendor/ui.js';
-import {communities, cityExamples, loadCommunity, inCommunity} from '../src/communities.mjs';
-import {occurrence, fromMessage, readInvitation} from '../src/experience.mjs';
+import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, Fragment} from '../vendor/ui.js';
+import {communities, inCommunity} from '../src/communities.mjs';
+import {fromMessage} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
-import {examples} from '../src/meetings.mjs';
-import {board, compact, Action, Loader} from './ui.jsx';
+import {compact, Loader} from './ui.jsx';
 import {LikesContext} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu} from './meeting-menu.jsx';
@@ -22,21 +22,19 @@ import {Editor} from './editor.jsx';
 import {Detail} from './detail.jsx';
 import {Admin} from './moderation.jsx';
 
-const demoItems=examples;
-const createdNotice='Создано';
 function scrollFeedToTop(){
-  const scroller=compact.matches?document.getElementById('page-scroll'):window;
-  scroller.scrollTo(0,0);
+  document.getElementById('page-scroll').scrollTo(0,0);
 }
-function loadPrefs(){
-  let data;
-  try{data=JSON.parse(localStorage.getItem('svfu-signals'));}catch{}
-  return {views:data?.views||{},likes:data?.likes||{}};
+function PageShell({open,children}){
+  return <div className={open?'layout split':'layout'}>{children}</div>;
 }
-function incomingDraft(){
-  if(board||!location.hash.startsWith('#draft='))return;
-  try{return fromMessage(decodeURIComponent(location.hash.slice(7)).slice(0,500));}catch{}
+function PageHeader({title,backLabel,back,children}){
+  return <div className="panel-controls">
+    <button type="button" id="close" aria-label={backLabel} onClick={back}><Glyph name="alt-arrow-left" size={24}/></button>
+    {title&&<h2>{title}</h2>}{children}
+  </div>;
 }
+
 function App() {
   useScrollEdges();
   useEffect(()=>{
@@ -52,34 +50,19 @@ function App() {
       window.removeEventListener('pointerdown',markPointer,true);
     };
   },[]);
-  useEffect(()=>{
-    const telegram=window.Telegram?.WebApp;
-    if(telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.('#000000');
-  },[]);
   const {created,loading,status,reload,accept,updateDetail,forget,revision}=useMeetings();
-  const [fixtures]=useState(()=>import.meta.showSamples?samples(Date.now()):[]);
-  const [prefs,setPrefs]=useState(()=>board?{likes:fixtures.length?{[occurrence(fixtures[3])]:true}:{},views:{}}:loadPrefs());
+  const [prefs,setPrefs]=useState({likes:{},views:{}});
   const account=useEmail();
   const viewer=useRef();
-  const [profile,setProfile]=useState(loadProfile);
-  // Локальный профиль нужен старым карточкам. Он не подтверждает вход.
-  const localProfile=emailEnabled?null:profile;
-  useEffect(()=>{
-    const sync=()=>setProfile(loadProfile());
-    window.addEventListener('storage',sync);
-    return ()=>window.removeEventListener('storage',sync);
-  },[]);
   const [step,setStep]=useState('view');
-  const [community,setCommunity]=useState(()=>board?communities[0]:loadCommunity());
+  const [community,setCommunity]=useState(communities[0]);
   function selectCommunity(place){
     close();
     if(community.id===place.id){reload();return;}
     setCommunity(place);reset();
-    if(board)return;
-    try{localStorage.setItem('tusovki-community',place.id);}catch{}
   }
   const [saved,setSaved]=useState();
-  const [seed,setSeed]=useState(incomingDraft);
+  const [seed,setSeed]=useState();
   const [draftReady,setDraftReady]=useState(false);
   const owner=account.user?.id||null;
   // Ожидание публикации существует только до явной отмены или ухода со страницы.
@@ -99,6 +82,7 @@ function App() {
     viewer.current=owner;
     setDraftReady(true);
     if(previous!==undefined){
+      setToast(null);
       reload();
       setReports({});
       if(previous===null&&owner&&account.signedInHere&&intent.current){
@@ -118,17 +102,6 @@ function App() {
     setSeed(saved);
     go('#create');
   }
-  function change(key,id,value) {
-    setPrefs(state=>{
-      const next={...state[key]};
-      if(value===null)delete next[id];else next[id]=value;
-      return {...state,[key]:next};
-    });
-  }
-  useEffect(()=>{
-    if(board)return;
-    try{localStorage.setItem('svfu-signals',JSON.stringify(prefs));}catch{}
-  },[prefs]);
   function newDraft(title,image){
     setSeed({...fromMessage(title),image});
     go('#create');
@@ -136,12 +109,10 @@ function App() {
   const [hash,setHash] = useState(location.hash);
   const [mobile,setMobile] = useState(compact.matches);
   const [topic,setTopic] = useState('');
-  const [toast,setToast] = useState('');
-  const timer = useRef(), panel = useRef(), previous = useRef(), editorBack=useRef();
-  const [reports,setReports]=useState(()=>{
-    if(board)return {};
-    try {const saved=JSON.parse(localStorage.getItem('svfu-reports'));return saved && typeof saved==='object'?saved:{};} catch {return {};}
-  });
+  const [toast,setToast] = useState(null);
+  const sequence=useRef(0), panel = useRef(), previous = useRef(), editorBack=useRef();
+  const [reports,setReports]=useState({});
+  const mutations=useRef(new Set());
   const [now,tick]=useState(Date.now);
   useEffect(()=>{
     // Время задаётся с точностью до минуты. Попадаем на её границу
@@ -157,43 +128,56 @@ function App() {
     document.addEventListener('visibilitychange',update);
     return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',update);};
   },[]);
-  const publicItems=presentExamples(created,!api.moderation,fixtures);
-  const items = (board?publicItems:[...created,...demoItems,...cityExamples]).filter(item=>!Object.hasOwn(reports,item.id));
+  const hidden=item=>reports[item.id]??item.hidden;
+  const items=created.filter(item=>!hidden(item));
+  const hiddenCount=created.filter(hidden).length;
   function leavePanel() {
-    setToast('');
+    setToast(null);
     history.replaceState({},'',location.href.split('#')[0]);
     setHash('');
     scrollFeedToTop();
   }
-  function remember(data) {
-    setReports(data);
-    if(board)return false;
-    try {localStorage.setItem('svfu-reports',JSON.stringify(data));return true;} catch {return false;}
-  }
+  const restoreAction=useRef();
+  restoreAction.current=restore;
   async function report(id,reason) {
-    try {
-      const item=items.find(i=>i.id===id);
-      const receipt=item.sample?null:await api.report(item,reason,account.user?.id);
-      const persisted=remember({...reports,[id]:true});
-      // history.back() асинхронен. Убираем адрес скрытой карточки из состояния
-      // сразу, иначе предупреждение о пропавшей встрече заменяет номер жалобы.
-      setHash('');
-      close();
-      const status=receipt?.verdict?'рассмотрена':receipt?.duplicate?'уже в очереди':'в очереди';
-      notify((receipt?'Жалоба №'+receipt.id+' '+status+'. ':'')+
-        (persisted?'Встреча скрыта':'Встреча скрыта до перезагрузки'),5000);
-    } catch(error){notify(error.message,5000);}
+    const item=items.find(i=>i.id===id);
+    if(!item||!owner)throw Error('Вход изменился');
+    const started=revision();
+    const receipt=await api.report(item,reason,owner);
+    if(owner!==viewer.current)return;
+    const temporary=receipt.hidden!==true;
+    if(temporary)setReports(old=>({...old,[id]:true}));
+    else accept({...item,hidden:true},started);
+    leavePanel();
+    notify(temporary?'Скрыто до перезагрузки':'Встреча скрыта',3000,'🙈',
+      {label:'Вернуть',onClick:()=>{if(owner===viewer.current)restoreAction.current(id,temporary);}});
+    reload();
   }
-  function restore(){
-    const persisted=remember({});
-    notify(persisted?'Скрытые встречи снова видны':'Встречи возвращены до перезагрузки');
+  async function restore(id,temporary=false){
+    if(!owner||owner!==viewer.current)return;
+    try{
+      const started=revision();
+      const affected=created.filter(item=>item.hidden&&(!id||item.id===id));
+      if(!temporary&&(id||affected.length))await api.restoreHidden(owner,id);
+      if(owner!==viewer.current)return;
+      for(const row of affected)accept({...row,hidden:false},started);
+      setReports(old=>{
+        if(!id)return {};
+        const next={...old};
+        delete next[id];
+        return next;
+      });
+      notify(temporary?'Возвращено до перезагрузки':'Встреча снова в ленте',3000,'👀');
+      reload();
+    }catch(error){notify(error.message);}
   }
   const choosing = hash==='#communities';
-  const personal=(hash==='#mine'||joining)&&!api.moderation;
+  const personal=hash==='#mine'||joining;
+  const profileKey=hash.startsWith('#person-')?hash.slice(8):'';
   // При выборе вуза из формы сохраняем в ней даже загруженное фото.
   const editorHash = choosing ? history.state?.editor : hash;
-  const editing = draftReady&&(editorHash==='#create'||editorHash?.startsWith('#draft=')&&!!seed);
-  const selected = items.find(item=>hash==='#meeting-'+item.id)||(!board&&readInvitation(hash));
+  const editing=draftReady&&editorHash==='#create';
+  const selected = items.find(item=>hash==='#meeting-'+item.id);
   // Чужую карточку открываем только после проверки по ID. Обновление ленты
   // не должно само снимать блокировку после ошибки или простоя.
   const detailId=selected?.mine===false&&created.includes(selected)?selected.id:null;
@@ -218,7 +202,7 @@ function App() {
         }
         forget(detailId);
         leavePanel();
-        notify('Встреча недоступна или удалена');
+        notify('Встреча недоступна');
       }
     });
     detailWatch.current=check;
@@ -232,18 +216,16 @@ function App() {
   },[detailId]);
   const checking=detailId&&verified!==detailId;
   const active=checking?null:selected;
-  const author=active&&meetingAuthor(active,profile);
+  const author=active&&meetingAuthor(active,account.user);
   const upcoming=items.filter(item=>visibleInFeed(item,now) && !(checking&&item.id===detailId) &&
-    (inCommunity(item,community.id)||(import.meta.showSamples&&item.scene&&item.sample&&community.id==='agatu')));
+    inCommunity(item,community.id));
   useEffect(()=>{
-    if(!active?.listed||active.sample)return;
+    if(!active?.listed)return;
     const key=active.theme;
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
-  const open = !!active || !!checking || editing || choosing || personal;
-  const showCreated=toast===createdNotice&&!open;
+  const open = !!active || !!checking || editing || choosing || personal || !!profileKey;
   const [stopping,setStopping]=useState(null);
-  useEffect(()=>{setStopping(null);},[account.user?.id]);
   function onStop(item){
     if(account.user)setStopping({owner:account.user.id,item});
   }
@@ -257,20 +239,11 @@ function App() {
     reload();
     notify('Показ прекращён');
   }
-  function onRemoved(id){
-    account.removed(id);
-    created.filter(m=>m.mine).forEach(m=>forget(m.id));
-    setStep('view');
-    leavePanel();
-    reload();
-    notify('Профиль удалён');
-  }
-  const profileTitle=step==='data'&&account.user?'Мои данные':step==='code'?'Код из письма':step==='email'?'Знакомство':step==='account'?account.user?'Изменить профиль':'Знакомство':step==='edit'?profile?'Изменить профиль':'Знакомство':'Профиль';
-  const panelTitle = personal?profileTitle:checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
-  function notify(message,ms=2600) {
-    clearTimeout(timer.current);
-    setToast(message);
-    timer.current = setTimeout(()=>setToast(''),ms);
+  const profileTitle=['code','editCode'].includes(step)?'Код из почты':step==='email'?'Знакомство':
+    step==='account'?account.user?'Изменить профиль':'Знакомство':'Профиль';
+  const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
+  function notify(message,duration=3000,emoji,action){
+    setToast({message,duration,emoji,action,sequence:++sequence.current});
   }
   async function logoutProfile(){
     await account.change('logout');
@@ -278,20 +251,23 @@ function App() {
   }
   function go(next) {
     if(joining)stopJoining();
-    if(next==='#mine')setStep(account.user||localProfile?'view':!emailEnabled?'edit':account.expires?'account':'email');
+    setToast(null);
+    if(next==='#mine')setStep(account.user||account.expires?'view':'email');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
     const editor=next==='#communities' && editing ? editorHash : undefined;
     // По прямой ссылке за панелью может не быть ленты в истории браузера.
-    const hasFeedEntry=!open || !!history.state?.panel;
-    history[open?'replaceState':'pushState']({panel:hasFeedEntry,editor},'',next);
+    const nested=!!(active||profileKey||personal)&&!editing&&!choosing&&next!=='#create';
+    const push=!open||nested;
+    history[push?'pushState':'replaceState']({panel:push||!!history.state?.panel,editor,from:nested?hash:null},'',next);
     setHash(next);
   }
   function close() {
     if(joining&&sending.current){stopJoining();return;}
     if(personal&&step==='code'){setStep('email');return;}
+    if(personal&&step==='editCode'){setStep('account');return;}
     if(joining){stopJoining();return;}
-    if(personal&&step!=='view'&&(account.user||localProfile||step==='edit')){setStep('view');return;}
+    if(personal&&step!=='view'&&account.user){setStep('view');return;}
     if(choosing && editing){go(editorHash);return;}
     if(editing&&editorBack.current){editorBack.current();return;}
     if (history.state?.panel) history.back();
@@ -305,13 +281,25 @@ function App() {
     scrollFeedToTop();
   }
   async function like(item) {
+    if(!owner||mutations.current.has(item.id))return;
+    mutations.current.add(item.id);
     const started=revision();
-    try {accept(await api.interest(item,!item.liked,account.user?.id),started);}
-    catch(error){notify(error.message);reload();}
+    try {
+      const saved=await api.interest(item,!item.liked,owner);
+      if(viewer.current!==owner)return;
+      detailWatch.current?.invalidate();
+      accept(saved,started);
+      return saved;
+    }catch(error){
+      if(viewer.current===owner){
+        notify(error.message);
+        if([401,409].includes(error.status))await account.refresh();
+        reload();
+      }
+    }finally{mutations.current.delete(item.id);}
   }
   async function publish(fields) {
     const data={...fields,community:seed?.community||community.id};
-    if(!board)return saveMeeting(data);
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft(data,seed?.draftId);
@@ -323,7 +311,7 @@ function App() {
       notify(stored?'Черновик сохранён':'Черновик сохранён до обновления страницы',4000);
       return;
     }
-    if(!stored)notify('Черновик сохранён до обновления страницы.',5000);
+    if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(account.user){
       try{return await sendDraft(draft,account.user);}
       catch(error){
@@ -336,12 +324,12 @@ function App() {
     setJoining(true);
     setStep(account.expires&&!account.user?'account':'email');
   }
-  async function finishProfile(user,warning){
+  async function finishProfile(user,warning,created){
     const draft=intent.current;
     if(!draft){
-      leavePanel();
+      if(history.state?.from)history.back();else leavePanel();
       setStep('view');
-      notify(warning||createdNotice,1800);
+      if(warning||created)notify(warning||'Профиль создан');
       return;
     }
     if(location.hash!=='#create'||sending.current)return;
@@ -349,7 +337,7 @@ function App() {
     try{await sendDraft(draft,user,true);}
     catch(error){
       if(intent.current!==draft)return;
-      setSeed({...draft,error:error.message,conflict:error.conflict});
+      setSeed({...draft,error:error.message,errorCode:error.code,conflict:error.conflict});
       stopJoining();
     }
   }
@@ -387,10 +375,10 @@ function App() {
       reset();
     }
     tick(Date.now());
-    if(location.hash==='#create'||location.hash.startsWith('#draft=')){
+    if(location.hash==='#create'){
       leavePanel();
       setSeed(undefined);
-      notify(createdNotice,1600);
+      notify('Создано');
       return;
     }
     notify('Встреча опубликована');
@@ -399,8 +387,7 @@ function App() {
     const resize = ()=>setMobile(compact.matches);
     const navigate = ()=>{
       stopJoining();
-      if(location.hash.startsWith('#draft='))setSeed(incomingDraft());
-      else if(location.hash==='#create')setSeed(board?restorePublication(viewer.current):undefined);
+      if(location.hash==='#create')setSeed(restorePublication(viewer.current));
       setHash(location.hash);
     };
     compact.addEventListener('change',resize);
@@ -421,7 +408,7 @@ function App() {
   useLayoutEffect(()=>{
     if (open) {
       panel.current.scrollTop=0;
-      if(step!=='code'&&!(editing&&panel.current.contains(document.activeElement)))panel.current.focus({preventScroll:true});
+      if(!['code','editCode'].includes(step)&&!(editing&&panel.current.contains(document.activeElement)))panel.current.focus({preventScroll:true});
     } else {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
@@ -433,48 +420,55 @@ function App() {
     if(!hash.startsWith('#meeting-')||selected){warned.current='';return;}
     if(!missingMeeting(hash,!!selected,loading,status,warned.current))return;
     warned.current=hash;
-    notify('Встреча недоступна или удалена',5000);
+    notify('Встреча недоступна');
   },[hash,!!selected,loading,status]);
-  function content(dismiss,exit=after=>after()){
-    return <aside id="side" data-screen={personal?'profile':active?'detail':choosing?'communities':editing?'editor':'other'} ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:"region"}>
-      <div className="panel-controls">
-        {personal&&step==='view'&&<ProfileMenu onData={account.user?()=>setStep('data'):undefined} onLogout={account.expires?logoutProfile:undefined} notify={notify}/>}
-        {active&&<div className="person-title"><Avatar person={author}/><Author person={author}/></div>}
-        {active ? active.listed && <MeetingMenu onLogin={account.user?undefined:()=>go('#mine')} onStop={account.user&&active.mine?()=>onStop(active):undefined} notify={notify} key={active.id} item={active} report={report} mobile={mobile}/>
-          : <h2>{panelTitle}</h2>}
-        <button type="button" id="close" aria-label={personal&&step==='code'?'Вернуться к вводу почты':'Закрыть'} onClick={dismiss}><Glyph name="alt-arrow-left" size={24}/></button>
-      </div>
-      {personal&&<Profile onStop={()=>onStop(null)} onRemoved={onRemoved} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined} account={account} profile={localProfile} update={setProfile} created={created.filter(item=>item.mine)}
-        {...{step,setStep,go,newDraft,notify,now,status}}/>}
-      {choosing && <CommunityList current={community} select={place=>exit(()=>selectCommunity(place))}/>}
-      {editing && !joining && <Editor backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish} discardConflict={discardConflict} seed={seed}/>}
-      {checking && (detailMessage ? <section className="mine">
-        <p role="status">{detailMessage}</p>
-        <Action type="button" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Action>
-      </section> : <Loader/>)}
-      {active && <Detail reload={reload} key={active.id+':'+active.version} change={change} item={active} notify={notify} like={like} now={now}/>}
+  function content(){
+    const toProfile=active?.mine?'#mine':author?.publicId?'#person-'+author.publicId:null;
+    return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
+      ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
+      <PageHeader backLabel={personal&&['code','editCode'].includes(step)?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
+        {personal&&step==='view'&&<ProfileMenu onLogout={account.expires?logoutProfile:undefined}/>}
+        {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
+          <Avatar person={author}/><Author person={author}/>
+        </button>}
+        {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+          notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile}/>}
+      </PageHeader>
+      {personal&&<Profile finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
+        account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
+      {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
+      {choosing&&<CommunityList current={community} select={selectCommunity}/>}
+      {editing&&!joining&&<Editor backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+        discardConflict={discardConflict} seed={seed} notify={notify}/>}
+      {checking&&(detailMessage?<Fragment>
+        <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
+        <ActionBar><Button fullWidth family="neutral" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Button></ActionBar>
+      </Fragment>:<Loader/>)}
+      {active&&<Detail key={active.id} item={active} user={account.user} onLogin={()=>go('#mine')} {...{go,notify,like,now,reload}}/>}
     </aside>;
   }
-  // Готовую ленту и открытые формы не перекрываем при обновлении в фоне.
   if((!draftReady&&account.checking&&hash==='#create')||loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')))return <Loader/>;
-  return <BoxUIProvider target="root" device="xs" radius="high" theme="light" iconStyle="bold">
-    <LikesContext.Provider value={prefs.likes}>
-    <div className={open?'layout split':'layout'}>
-      <Feed account={account.user} profile={profile} status={status} reload={reload} now={now} preferences={prefs} community={community} choosing={choosing} toggleCommunity={()=>choosing?close():go('#communities')} items={upcoming} active={active} go={go} inert={open&&mobile} hiddenCount={Object.keys(reports).length} {...{topic,setTopic,reset,restore}}/>
-      <div className="feed-fade" aria-hidden="true"/>
+  const offline=!navigator.onLine||/^Нет сети/.test(status);
+  return <LikesContext.Provider value={prefs.likes}>
+    <PageShell open={open}>
+      <Feed account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
+        items={upcoming} inert={open&&mobile} {...{topic,setTopic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
-        {showCreated
-          ? <div className="created-notice" role="status"><Glyph name="check" size={24}/>{toast}</div>
-          : <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>}
+        <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>
       </nav>}
-      {open && content(close)}
-    </div>
-    {stopping&&stopping.owner===account.user?.id&&<StopDialog target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
-    {toast && !showCreated && <div id="toast" role="status">{toast}</div>}
-    </LikesContext.Provider>
-  </BoxUIProvider>;
+      {open&&content()}
+    </PageShell>
+    {stopping&&<StopDialog viewer={owner} target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
+    {toast?<Notification key={toast.sequence} {...toast} onDismiss={()=>setToast(null)}/>:
+      !open&&status&&<Notification message={offline?'Нет сети':'Лента не обновилась'} emoji={offline?'📡':'⚠️'} duration={0}
+        action={{label:'Повторить',onClick:reload}}/>}
+  </LikesContext.Provider>;
 }
 // Админка открывается отдельным документом. Ленту и черновики в ней не загружаем.
+const dark=matchMedia('(prefers-color-scheme: dark)');
+function syncContrast(){document.documentElement.dataset.contrast=dark.matches?'contrast':'default';}
+syncContrast();
+dark.addEventListener('change',syncContrast);
 const admin=new URLSearchParams(location.search).has('admin');
 if(admin)document.title='Модерация · Тусовка';
 createRoot(document.getElementById('root')).render(admin?<Admin/>:<App/>);

@@ -45,7 +45,7 @@ trait RequestLimits {
         $max=match ($action) {
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
-            'interest'=>60, 'report'=>12, 'export'=>5, 'logoutOthers'=>5,
+            'interest'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
             'queue'=>60, 'decide'=>30,
             default=>0
         };

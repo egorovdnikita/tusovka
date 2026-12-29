@@ -76,17 +76,21 @@ function runLive():void {
     $operator='';
     $auth=in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true);
     $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);
-    if ($auth||$review) {
+    $joining=$route==='/board.php'&&($data['op']??null)==='interest'
+        &&($data['liked']??null)===true&&($data['participate']??null)===true;
+    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining;
+    if ($auth||$review||$requiresDocuments) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $documentsReady=Accounts::documentsMatch($html);
+        if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
         if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy'],$data['photoPrivacy']);
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting)=>deliver($mode,$address,$code,$deleting),$operator);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator);
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'');
     if ($route==='/auth-api/session') {

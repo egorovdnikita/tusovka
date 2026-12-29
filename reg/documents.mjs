@@ -1,0 +1,46 @@
+import {readFileSync} from 'node:fs';
+
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
+// Документы публикуются отдельно. Включаем только используемые переменные Box UI,
+// чтобы файл не зависел от имени и срока жизни CSS основного сайта.
+function foundation(template){
+  const sheet=read('foundation/primitives.css')+read('foundation/theme.css');
+  const variables=[...new Set([...template.matchAll(/var\((--[\w-]+)\)/g)].map(m=>m[1]))];
+  function values(theme,device){
+    const tokens=new Map();
+    for(const [,selector,body] of sheet.matchAll(/([^{}]+)\{([^{}]+)\}/g)){
+      if(![':root','[data-theme="'+theme+'"]','[data-device="'+device+'"]','[data-font="sf-pro-rounded"]']
+        .some(key=>selector.trim().endsWith(key))) continue;
+      for(const [,name,value] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g))tokens.set(name,value);
+    }
+    function resolve(name){
+      if(!tokens.has(name))throw Error('Не найдена переменная Box UI '+name);
+      return tokens.get(name).replace(/var\((--[\w-]+)\)/g,(_,ref)=>resolve(ref));
+    }
+    return new Map(variables.map(name=>[name,resolve(name)]));
+  }
+  const base=values('light','xs');
+  const css=(tokens,previous)=>':root{'+[...tokens].filter(([name,value])=>value!==previous?.get(name))
+    .map(([name,value])=>name+':'+value+';').join('')+'}';
+  return css(base)+'\n    @media(prefers-color-scheme:dark){'+css(values('dark','xs'),base)+'}\n    '+
+    '@media(min-width:1024px){'+css(values('light','lg'),base)+'}';
+}
+
+function licenses(){
+  const notice=file=>'<pre lang="en">'+escape(read('../assets/'+file+'-LICENSE.txt'))+'</pre>';
+  return [
+    ['Box-UI','Box UI и Solar','<p>Solar © 480 Design · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. Из набора выбраны отдельные иконки. Цвет и размер заданы интерфейсом.</p>'+notice('Box-UI')],
+    ['Inter','Inter и Inter Tight','<h3 id="Inter-regular-LICENSE">Inter</h3>'+notice('Inter-regular')+'<h3>Inter Tight</h3>'+notice('Inter')],
+    ['React','React, React DOM и Scheduler',notice('React')],
+    ['QR','QR Code Generator',notice('QR')]
+  ].map(([id,title,body])=>'<section id="'+id+'-LICENSE"><h2>'+title+'</h2>'+body+'</section>').join('\n');
+}
+
+export function renderDocuments(template){
+  if(template.split('/* BOX_UI */').length!==2||template.split('<!-- LICENSE_TEXTS -->').length!==2)
+    throw Error('Проверьте места вставки стилей и лицензий в документах');
+  return template.replace('/* BOX_UI */',()=>foundation(template))
+    .replace('<!-- LICENSE_TEXTS -->',licenses);
+}
