@@ -8,6 +8,9 @@ const messages={
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',
   school:'Выбери вуз или колледж',
+  whatsapp:'Проверь номер WhatsApp',
+  telegram:'Проверь имя пользователя в Telegram',
+  contactsChanged:'Контакты изменились. Проверь их ещё раз',
   verificationRequired:'Подтверди изменения кодом из письма',
   address:'Укажи почту этого профиля',
   consent:'Условия изменились',
@@ -95,7 +98,7 @@ export function useEmail(){
     let data;
     try{data=await request('session',{profileId,rememberEmail:email});}
     catch(error){
-      if(error.status===401||error.reason==='changed')await refresh();
+      if(error.status===401||['changed','contactsChanged'].includes(error.reason))await refresh();
       throw error;
     }
     if(data.user?.id!==profileId||data.ownerEmail!==email||version!==generation.current){
@@ -109,7 +112,7 @@ export function useEmail(){
     let next;
     try{next=await request(route,data);}
     catch(error){
-      if(error.status===401||error.reason==='changed')await refresh();
+      if(error.status===401||['changed','contactsChanged'].includes(error.reason))await refresh();
       if(route==='verify'&&error.status===410)sent.current=null;
       throw error;
     }
@@ -135,8 +138,8 @@ export function useEmail(){
         throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
       }
       next.ownerEmail=check.ownerEmail;
-      next.phoneRequired=check.phoneRequired;
-      next.phone=check.phone;
+      next.contactsEnabled=check.contactsEnabled;
+      next.contacts=check.contacts;
     }
     let feedback={warning:'',reviewPhoto:false};
     if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
@@ -152,8 +155,7 @@ export function useEmail(){
     // В базе хранится только контрольное значение почты. Адрес показываем самому
     // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
     setState(previous=>({...next,user,
-      phoneRequired:editing||route==='logout'?previous.phoneRequired:next.phoneRequired,
-      phone:editing&&previous.user?.id===user?.id?previous.phone:next.phone,
+      contactsEnabled:next.contactsEnabled??previous.contactsEnabled,
       signedInHere:(route==='verify'&&!editing)||next.created===true,
       ownerEmail:next.ownerEmail||(route==='verify'&&user?verifiedAddress:
         route==='profile'&&user&&previous.user?.id===user.id?previous.ownerEmail:undefined)}));
@@ -181,9 +183,9 @@ export function useEmail(){
     setState({});
     channel.current?.postMessage('refresh');
   }
-  function refreshPhone(){
+  function refreshContacts(){
     channel.current?.postMessage('refresh');
-    return refresh();
+    return refresh(true);
   }
-  return {...state,refresh,refreshPhone,rememberEmail,change,start,removed};
+  return {...state,refresh,refreshContacts,rememberEmail,change,start,removed};
 }

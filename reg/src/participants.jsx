@@ -6,10 +6,12 @@ import {api} from './api.mjs';
 import {Loader} from './ui.jsx';
 import {mergeMembers} from './event-model.mjs';
 import {ended} from './experience.mjs';
+import {ContactConfirmation} from './contact-controls.jsx';
 
-function ParticipantRow({person}){
+function ParticipantRow({person,children}){
   return <li className="participant-row" data-self={person.mine||undefined}>
     <Avatar person={person}/><Author person={person}/>
+    {children}
   </li>;
 }
 
@@ -17,8 +19,25 @@ export function ParticipantList({item,user,reload}){
   const [view,setView]=useState();
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const controller=useRef(),current=useRef();
-  const key=[item.id,item.interest,item.liked,user?.id].join(':');
+  const [target,select]=useState(null),[revoked,setRevoked]=useState('');
+  const ownerKey=[item.id,user?.id].join(':');
+  const manage=!!(user?.id&&item.mine&&item.canRevokeContacts&&!item.hidden&&revoked!==ownerKey);
+  const key=[ownerKey,item.interest,item.liked,manage].join(':');
   const page=view?.key===key?view:null;
+  const selected=target?.member&&page?.members.find(p=>p.blockId===target.member&&!p.blocked);
+  function done(member){
+    select(null);
+    if(!member)setRevoked(ownerKey);
+    else{
+      // Запрос следующей страницы мог начаться до блокировки.
+      controller.current?.abort();
+      controller.current=null;
+      setBusy(false);
+      setView(old=>old?.key===key?{...old,members:old.members.map(p=>
+        p.blockId===member?{...p,blocked:true}:p)}:old);
+    }
+    reload?.();
+  }
   const refresh=useRef();
   refresh.current=async more=>{
     if(controller.current)return;
@@ -55,6 +74,7 @@ export function ParticipantList({item,user,reload}){
   };
   useEffect(()=>{
     current.current=null;
+    select(null);
     const sync=()=>{
       if(document.hidden)return;
       // Глубоко пролистанный список не сбрасываем на таймере. Смена счётчика
@@ -72,15 +92,25 @@ export function ParticipantList({item,user,reload}){
     };
   },[key]);
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>
-    <h3 id="member-title">Участники</h3>
+    {manage?<div className="contact-controls">
+      <h3 id="member-title">Участники</h3>
+      <Button family="neutral" size="xs" aria-haspopup="dialog" onClick={()=>select({key})}>Скрыть контакты</Button>
+    </div>:<h3 id="member-title">Участники</h3>}
     {page?.members.length>0&&<ul>{page.members.map(person=>
-      <ParticipantRow key={person.publicId} person={person}/>)}</ul>}
+      <ParticipantRow key={person.publicId} person={person}>
+        {manage&&person.blockId&&!person.blocked&&<Button family="neutral" size="xs" className="contact-block"
+          aria-haspopup="dialog" aria-label={'Заблокировать доступ к контактам · '+person.name}
+          onClick={()=>select({key,member:person.blockId})}>Заблокировать</Button>}
+      </ParticipantRow>)}</ul>}
     {!page&&!error&&<span className="spinner" role="status" aria-label="Загружаем участников"/>}
     {page?.interest===0&&<p>Пока никого</p>}
     {page?.anonymous>0&&<p>Без публичного профиля · {page.anonymous}</p>}
     {error&&<InlineAlert>{error}</InlineAlert>}
     {(error||page?.next!=null)&&<Button family="neutral" fullWidth loading={busy} disabled={busy}
       onClick={()=>refresh.current(page?.next!=null)}>{error?'Повторить':'Показать ещё'}</Button>}
+    {manage&&target?.key===key&&(!target.member||selected)&&
+      <ContactConfirmation key={target.member||'revoke'} id={item.id} profileId={user.id}
+        person={selected} close={()=>select(null)} done={done}/>}
   </section>;
 }
 

@@ -40,7 +40,7 @@ final class Backup {
 
     private static function transientTables(PDO $db):array {
         $tables=self::EPHEMERAL;
-        foreach (['tvs_request_limits','tvs_phone_challenges','tvs_phone_sends'] as $table)
+        foreach (['tvs_request_limits','tvs_phone_challenges','tvs_phone_sends','tvs_push_subscriptions','tvs_push_delivery','tvs_board_arrivals'] as $table)
             if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='$table'")->fetchColumn())
                 $tables[]=$table;
         return $tables;
@@ -81,6 +81,12 @@ final class Backup {
             $db->query('SELECT user_id,revision,sealed,number_hash,confirmed,consent,accepted FROM tvs_profile_phones LIMIT 0');
             $db->query('SELECT meeting_id,revision,consent,accepted FROM tvs_board_contacts LIMIT 0');
         }
+        foreach (['tvs_private_contacts'=>'user_id,revision,sealed,consent,accepted',
+            'tvs_meeting_contacts'=>'meeting_id,owner_id,sealed,consent,accepted,wa_tag,tg_tag',
+            'tvs_board_feedback'=>'meeting_id,member_id,outcome,again,submitted',
+            'tvs_contact_blocks'=>'owner_id,member_id','tvs_contact_access'=>'viewer_id,owner_id,day'] as $table=>$columns)
+            if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='$table'")->fetchColumn())
+                $db->query("SELECT $columns FROM $table LIMIT 0");
         foreach (self::transientTables($db) as $table) {
             self::ensure(!$db->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn());
         }

@@ -1,3 +1,5 @@
+import {Notifications} from './notifications.jsx';
+import {InstallPrompt} from './install.jsx';
 import {usePageMotion} from './motion.jsx';
 import {useViewport} from './viewport.jsx';
 import {CreateButton} from './create-button.jsx';
@@ -102,7 +104,7 @@ function App() {
         forgetPublication(null);
         // Передаём черновик профилю до очистки намерения, даже если React
         // объединил ответ регистрации и возврат к форме в один рендер.
-        if(account.phoneRequired&&schoolById(account.user.school)){
+        if(account.contactsEnabled&&schoolById(account.user.school)){
           setSeed(intent.current);
           stopJoining();
         }
@@ -288,6 +290,11 @@ function App() {
     returning.current=false;
     if(joining)stopJoining();
     setToast(null);
+    if(hash==='#notifications'&&!next){
+      history.replaceState({},'',location.pathname+location.search);
+      setHash('');
+      return;
+    }
     if(next==='#mine')setStep('view');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
@@ -341,7 +348,7 @@ function App() {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data,contactRevision,prepareOnly=false) {
+  async function publish(data,contacts,prepareOnly=false) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -356,7 +363,7 @@ function App() {
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(prepareOnly)return;
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user,false,'',contactRevision);}
+      try{return await sendDraft(draft,account.user,false,'',contacts);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -379,8 +386,8 @@ function App() {
     }
     if(location.hash!=='#create'||sending.current)return;
     if(!school){setStep('account');return;}
-    // После входа гость подтверждает показ конкретного номера в черновике.
-    if(account.phoneRequired){
+    // После входа гость решает, какие контакты показать участникам.
+    if(account.contactsEnabled){
       if(viewer.current===user.id){
         setSeed(draft);
         stopJoining();
@@ -395,12 +402,12 @@ function App() {
       stopJoining();
     }
   }
-  async function sendDraft(draft,user,afterLogin=false,warning='',contactRevision){
+  async function sendDraft(draft,user,afterLogin=false,warning='',contacts){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
-      const ticket={profileId:user.id,draftId,contactRevision};
+      const ticket={profileId:user.id,draftId,contacts};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
       await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;
@@ -423,6 +430,7 @@ function App() {
       reload();
       throw Object.assign(Error('Уже опубликована другая версия встречи. Правки остались в черновике.'),{conflict:item});
     }
+    if(ticket.contacts?.saveWhatsapp||ticket.contacts?.saveTelegram)account.refreshContacts();
     accept(item,started);
     if(item.listed){
       const destination=feeds.find(feed=>feed.id===item.community);
@@ -506,20 +514,21 @@ function App() {
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
         <ActionBar><Button fullWidth family="neutral" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Button></ActionBar>
       </Fragment>:<Loader/>)}
-      {active&&<Detail key={active.id+':'+owner+':'+account.expires} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
+      {active&&<Detail contactsEnabled={account.contactsEnabled} key={active.id+':'+owner+':'+account.expires} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
     </aside>;
   }
   if(showLoader)return <Loader/>;
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>
-      <Feed account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
+      <Feed notices={owner&&account.contactsEnabled?<Notifications key={owner} profileId={owner} go={go} onLaunch={hash==='#notifications'}/>:null} account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
         items={upcoming} inert={open&&mobile} {...{topic,setTopic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>
       </nav>}
       {open&&content()}
     </PageShell>
+    <InstallPrompt enabled={!!account.contactsEnabled&&!open&&!stopping&&!toast&&!status&&!hash&&!account.checking}/>
     {stopping&&<StopDialog viewer={owner} target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
     {toast?<Notification key={toast.sequence} {...toast} onDismiss={()=>setToast(null)}/>:
       !open&&status&&<Notification message={offline?'Нет сети':'Лента не обновилась'} emoji={offline?'📡':'⚠️'} duration={0}

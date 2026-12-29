@@ -13,17 +13,17 @@ for(const [,file,integrity] of assets){
 }
 assert.ok(html.includes("default-src 'none'; script-src 'self';"));
 const page=read('.data/reg/requisites.html');
-const launch=read('.data/reg/requisites-phone.html');
+const launch=read('.data/reg/requisites-contacts.html');
 const legacy=read(web+'credits.html');
-assert.doesNotMatch(page,/id="phone"/);
-for(const id of ['agreement','privacy','phone']){
+assert.doesNotMatch(page,/id="contacts"/);
+for(const id of ['agreement','privacy','contacts']){
   const section=launch.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
-  assert.ok(section.includes('телефон')||section.includes('номер'));
+  assert.ok(section.includes('WhatsApp')&&section.includes('Telegram'));
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(section).digest('hex')));
 }
-assert.ok(launch.includes('SMS Aero')&&launch.includes('только для связи'));
+assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
 assert.ok(!launch.includes('начатая публикация может завершиться автоматически'));
-assert.equal(launch.split('id="phone"').length,2);
+assert.equal(launch.split('id="contacts"').length,2);
 for(const [,id] of launch.matchAll(/href="#([^"]+)"/g))assert.ok(launch.includes('id="'+id+'"'));
 assert.equal(readdirSync(web).length,5);
 assert.match(legacy,/http-equiv="refresh" content="0;url=\/requisites\.html#licenses"/);
@@ -78,7 +78,7 @@ assert.match(template,/https:\/\/__REG_HOST__\/#meeting-/);
 for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   const source=read('reg/src/'+file);
   for(const [,id] of source.matchAll(/(?:requisites\.html#|<DocumentLink id=")([a-z]+)/g)){
-    assert.equal((id==='phone'?launch:template).split('id="'+id+'"').length,2,file+': '+id);
+    assert.equal((id==='contacts'?launch:template).split('id="'+id+'"').length,2,file+': '+id);
   }
 }
 const publish=read('reg/publish.mjs');

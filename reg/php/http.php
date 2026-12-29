@@ -40,12 +40,20 @@ function runMaintenance(array $args):int {
             Watchdog::run($base,$operator,time());
             return 0;
         }
-        [$base,$secret]=privateStorage(dirname(__DIR__,2));
-        if (count($args)===2&&$args[1]==='sms-check') {
-            try { SmsAero::check($base); }
-            catch (Throwable) { fwrite(STDERR,"Проверка SMS Aero не прошла. Проверьте sms.json, права и cURL.\n");return 1; }
-            echo "Тестовый запрос принят. Модерация, баланс и доставка не проверялись.\n";
+        if (count($args)===2&&$args[1]==='app-install') {
+            if (PHP_SAPI!=='cli'||is_link(__FILE__)||!is_file(__DIR__.'/index.html')||
+                hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__') return 1;
+            ReleaseAssets::install(__DIR__,dirname(__DIR__,2).'/tusovka-live-v1','__MODERATOR_PIN__');
             return 0;
+        }
+        if (($args[1]??null)==='push') {
+            $page=__DIR__.'/requisites.html';
+            if (!is_file($page)||is_link($page)||!Accounts::documentsMatch((string)file_get_contents($page),true)||
+                !is_file(__DIR__.'/index.html')||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__') return 0;
+        }
+        [$base,$secret]=privateStorage(dirname(__DIR__,2));
+        if (count($args)===2&&in_array($args[1],['push-setup','push'],true)) {
+            return WebPush::maintenance($base,$secret,$args[1]);
         }
         Backup::run($base,$secret,$args[1]??'',$args[2]??'');
         return 0;
@@ -98,15 +106,15 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $phoneFlow=in_array($boardOp,['phoneStart','phoneVerify','contacts'],true);
-    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$phoneFlow||$boardOp==='save';
+    $contactFlow=in_array($boardOp,['contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
+    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
     $contacts=false;
-    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','interest'],true)) {
+    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);
         $documentsReady=$contacts||Accounts::documentsMatch($html);
-        if ($phoneFlow&&!$contacts) reject(503,'phonePaused');
+        if ($contactFlow&&!$contacts) reject(503,'phonePaused');
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
@@ -114,12 +122,8 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    // Редакция с телефоном включает проверку даже при временном сбое шлюза.
-    // Возврат к старым правилам при отсутствии ключа недопустим.
-    $gateway=$contacts&&($auth||in_array($boardOp,['phoneStart','phoneVerify'],true))?SmsAero::load($base):null;
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,
-        $gateway?$gateway->send(...):null,$gateway?->dailyMax??0,$contacts);
-    $board=new Board($db,$a);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts);
+    $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts));
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
         if (!empty($out['user']['moderator'])) $out['monitor']=Watchdog::status($base);

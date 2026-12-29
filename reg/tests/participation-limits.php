@@ -123,7 +123,9 @@ try {
     $db->exec('DROP TRIGGER fail_join');
 }
 check($members($a)===$before&&$members($c)['interest']===0);
-check($read($second,$a)===$where);
+// Откат не снимает ограничение из-за жалобы. У другой активной встречи доступ остаётся.
+denied(403,'forbidden',fn()=>$read($second,$a));
+check($read($second,$b)===$where);
 denied(403,'forbidden',fn()=>$read($member,$c));
 $expect($member,$a,$b);
 

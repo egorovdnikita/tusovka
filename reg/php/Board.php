@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 // Имя и эмодзи берутся из профиля.
 final class Board {
-    use Moderation, Participation, MeetingContacts;
+    use Moderation, Participation, MeetingContacts, Rendezvous, Notices;
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
-    public function __construct(private PDO $db, private Accounts $accounts) {}
+    public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null) {}
     private function query(string $sql, ...$args): PDOStatement {
         $q=$this->db->prepare($sql);
         $q->execute($args);
@@ -69,10 +69,16 @@ final class Board {
         $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=? AND starts>?',$id,time()-1800)->fetchColumn();
         if (!$owner) throw new ApiError(404,'missing');
         // Старый анонимный отклик не подтверждает участие. Отмена удаляет обе связанные строки.
-        if ($owner!==$viewer&&(!$this->hasTable('tvs_board_participants')||
-            !$this->query('SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
+        if ($owner!==$viewer) {
+            if (!$this->hasTable('tvs_board_participants')||
+                !$this->query('SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
                 ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
-                WHERE p.meeting_id=? AND p.member_id=?',$id,$viewer)->fetchColumn())) throw new ApiError(403,'forbidden');
+                WHERE p.meeting_id=? AND p.member_id=?',$id,$viewer)->fetchColumn()||
+                $this->query('SELECT 1 FROM tvs_board_reports WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn()||
+                ($this->hasTable('tvs_board_hidden')&&$this->query('SELECT 1 FROM tvs_board_hidden WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn())||
+                ($this->hasTable('tvs_contact_blocks')&&$this->query('SELECT 1 FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',$owner,$viewer)->fetchColumn()))
+                throw new ApiError(403,'forbidden');
+        }
         return $this->storedDirections($id);
     }
     // После обновления открытый черновик может повторить тот же район уже в новом формате.
@@ -117,6 +123,7 @@ final class Board {
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
                 'district'=>$r['district'],'point'=>self::pointDegrees($r),'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
+                'canRevokeContacts'=>$r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id']),
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
                 'hasDirections'=>(bool)$r['has_directions'],'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'description'=>'','group'=>'',
@@ -126,7 +133,7 @@ final class Board {
         return $items[0]??throw new ApiError(404,'missing');
     }
     private function publish(string $owner,?string $school,array $a):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed','contactConsent','contactRevision']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed','contactConsent','contactRevision','contactWhatsapp','contactTelegram','saveWhatsapp','saveTelegram']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -154,9 +161,7 @@ final class Board {
             // При смене учебного заведения возвращаем прежнюю публикацию даже по новому выбору.
             $sameFeed=$currentFeed||(is_string($community)&&($district===null||is_string($district))
                 &&self::audience($prior['community'],$item['district'])===self::audience($community,$district));
-            $savedGrant=$this->hasTable('tvs_board_contacts')?
-                $this->query('SELECT revision FROM tvs_board_contacts WHERE meeting_id=?',$prior['id'])->fetchColumn():false;
-            if (($savedGrant?:null)!==($a['contactRevision']??null)||($savedGrant&&($a['contactConsent']??null)!==Accounts::PHONE)
+            if (!$this->sameContactGrant($owner,$prior['id'],$a)
                 || !$sameFeed
                 || $item['point']!==self::pointDegrees($point)
                 || $this->storedDirections($prior['id'])!==$directions
@@ -179,9 +184,7 @@ final class Board {
         $id=bin2hex(random_bytes(16));
         $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
             VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB))',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school,$cover,$avatar);
-        if ($grant!==null)
-            $this->query('INSERT INTO tvs_board_contacts(meeting_id,revision,consent,accepted) VALUES(?,?,?,?)',
-                $id,$grant,Accounts::PHONE,$now);
+        $this->storeContactGrant($owner,$id,$grant,$now);
         if ($theme!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, theme TEXT NOT NULL)');
@@ -231,16 +234,10 @@ final class Board {
                 unset($meeting['lat_e6'],$meeting['lng_e6']);
             }
             unset($meeting);
-            $personal=[];
-            if ($this->hasTable('tvs_profile_phones')) {
-                $own=$this->accounts->ownPhone($owner);
-                if ($own['number']) {
-                    $personal['number']=$own['number'];
-                    $personal['phoneConsent']=$this->query('SELECT confirmed,consent,accepted FROM tvs_profile_phones WHERE user_id=?',
-                        $owner)->fetch(PDO::FETCH_ASSOC);
-                    $personal['contactConsents']=$this->query('SELECT meeting_id,consent,accepted FROM tvs_board_contacts WHERE revision=?',
-                        $own['revision'])->fetchAll(PDO::FETCH_ASSOC);
-                }
+            $personal=$this->contactExport($owner);
+            foreach (['arrivals'=>'meeting_id,arrived','feedback'=>'meeting_id,outcome,again,submitted'] as $kind=>$columns) {
+                if ($this->hasTable('tvs_board_'.$kind))
+                    $personal[$kind]=$this->query("SELECT $columns FROM tvs_board_$kind WHERE member_id=?",$owner)->fetchAll(PDO::FETCH_ASSOC);
             }
             return [
                 'profile'=>['school'=>$school]+$personal+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
@@ -266,7 +263,9 @@ final class Board {
 
     private function stopShowing(string $where,array $args):array {
         $this->query("INSERT INTO tvs_board_stops SELECT id,starts,? FROM tvs_board_meetings WHERE $where",time(),...$args);
-        return ['stopped'=>$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount()];
+        $count=$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount();
+        $this->purgeClosedContacts();
+        return ['stopped'=>$count];
     }
 
     // Только из транзакции подтверждённого удаления профиля.
@@ -288,7 +287,7 @@ final class Board {
 
     public function handle(array $a,string $token):array {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
         try {
@@ -310,6 +309,12 @@ final class Board {
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
             $this->reviewSchema();
             return $op==='decide'?$this->decide($a,$viewer):$this->reports($a);
+        }
+        if (in_array($op,['notices','readNotices','subscribe','unsubscribe'],true)) {
+            if (!$viewer) throw new ApiError(401,'profile');
+            if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            if ($op!=='unsubscribe'&&!$this->accounts->contactsEnabled) throw new ApiError(503,'paused');
+            return $this->notices($a,$viewer,$token);
         }
         if ($op==='publicProfile') return $this->publicProfile($a,$viewer);
         if ($op==='restoreHidden') {
@@ -338,6 +343,9 @@ final class Board {
             return ['pixels'=>base64_encode($bytes)];
         }
         if (!$viewer) throw new ApiError(401,'profile');
+        if (in_array($op,['rendezvous','arrival','feedback'],true)) return $this->rendezvous($a,$viewer,$id);
+        if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
+        if ($op==='blockContacts') return $this->blockContacts($a,$viewer,$id);
         if ($op==='contacts') return $this->contacts($a,$viewer,$id);
         if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');

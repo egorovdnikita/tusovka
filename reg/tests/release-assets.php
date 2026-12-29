@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../../.data/reg/core.php';
+function ensure(bool $ok):void { if (!$ok) throw new RuntimeException('Ошибка установки'); }
+$root=getenv('TEST_PATH');
+ensure(PHP_SAPI==='cli'&&!function_exists('mail')&&str_starts_with(basename($root),'tusovka-live.'));
+$web=$root.'/public';
+$base=$root.'/private';
+ensure(mkdir($web,0700)&&mkdir($base,0700));
+$pin=hash('sha256','owner@example.com');
+$sub=['__NAME__'=>'Тестовый Автор','__EMAIL__'=>'owner@example.com','__INN__'=>str_repeat('0',12)];
+$old=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites.html'),$sub);
+$expected=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-contacts.html'),$sub);
+$docs=$web.'/requisites.html';
+function refuse(Closure $fn):void {
+    try {$fn();} catch(RuntimeException $e) {return;}
+    throw new RuntimeException('Нет защитного отказа');
+}
+$run=fn()=>ReleaseAssets::install($web,$base,$pin);
+file_put_contents($docs,$old.'<!-- extra -->');
+refuse($run);
+ensure(!is_file($web.'/app-sw.js'));
+file_put_contents($docs,$old);
+chmod($docs,0644);
+refuse(fn()=>ReleaseAssets::install($web,$base,str_repeat('0',64)));
+file_put_contents($web.'/icon-192.png','other');
+refuse($run);
+ensure(file_get_contents($docs)===$old&&file_get_contents($web.'/icon-192.png')==='other');
+unlink($web.'/icon-192.png');
+$run();
+$run();
+ensure(file_get_contents($docs)===$expected&&(fileperms($docs)&0777)===0644);
+ensure(file_get_contents($base.'/requisites-v7.html')===$old&&(fileperms($base.'/requisites-v7.html')&0777)===0600);
+foreach(glob(__DIR__.'/../pwa/*') as $source) ensure(file_get_contents($web.'/'.basename($source))===file_get_contents($source));
+ensure(!is_file($base.'/push.pem')&&!is_file($base.'/push.enabled'));
+unlink($web.'/app-sw.js');
+symlink($docs,$web.'/app-sw.js');
+refuse($run);
+ensure(file_get_contents($docs)===$expected);
+echo "Установка приложения и документов, защита изменений, повтор без перезаписи — OK\n";

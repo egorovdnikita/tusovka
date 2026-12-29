@@ -40,19 +40,10 @@ $db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
     INSERT INTO tvs_profile_schools VALUES ('owner','svfu');
     CREATE TABLE tvs_board_join_days (member_id TEXT,meeting_id TEXT,day INTEGER);
     INSERT INTO tvs_board_join_days VALUES ('owner','id',12345)");
-// Привязка должна восстановиться по ключу архива. Одноразовые коды и лимиты в архив не переносятся.
-$phoneCode='';
-$phones=new Accounts($db,$key,1,static function(){throw new RuntimeException();},'',
-    static function($number,$code)use(&$phoneCode){$phoneCode=$code;},3,true);
-$session=str_repeat('f',64);
-$db->prepare('UPDATE tvs_email_sessions SET digest=?,expires=?')->execute([
-    hash_hmac('sha256','session'.chr(0).$session,$key),time()+600]);
-$request=['profileId'=>'owner','number'=>'+79'.str_repeat('0',9)];
-$challenge=$phones->phoneStart($request+['phoneConsent'=>Accounts::PHONE],$session,'192.0.2.2');
-$phones->phoneVerify($request+['id'=>$challenge['id'],'code'=>$phoneCode],$session);
-$phone=$phones->ownPhone('owner');
-$db->prepare('INSERT INTO tvs_board_contacts VALUES(?,?,?,?)')->execute(['id',$phone['revision'],Accounts::PHONE,$now]);
-$db->exec("INSERT INTO tvs_phone_challenges SELECT 'pending','owner',digest,'hash','proof',expires,5,1,'test',1 FROM tvs_email_sessions");
+// Архив содержит только шифротекст контактов. Подписок устройств в копии нет.
+$contacts=new Accounts($db,$key,1,static fn()=>false,'',true);
+$contacts->shareContacts('owner','id',['fields'=>['whatsapp'=>'','telegram'=>'test_user'],'save'=>['whatsapp'=>false,'telegram'=>true],'revision'=>null],$now);
+$db->exec("CREATE TABLE tvs_push_subscriptions(endpoint TEXT);INSERT INTO tvs_push_subscriptions VALUES('fixture')");
 Backup::run($base,$key,'backup','',$now,$upload);
 check(Backup::ready($base,$now)&&!Backup::ready($base,$now+108000));
 $archive="$dir/$stamp.tvs";
@@ -82,10 +73,10 @@ check((int)$recovered->query('SELECT length(cover) FROM tvs_board_meetings WHERE
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_reports JOIN tvs_board_reactions USING(meeting_id)')->fetchColumn()===1);
 check((int)$recovered->query("SELECT day FROM tvs_board_join_days WHERE member_id='owner' AND meeting_id='id'")->fetchColumn()===12345);
 $restoredAccounts=new Accounts($recovered,$key,1,static fn()=>false);
-check($restoredAccounts->ownPhone('owner')['number']===$request['number']);
-check($recovered->query('SELECT revision FROM tvs_board_contacts')->fetchColumn()===$phone['revision']);
-check(!str_contains(file_get_contents("$dir/restored-$stamp.sqlite"),$request['number']));
-foreach (['tvs_email_sessions','tvs_email_sends','tvs_email_challenges','tvs_request_limits','tvs_phone_sends','tvs_phone_challenges'] as $name)
+check($restoredAccounts->ownContacts('owner')['telegram']==='test_user');
+check($restoredAccounts->readSharedContacts($recovered->query('SELECT * FROM tvs_meeting_contacts')->fetch(PDO::FETCH_ASSOC))['telegram']==='test_user');
+check(!str_contains(file_get_contents("$dir/restored-$stamp.sqlite"),'test_user'));
+foreach (['tvs_email_sessions','tvs_email_sends','tvs_email_challenges','tvs_request_limits','tvs_push_subscriptions'] as $name)
     check((int)$recovered->query("SELECT count(*) FROM $name")->fetchColumn()===0);
 $lock=fopen($dir,'r');
 check(flock($lock,LOCK_EX|LOCK_NB));

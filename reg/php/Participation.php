@@ -141,21 +141,30 @@ trait Participation {
         if (!$item['interest']||!$this->hasTable('tvs_board_participants')) return $out;
         $out['anonymous']-=(int)$this->query('SELECT COUNT(*) FROM tvs_board_participants WHERE meeting_id=?',
             $meeting)->fetchColumn();
-        $people='SELECT '.self::PUBLIC_PERSON.',p.position FROM tvs_board_participants p
+        $manage=$item['mine']&&$this->accounts->contactsEnabled&&$this->canRevokeContacts($viewer,$meeting);
+        $blocked=$manage?',EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
+        $people='SELECT '.self::PUBLIC_PERSON.',p.position'.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
-        $cutoff=time()-1800;
+        $args=[time()-1800];
+        if ($manage) $args[]=$viewer;
+        array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
-            $self=$this->query($people.' AND p.member_id=?',$cutoff,$meeting,$viewer)->fetch(PDO::FETCH_ASSOC);
+            $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);
             if ($self) $out['participants'][]=$this->publicPerson($self,$viewer);
         }
-        $rows=$this->query($people.' AND p.member_id<>? AND p.position>? ORDER BY p.position LIMIT 31',
-            $cutoff,$meeting,$viewer,$cursor);
+        $args[]=$cursor;
+        $rows=$this->query($people.' AND p.member_id<>? AND p.position>? ORDER BY p.position LIMIT 31',...$args);
         foreach ($rows as $row) {
             if (count($out['participants'])===30) {
                 $out['next']=$cursor;
                 break;
             }
-            $out['participants'][]=$this->publicPerson($row,$viewer);
+            $person=$this->publicPerson($row,$viewer);
+            if ($manage) {
+                $person['blockId']=$this->accounts->contactBlockId($meeting,$row['id'],(int)$row['position']);
+                $person['blocked']=(bool)$row['blocked'];
+            }
+            $out['participants'][]=$person;
             $cursor=(int)$row['position'];
         }
         return $out;

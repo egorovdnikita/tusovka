@@ -14,15 +14,10 @@ const messages={
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
   reportLimit:'Достигнут лимит жалоб за час',
-  phone:'Проверь мобильный номер.',
-  phonePaused:'Сейчас привязать номер нельзя. Попробуй позже.',
-  phoneDelivery:'Не удалось подтвердить отправку СМС. Проверь номер и попробуй позже.',
-  phoneCode:'Неверный код. Попробуй ещё раз.',
-  phoneExpired:'Код истёк. Запроси новый.',
-  phoneWait:'Подожди перед повторной отправкой.',
-  phoneLimit:'Лимит СМС исчерпан. Попробуй позже.',
-  phoneTaken:'Этот номер уже привязан к профилю.',
-  phoneChanged:'Проверь номер в профиле и подтверди показ участникам.',
+  contactsChanged:'Контакты изменились. Проверь их ещё раз.',
+  contactLimit:'Сегодня ты уже открыл контакты двух организаторов. Следующий доступ — с полуночи по Якутску.',
+  pushPaused:'Уведомления на устройстве пока недоступны.',
+  feedbackSaved:'Ответ уже сохранён.',
   consent:'Условия изменились. Обнови страницу.',
   activeLimit:'Сначала откажись от одной из встреч.',
   dayLimit:'Сегодня лимит встреч исчерпан. Новые места появятся в полночь по Якутску.',
@@ -62,9 +57,15 @@ export const api={
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
-  phoneStart:(profileId,number)=>call('phoneStart',{profileId,number,phoneConsent:'__PHONE_VERSION__'}),
-  phoneVerify:(profileId,id,number,code)=>call('phoneVerify',{profileId,id,number,code}),
-  phoneRemove:(profileId,revision)=>call('phoneRemove',{profileId,revision}),
+  revokeContacts:(id,profileId)=>call('revokeContacts',{id,profileId}),
+  blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
+  rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),
+  arrival:(id,profileId,here)=>call('arrival',{id,profileId,here}),
+  feedback:(id,profileId,outcome,again)=>call('feedback',{id,profileId,outcome,again}),
+  notices:(profileId,signal)=>call('notices',{profileId},signal),
+  readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
+  subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__CONTACTS_VERSION__'}),
+  unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint}),
   contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
@@ -79,9 +80,10 @@ export const api={
     if(!directions)throw Error(messages.fields);
     const {profileId,draftId}=identity;
     const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
-    if(identity.contactRevision){
-      data.contactRevision=identity.contactRevision;
-      data.contactConsent='__PHONE_VERSION__';
+    if(identity.contacts){
+      for(const key of ['contactWhatsapp','contactTelegram','contactRevision','saveWhatsapp','saveTelegram'])
+        if(Object.hasOwn(identity.contacts,key))data[key]=identity.contacts[key];
+      data.contactConsent='__CONTACTS_VERSION__';
     }
     if(input.point!=null){
       const point=normalizePoint(input.point);

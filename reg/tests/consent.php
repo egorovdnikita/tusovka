@@ -17,9 +17,9 @@ $page=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера
     file_get_contents(__DIR__.'/../../.data/reg/requisites.html'));
 ensure(Accounts::documentsMatch($page));
 $launch=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера','owner@example.com',str_repeat('0',12)],
-    file_get_contents(__DIR__.'/../../.data/reg/requisites-phone.html'));
+    file_get_contents(__DIR__.'/../../.data/reg/requisites-contacts.html'));
 ensure(!Accounts::documentsMatch($page,true)&&!Accounts::documentsMatch($launch));
-ensure(Accounts::documentsMatch($launch,true)&&!Accounts::documentsMatch(str_replace('SMS Aero','другая служба',$launch),true));
+ensure(Accounts::documentsMatch($launch,true)&&!Accounts::documentsMatch(str_replace('WhatsApp','другая служба',$launch),true));
 ensure(Accounts::documentsMatch(str_replace("\n","\r\n",$page)));
 ensure(!Accounts::documentsMatch(str_replace('После нажатия «Я бы пошёл»','Ошибочная редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
@@ -141,13 +141,13 @@ try{$a->verify($failed,'');throw new RuntimeException('Ожидался отка
 ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===3);
 ensure((int)$db->query('SELECT count(*) FROM tvs_profile_schools')->fetchColumn()===3);
 $db->exec('DROP TRIGGER fail_record');
-$next=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value)use(&$code){$code=$value;},'',null,0,true);
+$next=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value)use(&$code){$code=$value;},'',true);
 $nextChallenge=$start('edition-8');
-ensure($next->ownerSession('',[],null)['phoneRequired']===true&&!isset($a->ownerSession('',[],null)['phoneRequired']));
+ensure($next->ownerSession('',[],null)['contactsEnabled']===true&&!isset($a->ownerSession('',[],null)['contactsEnabled']));
 needConsent(fn()=>$next->verify($nextChallenge+$details+$both,''));
 $current=['agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
 $new=$next->verify($nextChallenge+$details+$current,'');
 ensure($new['created']&&$current['agreement']!==Accounts::AGREEMENT&&$current['privacy']!==Accounts::PRIVACY);
-ensure($next->ownerSession($new['token'],[],null)['phone']===['number'=>null,'revision'=>null,'enabled'=>false]);
-ensure(!isset($next->ownerSession($new['token'],['checkBoard'=>true],null)['phone']));
+ensure($next->ownerSession($new['token'],[],null)['contacts']===['whatsapp'=>'','telegram'=>'','revision'=>null]);
+ensure(!isset($next->ownerSession($new['token'],['checkBoard'=>true],null)['contacts']));
 echo "Обе регистрации, отказ без отметок, версия, прежний профиль, повторный вход и откат проверены\n";

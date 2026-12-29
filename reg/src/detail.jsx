@@ -8,6 +8,7 @@ import {meetingMapLink} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
+import {Rendezvous} from './rendezvous.jsx';
 import {OrganizerContact} from './organizer-contact.jsx';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
@@ -55,7 +56,7 @@ function EventActions({item,user,like,onLogin,notify,now}){
     </Button>}
     <Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
       aria-pressed={item.liked} onClick={toggle}>
-      {contact?'Отказаться от участия':'Я бы пошёл'}
+      {item.liked?'Отказаться от участия':'Я бы пошёл'}
       {!contact&&<span className="count" aria-live="polite" aria-atomic="true">
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
       </span>}
@@ -66,7 +67,7 @@ function EventActions({item,user,like,onLogin,notify,now}){
   </Fragment>;
 }
 
-export function Detail({item,user,like,onLogin,notify,now,reload}){
+export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload}){
   const past=ended(item,now);
   useEffect(()=>{
     if(past)notify('Встреча завершена',3000,'🏁');
@@ -78,8 +79,9 @@ export function Detail({item,user,like,onLogin,notify,now,reload}){
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo item={item} now={now}/>
       {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
+      {!past&&contactsEnabled&&user&&(item.mine||item.liked)&&!item.hidden&&<Rendezvous {...{item,user,now}}/>}
       {item.listed&&<ParticipantList {...{item,user,reload}}/>}
     </div>
-    {item.listed&&!past&&<EventActions key={user?.id} {...{item,user,like,onLogin,notify,now}}/>}
+    {item.listed&&!past&&!item.mine&&<EventActions key={item.id+':'+user?.id} {...{item,user,like,onLogin,notify,now}}/>}
   </section>;
 }

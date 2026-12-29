@@ -18,10 +18,10 @@ final class Accounts {
     public const AVATAR = '__AVATAR_VERSION__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
-    public static function documentsMatch(string $html,bool $phone=false): bool {
+    public static function documentsMatch(string $html,bool $contacts=false): bool {
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
-        $versions=$phone?['agreement'=>'__PHONE_AGREEMENT__','privacy'=>'__PHONE_PRIVACY__','phone'=>self::PHONE]:
+        $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
         foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
@@ -42,7 +42,7 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        private ?Closure $sms=null, private int $smsDailyMax=0, public readonly bool $contactsEnabled=false
+        public readonly bool $contactsEnabled=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -77,10 +77,7 @@ final class Accounts {
 
     public function cleanup(): void {
         $now = time();
-        if ($this->phoneTable()) {
-            $this->query('DELETE FROM tvs_phone_challenges WHERE expires<=?',$now);
-            $this->query('DELETE FROM tvs_phone_sends WHERE sent<=?',$now-86400);
-        }
+        $this->cleanContacts($now);
         $this->query('DELETE FROM tvs_email_sends WHERE sent <= ?', $now-86400);
         foreach (['tvs_email_sessions','tvs_email_challenges'] as $table)
             $this->query("DELETE FROM $table WHERE expires <= ?", $now);
@@ -254,6 +251,7 @@ final class Accounts {
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
             VALUES(?,?,?,?)',$id,$this->agreementVersion(),$this->privacyVersion(),time());
         $this->changePhoto($id,$data);
+        $this->changeProfileContacts($id,$data);
         return $this->user($emailHash);
     }
 
@@ -271,7 +269,7 @@ final class Accounts {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
             $fields=['id','code','name','emoji','school','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
-            if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
+            if (array_diff(array_keys($data),$fields,self::CONTACT_FIELDS,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
         }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing,$remember) {
@@ -312,7 +310,7 @@ final class Accounts {
         if (!$user&&$address!==null) $result['pendingId']=$this->pendingId($token);
         if ($address!==null&&function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt'))
             $result['ownerCookie']=OwnerEmailCookie::seal($address,$token,$expires,$this->pepper);
-        return $result;
+        return $this->withContacts($result);
     }
 
     // Различает вкладки с разными началами регистрации. Сам по себе
@@ -350,11 +348,7 @@ final class Accounts {
         $row=$this->session($token);
         $result=$this->sessionResult($row,true);
         if ($data===['checkBoard'=>true]) return $result;
-        if ($this->contactsEnabled) $result['phoneRequired']=true;
-        if ($result['user']&&($this->contactsEnabled||$this->phoneTable())) {
-            $state=$this->ownPhone($result['user']['id']);
-            if ($this->contactsEnabled||$state['number']) $result['phone']=$state;
-        }
+        $result=$this->withContacts($result);
         $remember=array_key_exists('rememberEmail',$data);
         if (!$result['user']) {
             if ($remember) throw new ApiError(401,'profile');
@@ -380,7 +374,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data,mixed $ownerCookie=null): array {
-        if (array_diff(array_keys($data),['id','pendingId','name','emoji','school','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),self::CONTACT_FIELDS,['id','pendingId','name','emoji','school','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
@@ -402,8 +396,9 @@ final class Accounts {
         [$name,$emoji]=$this->details($data,$user['emoji']);
         $this->saveSchool($user['id'],$data);
         $this->changePhoto($user['id'],$data);
+        $this->changeProfileContacts($user['id'],$data);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
-        return $this->current($token);
+        return $this->withContacts($this->current($token));
     }
 
     public function logoutOthers(string $token,array $data):array {

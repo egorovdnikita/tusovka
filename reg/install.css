@@ -1,0 +1,23 @@
+.install-sheet .install-icon {
+  width:var(--size-80);height:var(--size-80);border-radius:var(--rounding-xl);
+  border:1px solid var(--surface-base-border-subtle);
+}
+.install-sheet ol {
+  margin:var(--spacing-4xs) 0;list-style:none;padding:var(--inset);
+  display:grid;gap:var(--inset);background:var(--page);border-radius:var(--rounding-26);
+  width:100%;text-align:left;font:var(--body);
+}
+.install-sheet li {
+  display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:var(--spacing-2xs);
+}
+.install-sheet li>span {
+  display:grid;place-items:center;width:var(--size-32);height:var(--size-32);border-radius:var(--rounding-full);
+  font:var(--small-label);color:var(--main);background:var(--surface);
+}
+.install-sheet .install-link {
+  display:grid;gap:var(--gap);width:100%;min-width:0;color:var(--muted);font:var(--small);
+}
+.install-link input {
+  padding:var(--spacing-2xs) var(--inset);text-align:center;min-width:0;width:100%;
+  background:var(--page);border-radius:var(--control-radius);font:var(--label);color:var(--main);
+}

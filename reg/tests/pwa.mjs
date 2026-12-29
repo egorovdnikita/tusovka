@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+// Ни настоящего браузера, ни сети, ни регистрации устройства.
+const read=file=>readFileSync(new URL('../pwa/'+file,import.meta.url));
+const manifest=JSON.parse(read('manifest.webmanifest'));
+assert.equal(manifest.name,'Тусовка');
+assert.equal(manifest.start_url,'/');
+assert.equal(manifest.scope,'/');
+assert.equal(manifest.display,'standalone');
+for(const size of [192,512]){
+  assert.ok(manifest.icons.some(icon=>icon.src==='/icon-'+size+'.png'&&icon.sizes===size+'x'+size&&
+    icon.type==='image/png'&&(!icon.purpose||icon.purpose==='any')));
+}
+for(const [file,size] of [['icon-192.png',192],['icon-512.png',512],['apple-touch-icon.png',180]]){
+  const png=read(file);
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),size);
+  assert.equal(png.readUInt32BE(20),size);
+}
+const origin='https://example.com';
+let online=true,opened,windows=[],pushed,focused,network=0;
+const handlers={};
+const self={
+  location:{origin},
+  addEventListener:(type,handler)=>{handlers[type]=handler;},
+  clients:{matchAll:async()=>windows,openWindow:async url=>{opened=url;}},
+  registration:{showNotification:async (title,options)=>{pushed={title,...options};}}
+};
+const actual=new Response('online');
+runInNewContext(read('app-sw.js').toString(),{self,URL,Response,fetch:async(request,options)=>{
+  network++;
+  assert.equal(options.cache,'no-store');
+  if(!online)throw Error('offline');
+  return actual;
+}});
+function navigate(path,method='GET',mode='navigate'){
+  let reply;
+  handlers.fetch({request:{url:new URL(path,origin).href,method,mode},respondWith(value){reply=value;}});
+  return reply;
+}
+for(const args of [['/auth-api/session','POST'],['/board.php','POST'],['/board.php'],['/?admin=1'],
+  ['/index.html?preview=1'],['/requisites.html'],['/','POST'],['/','GET','cors'],['https://other.example.com/']]){
+  assert.equal(navigate(...args),undefined);
+}
+assert.equal(network,0);
+assert.equal(await navigate('/'),actual);
+online=false;
+for(const path of ['/','/index.html']){
+  const response=await navigate(path);
+  assert.equal(response.status,503);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  const body=await response.text();
+  assert.match(body,/Нет сети/);
+  assert.doesNotMatch(body,/<(?:script|form)|online|auth-api|board\.php/i);
+}
+function dispatch(type,event){
+  let pending;
+  handlers[type]({...event,waitUntil(value){pending=value;}});
+  assert.ok(pending);
+  return pending;
+}
+await dispatch('push',{data:new Proxy({},{get(){throw Error('Не читаем содержимое push');}})});
+assert.equal(pushed.title,'Тусовка');
+assert.equal(pushed.body,'В твоих встречах есть обновления');
+const target=origin+'/#notifications';
+const notification={close(){}};
+windows=[{url:origin+'/#create',focus(){throw Error('Нельзя прерывать ввод');}}];
+await dispatch('notificationclick',{notification});
+assert.equal(opened,target);
+opened=null;
+windows.push({url:target,focus:async()=>{focused=true;}});
+await dispatch('notificationclick',{notification});
+assert.equal(focused,true);
+assert.equal(opened,null);
+console.log('PWA: значки, манифест, офлайн-заглушка, безопасное уведомление и переход проверены.');

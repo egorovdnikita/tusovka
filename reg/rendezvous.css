@@ -1,0 +1,37 @@
+/* Закрытый блок встречи использует те же поверхности и кнопки, что и остальная карточка. */
+.rendezvous {
+  display:flex;flex-direction:column;align-items:stretch;gap:var(--spacing-2xs);
+  width:100%;padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);
+  overflow-wrap:anywhere;
+}
+.rendezvous[hidden],.meeting-sign[hidden]{display:none}
+.arrival-status{display:flex;gap:var(--spacing-2xs);align-items:center;text-align:left}
+.arrival-status>.fluent-emoji{flex:none;font-size:var(--size-32)}
+.arrival-status h3{font:var(--label)}
+.arrival-status p{font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)}
+.arrival-actions{display:flex;flex-wrap:wrap;gap:var(--gap)}
+.arrival-actions>.product-button{flex:1 0 auto}
+.rendezvous .product-button[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
+.meeting-sign h2{padding:var(--spacing-4xs) var(--size-40) 0}
+.meeting-sign-face{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  width:100%;gap:var(--spacing-2xs);padding:var(--spacing-m) var(--gap);
+  border-radius:var(--rounding-xl);background:var(--page);
+  line-height:1;font-size:clamp(var(--size-64),min(38vw,24dvh),calc(2 * var(--size-80)));
+}
+.meeting-sign-face strong{
+  font-size:clamp(var(--size-48),min(23vw,16dvh),var(--size-96));
+  letter-spacing:.04em;font-variant-numeric:tabular-nums;
+}
+.meeting-feedback h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
+.meeting-feedback fieldset{
+  display:block;min-width:0;width:100%;border:0;margin:0;background:var(--page);
+  padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-26);
+}
+.meeting-feedback .feedback-again{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.meeting-feedback .feedback-again .radio-option{justify-content:center}
+.meeting-feedback .feedback-again+p{font:var(--small)}
+@media(prefers-reduced-motion:no-preference){
+  .arrival-status>.fluent-emoji,.meeting-sign-face>.fluent-emoji{animation:arrival-in .22s var(--motion-out)}
+  @keyframes arrival-in{from{transform:translateY(var(--spacing-4xs)) scale(.94);opacity:0}}
+}

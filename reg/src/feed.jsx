@@ -14,13 +14,14 @@ export function CommunityMark({place}) {
   return <img className="place-mark" data-school={place.id} src={marks[place.mark]} alt=""/>;
 }
 
-function CommunityTitle({current,open,toggle,profile,go}) {
+function CommunityTitle({notices,current,open,toggle,profile,go}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
     <h1 className="sr-only">Тусовки</h1>
     <button type="button" className="select-community" title={current.name} aria-controls={open?"side":undefined}
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
+    {notices}
     <button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
       data-guest={!profile||undefined} onClick={()=>go('#mine')}>
       {profile?<Avatar person={profile}/>:<>
@@ -109,11 +110,11 @@ export function EventList({items,now,profile,active,go}){
   </section>;
 }
 
-export function Feed({account,profile,status,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
+export function Feed({notices,account,profile,status,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
   const results=rankFeed(relevance(items.filter(item=>matches(item,topic)),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} go={go} profile={emailEnabled?account:profile}/>
+      <CommunityTitle notices={notices} current={community} open={choosing} toggle={toggleCommunity} go={go} profile={emailEnabled?account:profile}/>
       <FilterBar key={community.id} {...{items,topic,setTopic}}/>
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>

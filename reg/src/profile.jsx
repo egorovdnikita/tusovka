@@ -3,7 +3,7 @@ import {createElement,Fragment,useEffect,useLayoutEffect,useRef,useState} from '
 import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
-import {PhoneSettings,displayNumber} from './phone.jsx';
+import {useContactFields} from './phone.jsx';
 import {normalizeEmail,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
@@ -57,21 +57,22 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  function clearConsent(){setAgreement(false);setPrivacy(false);}
+  function clearConsent(){setAgreement(false);setPrivacy(false);contacts.revoke();}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
   const active=useRef(0),running=useRef(false),redirectNotice=useRef();
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
+  const contacts=useContactFields(account,{visible:!!initial||registration,disabled:locked,onChange:()=>setNotice(null)});
   const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
-  const changingIdentity=profileNeedsCode(original,name,emoji,school,photoEdit);
+  const changingIdentity=profileNeedsCode(original,name,emoji,school,photoEdit)||!!initial&&contacts.changed;
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const missingConsent=registration&&(!agreement||!privacy);
+  const missingConsent=registration&&(!agreement||!privacy)||!contacts.ready;
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
   useLayoutEffect(()=>{
@@ -120,7 +121,8 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         else input.current?.focus({preventScroll:true});
       }
       if(error.reason==='consent')clearConsent();
-      if((confirm&&['consent','name','emoji','school','image','changed','address'].includes(error.reason))||error.status===401){
+      if(error.reason==='contactsChanged')contacts.reset();
+      if((confirm&&['consent','name','emoji','school','image','changed','address','contactsChanged','telegram','whatsapp'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -163,13 +165,13 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         if(!current())return;
         return finish('Почта сохранена');
       }
-      const details={name:name.trim(),emoji,school};
-      const privacy=account.phoneRequired?'__PHONE_PRIVACY__':'__PRIVACY_VERSION__';
+      const details={name:name.trim(),emoji,school,...contacts.payload};
+      const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
-        details.agreement=account.phoneRequired?'__PHONE_AGREEMENT__':'__AGREEMENT_VERSION__';
+        details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
       const {warning,user,created,reviewPhoto}=confirm
@@ -219,6 +221,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
       {login&&<DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>}
+      {contacts.fields}
       {registration&&<>
         <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
@@ -275,19 +278,6 @@ export function ProfileMenu({onLogout}){
   </>;
 }
 
-function PrivatePhone({account,notify}){
-  const [open,setOpen]=useState(false);
-  const {user,phone,refreshPhone}=account;
-  if(!phone||(!account.phoneRequired&&!phone.number))return null;
-  return <>
-    <button type="button" className="profile-email profile-phone" aria-haspopup="dialog"
-      aria-expanded={open} onClick={()=>setOpen(true)}>
-      {displayNumber(phone.number)||'Привязать номер'}
-    </button>
-    {open&&<PhoneSettings {...{user,phone,notify}} refresh={refreshPhone} close={()=>setOpen(false)}/>}
-  </>;
-}
-
 function ProfileEvents({status,created,go}){
   if(status)return <InlineAlert>{status}</InlineAlert>;
   if(!created.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
@@ -315,7 +305,6 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
         {school&&<span className="profile-school">{school.name}</span>}
         {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
           <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
-        {user&&<PrivatePhone key={user.id+':'+account.expires} {...{account,notify}}/>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}

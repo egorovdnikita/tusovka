@@ -1,7 +1,7 @@
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {fluentStyles} from './fluent.mjs';
-import {phoneDocuments} from './phone-documents.mjs';
+import {contactDocuments} from './contact-documents.mjs';
 import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync,readdirSync} from 'node:fs';
@@ -20,7 +20,7 @@ if(!/^[a-f0-9]{40}$/.test(revision)&&!(revision==='local'&&!process.env.GITHUB_A
   throw Error('Не удалось определить версию выпуска');
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const template=readFileSync('reg/documents.html','utf8');
-const withPhone=phoneDocuments(template);
+const connected=contactDocuments(template);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -33,9 +33,9 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__REG_REVISION__',revision)
   .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)
   .replaceAll('__AVATAR_VERSION__',avatar)
-  .replaceAll('__PHONE_VERSION__',version('phone',withPhone))
-  .replaceAll('__PHONE_AGREEMENT__',version('agreement',withPhone))
-  .replaceAll('__PHONE_PRIVACY__',version('privacy',withPhone));
+  .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
+  .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
+  .replaceAll('__CONTACTS_PRIVACY__',version('privacy',connected));
 const out='.data/reg';
 rmSync(out,{force:true,recursive:true});
 mkdirSync(out+'/web',{recursive:true});
@@ -66,7 +66,7 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
 const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
-const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone'].map(file=>read('reg/'+file+'.css'))].join('\n')
+const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous','notifications','contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);
@@ -76,7 +76,7 @@ const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix)
   .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
 writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
-writeFileSync(out+'/requisites-phone.html',renderDocuments(phoneDocuments(read('reg/documents.html'))));
+writeFileSync(out+'/requisites-contacts.html',renderDocuments(contactDocuments(read('reg/documents.html'))));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -84,13 +84,18 @@ const header='<?php\ndeclare(strict_types=1);';
 const ids=schools.map(s=>s.id);
 if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(id)||id==='all'))
   throw Error('Проверьте коды учебных заведений');
-const lib=['Security','ProfilePhotos','SmsAero','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const pwa=['manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','app-sw.js'];
+const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
+const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
-writeFileSync(out+'/core.php',header+'\n'+lib);
-const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`
+const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
+  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites.html','utf8').replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
+writeFileSync(out+'/core.php',header+'\n'+bundled);
+const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`
 if (PHP_SAPI==='cli') exit(runMaintenance($argv));
 try { runLive(); }
 catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter,$e->choices); }
