@@ -1,7 +1,7 @@
 import {createElement,Fragment,useLayoutEffect,useState,useRef,Button} from '../vendor/ui.js';
 import {FloatingField} from './ui.jsx';
 import {api} from './api.mjs';
-import {normalizeEmail} from './email-address.js';
+import {normalizeEmail,supportedEmail} from './email-address.js';
 
 function message(error){
   if(error.status===409||error.status===401)return 'Вход изменился. Обнови страницу.';
@@ -71,6 +71,7 @@ export function PersonalData({user,onStop,onRemoved}){
   const [mode,setMode]=useState('view'),[email,setEmail]=useState(''),[code,setCode]=useState('');
   const [challenge,setChallenge]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const address=normalizeEmail(email);
+  const unsupported=!!address&&!supportedEmail(address);
   function reset(step){
     setMode(step);setCode('');setChallenge('');setError('');setEmail('');
   }
@@ -90,7 +91,7 @@ export function PersonalData({user,onStop,onRemoved}){
         const result=await api.removeProfile(user.id,challenge,code);
         if(result.removed)onRemoved(user.id);
       });
-    }else if(address){
+    }else if(address&&!unsupported){
       run(async()=>{
         const result=await api.requestRemoval(user.id,address);
         setChallenge(result.id);
@@ -132,10 +133,14 @@ export function PersonalData({user,onStop,onRemoved}){
         <FloatingField label="Код удаления" name="removal-code" inputMode="numeric" autoComplete="off"
           required maxLength={6} value={code} disabled={busy} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/>
       </>:<FloatingField label="Почта профиля" name="removal-email" type="email" autoComplete="email" maxLength={254}
-        required value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/>}
+        required value={email} disabled={busy} aria-invalid={unsupported||undefined}
+        aria-describedby={unsupported?'removal-email-error':undefined} onChange={e=>{setEmail(e.target.value);setError('');}}/>}
+      {!challenge&&unsupported&&<p id="removal-email-error" role="status">
+        Код на этот домен не отправляется. <a href="/requisites.html#removal" target="_blank" rel="noopener noreferrer">Как запросить удаление без кода</a>
+      </p>}
       {error&&<p role="alert">{error}</p>}
       <Button family="neutral" className="soft-pill" type="button" disabled={busy} onClick={()=>reset('view')}>Отмена</Button>
-      <Button family="neutral" className="soft-pill caution" type="submit" disabled={busy||(challenge?code.length!==6:!address)}>
+      <Button family="neutral" className="soft-pill caution" type="submit" disabled={busy||(challenge?code.length!==6:!address||unsupported)}>
         {busy?'Подожди…':challenge?'Удалить навсегда':'Получить код удаления'}
       </Button>
       {challenge&&<button type="button" className="profile-refresh" disabled={busy} onClick={()=>reset('remove')}>Запросить другой код</button>}

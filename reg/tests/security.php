@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
 if(PHP_SAPI!=='cli'||function_exists('mail')) exit(20);
 function check(bool $ok):void {if(!$ok)throw new RuntimeException('Проверка защиты не прошла');}
 function denied(int $status,Closure $fn):void {
@@ -35,7 +36,7 @@ $ip='192.0.2.9';
 $call=fn($route,$data,$token='')=>dispatch($a,$b,$route,parseRequest($route,json_encode((object)$data)),$token,$ip);
 $start=function($name)use($call,&$box,$db){
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
-    $id=$call('/auth-api/start',['email'=>$name.'@example.com'])['id'];
+    $id=$call('/auth-api/start',['email'=>mailbox($name)])['id'];
     return ['id'=>$id,'code'=>$box];
 };
 $details=['name'=>'Участник','emoji'=>'☀️','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
@@ -81,5 +82,5 @@ for($i=0;$i<25;$i++)denied(400,fn()=>$call('/auth-api/verify',[]));
 denied(429,fn()=>$call('/auth-api/verify',[]));
 denied(400,fn()=>dispatch($a,$b,'/auth-api/verify',[],'','192.0.2.10'));
 $rows=json_encode($db->query('SELECT * FROM tvs_request_limits')->fetchAll(PDO::FETCH_ASSOC));
-foreach([$uid,$ip,$token,'@example.com'] as $value)check(!str_contains($rows,$value));
+foreach([$uid,$ip,$token,'@mail.ru'] as $value)check(!str_contains($rows,$value));
 echo "Проверены ограничения API, смена временной сессии, отзыв остальных, чужой профиль, публикация с фото и сброс лимитов\n";

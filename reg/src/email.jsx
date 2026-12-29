@@ -1,7 +1,9 @@
+import {providerError} from './email-address.js';
 import {useEffect,useRef,useState} from '../vendor/ui.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
+  emailDomain:providerError,
   paused:'Отправка кодов временно недоступна.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   email:'Проверьте адрес почты.',

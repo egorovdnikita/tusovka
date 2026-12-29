@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
 if(PHP_SAPI!=='cli'||function_exists('mail'))exit(20);
 function ensure(bool $ok):void {
     if(!$ok)throw new RuntimeException('Проверка регистрации не пройдена');
@@ -25,7 +26,7 @@ $db->exec(file_get_contents(__DIR__.'/../php/schema.sql'));
 $code='';
 $a=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value)use(&$code){$code=$value;});
 $start=static function($address)use($a,&$code){
-    $c=$a->start(['email'=>$address.'@example.com'],'192.0.2.2');
+    $c=$a->start(['email'=>mailbox($address)],'192.0.2.2');
     return ['id'=>$c['id'],'code'=>$code];
 };
 $both=['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];

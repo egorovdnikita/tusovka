@@ -1,4 +1,5 @@
 import {build} from 'esbuild';
+import {mailDomains} from './src/email-address.js';
 import {readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync,rmSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,resolve} from 'node:path';
@@ -68,10 +69,13 @@ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>',
 const notices=readdirSync('assets').filter(n=>n.endsWith('-LICENSE.txt')).sort().map(n=>'<section id="'+n.slice(0,-4)+'"><h2>'+n.slice(0,-12)+'</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(read('assets/'+n))+'</pre></section>').join('\n');
 put('credits.html',credits.replace('</main>',notices+'</main>'));
 const header='<?php\ndeclare(strict_types=1);';
+if(!mailDomains.length||new Set(mailDomains).size!==mailDomains.length||
+   !mailDomains.every(domain=>/^[a-z0-9-]+[.]ru$/.test(domain)))throw Error('Проверьте домены почты');
+const mailPolicy=sha(JSON.stringify([...mailDomains].sort())).slice(0,16);
 const lib=['Security','Accounts','Moderation','Board','storage','dispatch','RemoteBackup','Backup'].map(name=>{
   const code=read('reg/php/'+name+'.php');
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
-  return code.slice(header.length);
+  return code.slice(header.length).replace('__MAIL_DOMAINS__',JSON.stringify(mailDomains)).replace('__MAIL_POLICY__',mailPolicy);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 writeFileSync(out+'/core.php',header+'\n'+lib);
 const server=read('reg/php/http.php').replace('__MODERATOR_PIN__',moderatorPin).replace('__INDEX_SHA__',sha(html))+lib+`

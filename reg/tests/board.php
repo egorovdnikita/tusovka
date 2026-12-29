@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
 function check(bool $ok): void { if (!$ok) throw new RuntimeException('Проверка не пройдена'); }
 function deny(int $status,Closure $call):void {
     try { $call(); } catch(ApiError $e){check($e->getCode()===$status);return;}
@@ -15,11 +16,11 @@ check((int)$db->query('SELECT COUNT(*) FROM tvs_email_users')->fetchColumn()===0
 $box=[];
 $a=new Accounts($db,str_repeat('fixture-only',4),1,static function($addr,$code)use(&$box){$box[]=$code;});
 $ip='192.0.2.1';
-$email=['email'=>'person@example.com'];
+$email=['email'=>mailbox('person')];
 deny(400,fn()=>$a->start(['email'=>'invalid'],$ip));
 $id=$a->start($email,$ip)['id'];
 check(count($box)===1);
-deny(429,fn()=>$a->start(['email'=>'second@example.com'],$ip));
+deny(429,fn()=>$a->start(['email'=>mailbox('second')],$ip));
 deny(400,fn()=>$a->verify(['id'=>$id,'code'=>$box[0]==='000000'?'111111':'000000'],''));
 $verify=['id'=>$id,'code'=>$box[0],'name'=>'Тест','emoji'=>'🐙','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 $r=$a->verify($verify,'');

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
 if(PHP_SAPI!=='cli'||function_exists('mail'))exit(20);
 function check(bool $ok):void {if(!$ok)throw new RuntimeException('Ошибка проверки данных');}
 function denied(int $status,Closure $fn):void {
@@ -15,7 +16,7 @@ $a=new Accounts($db,str_repeat('test-only',4),80,static function($addr,$code,$de
 $b=new Board($db,$a);
 $ip='192.0.2.3';
 $login=function($name)use($a,&$box,$ip){
-    $id=$a->start(['email'=>$name.'@example.com'],$ip)['id'];
+    $id=$a->start(['email'=>mailbox($name)],$ip)['id'];
     [$code,$deleting]=end($box);
     check(!$deleting);
     return $a->verify(compact('id','code','name')+['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
@@ -35,12 +36,12 @@ $third=$call($other+$draft,$y)['id'];
 $export=['op'=>'export']+$own;
 $stop=['op'=>'stop','id'=>$first]+$own;
 $all=['op'=>'stopAll']+$own;
-$request=['op'=>'requestRemoval','email'=>'first@example.com']+$own;
+$request=['op'=>'requestRemoval','email'=>mailbox('first')]+$own;
 foreach([$export,$stop,$all,$request] as $op){
     denied(401,fn()=>$call($op,null));
     denied(409,fn()=>$call($op,$y));
 }
-denied(400,fn()=>$call(['email'=>'second@example.com']+$request,$x));
+denied(400,fn()=>$call(['email'=>mailbox('second')]+$request,$x));
 check(count($box)===2);
 denied(404,fn()=>$call($other+$stop,$y));
 denied(400,fn()=>$call(['id'=>$first]+$all,$x));

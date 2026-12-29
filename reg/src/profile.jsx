@@ -1,7 +1,7 @@
 import {createElement, useEffect, useLayoutEffect, useRef, useState, Button} from '../vendor/ui.js';
 import {guestEmoji, avatarPhoto, saveProfile} from './identity.js';
 import {Glyph, Avatar} from './person.jsx';
-import {normalizeEmail} from './email-address.js';
+import {normalizeEmail,supportedEmail,providerError,providerHint} from './email-address.js';
 import {enabled} from './email.jsx';
 import {PersonalData} from './personal-data.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
@@ -20,6 +20,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
   const [publicPhoto,setPublicPhoto]=useState(initial?.publicPhoto===true);
   const [address,setAddress]=useState('');
   const email=normalizeEmail(address);
+  const unsupported=!!email&&!supportedEmail(email);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
   function clearConsent(){setAgreement(false);setPrivacy(false);}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
@@ -73,6 +74,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
   function send(){
     return run(async current=>{
       if(!email)throw Error('Проверьте адрес почты.');
+      if(unsupported)throw Error(providerError);
       const next=await account.start({email});
       if(!current())return;
       setCode('');tick(next.retryAfter);setChallenge({...next,email});setUntil(Date.now()+next.retryAfter*1000);
@@ -83,7 +85,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
     e.preventDefault();
     if(missingConsent)return;
     if(login){
-      if(!enabled||!email)return;
+      if(!enabled||!email||unsupported)return;
       if(challenge&&seconds&&challenge.email===email){
         setCode('');inform('');setStep('code');
         return;
@@ -129,13 +131,15 @@ function ProfileForm({initial,finish,account,setStep,step}){
       </label>
       <p className="profile-note">Без отметки будет виден эмодзи. Уже опубликованные встречи не изменятся.</p>
     </div>}
-    {login&&enabled&&<p className="legal-note">На почту придёт код входа. Сетевой адрес помогает ограничить частые запросы. <DocumentLink id="privacy">Подробнее</DocumentLink></p>}
+    {login&&enabled&&<p className="legal-note" id="email-hint">{providerHint} На почту придёт код входа. Сетевой адрес помогает ограничить частые запросы. <DocumentLink id="privacy">Подробнее</DocumentLink></p>}
     {login&&enabled&&<FloatingField name="email" label="Укажи почту" type="email"
+      aria-invalid={unsupported||undefined} aria-describedby={unsupported?'email-error':'email-hint'}
       inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
       required maxLength={254} disabled={busy} value={address} onChange={e=>{
         if(normalizeEmail(e.target.value)!==email)clearConsent();
         setAddress(e.target.value);inform('');setChallenge(null);setUntil(0);tick(0);
       }} onBlur={()=>{if(address&&!email)inform('Проверьте адрес почты.');}}/>}
+    {login&&unsupported&&<p id="email-error" className="profile-note" role="status">{providerError}</p>}
     <FloatingField name="nickname" label={initial?'Меня зовут':login?'Имя для нового профиля':'Как тебя зовут?'} autoComplete="nickname"
       maxLength={40} required={!login} disabled={busy} value={name} onChange={e=>{
         if(!e.target.value.trim())clearConsent();
@@ -156,7 +160,7 @@ function ProfileForm({initial,finish,account,setStep,step}){
     </div>}
     {notice&&<p className="profile-note" role="status">{notice}</p>}
     <Button family="static" className="primary-pill" type="submit" data-waiting={waiting||undefined}
-      disabled={busy||missingConsent||(login?(!enabled||!email||waiting):!name.trim())}
+      disabled={busy||missingConsent||(login?(!enabled||!email||unsupported||waiting):!name.trim())}
       endIcon={<Glyph name="arrow-right" size={24}/>}>{busy?'Подождите…':waiting?again:login&&!(seconds&&challenge)?'Получить код':'Продолжить'}</Button>
   </form>;
 }

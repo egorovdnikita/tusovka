@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
+require __DIR__.'/mailbox.php';
 if(PHP_SAPI!=='cli'||function_exists('mail'))exit(20);
 function check(bool $ok):void{if(!$ok)throw new RuntimeException('Проверка модерации не прошла');}
 function denied(int $status,Closure $call):void{
@@ -10,7 +11,7 @@ function denied(int $status,Closure $call):void{
 $db=new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON');
 foreach(['profile','schema'] as $name)$db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
-$email='review@example.com';
+$email=mailbox('review');
 $html=str_replace('__EMAIL__',$email,file_get_contents(__DIR__.'/../documents.html'));
 $pin=hash('sha256',$email);
 check(Accounts::operator($html,$pin)===$email);
@@ -19,7 +20,7 @@ $letter='';
 $a=new Accounts($db,str_repeat('test-only',4),60,static function($address,$code)use(&$letter){$letter=$code;},$email);
 $b=new Board($db,$a);
 $login=function($name)use($a,&$letter){
-    $id=$a->start(['email'=>$name.'@example.com'],'192.0.2.3')['id'];
+    $id=$a->start(['email'=>mailbox($name)],'192.0.2.3')['id'];
     return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('second');

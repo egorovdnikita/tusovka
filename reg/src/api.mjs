@@ -1,8 +1,10 @@
+import {providerError} from './email-address.js';
 import {watchRefresh} from './refresh.mjs';
 import {thumbnail,avatarPixels,decodePixels} from './thumbnail.mjs';
 import {detectTheme} from './meetings.mjs';
 export const staticDemo=false;
 const messages={
+  emailDomain:providerError,
   profile:'Войди в профиль, чтобы продолжить.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',

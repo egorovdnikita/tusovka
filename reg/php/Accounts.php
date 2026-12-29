@@ -9,6 +9,8 @@ final class ApiError extends RuntimeException {
 
 final class Accounts {
     use RequestLimits;
+    private const MAIL_DOMAINS = __MAIL_DOMAINS__;
+    private const MAIL_POLICY = '__MAIL_POLICY__:';
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
 
@@ -75,6 +77,8 @@ final class Accounts {
         $email=strtolower(trim($value));
         if (in_array($email,['noreply@__REG_HOST__','webmaster@__REG_HOST__'],true) || strlen($email)>254 || !preg_match('/^[a-z0-9][a-z0-9._+%-]{0,63}@[a-z0-9.-]+[.][a-z]{2,63}$/D',$email)
             || !filter_var($email,FILTER_VALIDATE_EMAIL)) throw new ApiError(400,'email');
+        if (!in_array(explode('@',$email,2)[1],self::MAIL_DOMAINS,true))
+            throw new ApiError(422,'emailDomain');
         return $email;
     }
 
@@ -105,8 +109,11 @@ final class Accounts {
             if ($delay > 0) throw new ApiError(429, 'wait', $delay);
             $this->query('INSERT INTO tvs_email_sends VALUES(?,?,?,?)',$emailHash,$source,$now,$deleting?'email-delete-v1':'email-login-v1');
             $this->query('DELETE FROM tvs_email_challenges WHERE email_hash=?',$emailHash);
+            // Старые коды из писем не подтверждают проверку домена.
+            $proof=$this->digest($id.$session,$code);
+            if (!$deleting) $proof=self::MAIL_POLICY.$proof;
             $this->query('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,0)',
-                $id,$emailHash,$this->digest($id.$session,$code),$now+300);
+                $id,$emailHash,$proof,$now+300);
         });
         try {
             ($this->send)($address,$code,$deleting);
@@ -212,8 +219,8 @@ final class Accounts {
         $result = $this->atomic(function () use ($id,$code,$data,$previous) {
             $row = $this->query('SELECT email_hash,proof,tries,expires FROM tvs_email_challenges
                 WHERE id=? AND ready=1 AND expires>? AND tries>0',$id,time())->fetch(PDO::FETCH_ASSOC);
-            if (!$row || (int)$row['expires']<=time()) throw new ApiError(410,'expired');
-            if (!hash_equals($row['proof'],$this->digest($id,$code))) {
+            if (!$row || (int)$row['expires']<=time() || !str_starts_with($row['proof'],self::MAIL_POLICY)) throw new ApiError(410,'expired');
+            if (!hash_equals($row['proof'],self::MAIL_POLICY.$this->digest($id,$code))) {
                 $this->query('UPDATE tvs_email_challenges SET tries=tries-1 WHERE id=?',$id);
                 // Сначала фиксируем использованную попытку, затем возвращаем ошибку.
                 return (int)$row['tries']===1 ? 'expired' : 'code';
@@ -232,14 +239,17 @@ final class Accounts {
     private function issueSession(string $hash,?array $user,bool $created):array {
         $token=bin2hex(random_bytes(32));
         $expires=time()+($user?604800:300);
-        $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest('session',$token),$hash,$expires);
+        $scope=$user?'session':'pending:'.self::MAIL_POLICY;
+        $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest($scope,$token),$hash,$expires);
         return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
     }
 
     private function session(string $token): ?array {
         if (!preg_match('/^[a-f0-9]{64}$/D',$token)) return null;
-        return $this->query('SELECT email_hash,expires FROM tvs_email_sessions WHERE digest=? AND expires>?',
-            $this->digest('session',$token),time())->fetch(PDO::FETCH_ASSOC) ?: null;
+        // Прежние сессии годятся только для уже существующих профилей.
+        return $this->query('SELECT email_hash,expires FROM tvs_email_sessions s WHERE expires>? AND
+            (digest=? OR (digest=? AND EXISTS (SELECT 1 FROM tvs_email_users u WHERE u.email_hash=s.email_hash)))',
+            time(),$this->digest('pending:'.self::MAIL_POLICY,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     public function current(string $token): array {
@@ -277,7 +287,8 @@ final class Accounts {
     }
 
     public function logout(string $token): array {
-        if ($token!=='') $this->query('DELETE FROM tvs_email_sessions WHERE digest=?',$this->digest('session',$token));
+        if ($token!=='') $this->query('DELETE FROM tvs_email_sessions WHERE digest IN (?,?)',
+            $this->digest('session',$token),$this->digest('pending:'.self::MAIL_POLICY,$token));
         return ['user'=>null];
     }
 }
