@@ -93,7 +93,7 @@ function runLive():void {
     if ($auth||$review||$requiresDocuments) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
-        $documentsReady=Accounts::documentsMatch($html);
+        $documentsReady=Accounts::documentsMatch($html,$edition);
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
@@ -101,9 +101,10 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$edition??Accounts::PRIVACY);
     $board=new Board($db,$a);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
+    if ($auth&&isset($edition)) $out['privacyVersion']=$edition;
     if ($route==='/auth-api/session') {
         if (!empty($out['user']['moderator'])) $out['monitor']=Watchdog::status($base);
         $out+=['mailReady'=>$ready,'moderationReady'=>$operator!=='','documentsReady'=>$documentsReady,'active'=>$active,'revision'=>'__REG_REVISION__'];

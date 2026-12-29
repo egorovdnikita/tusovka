@@ -102,8 +102,10 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const address=initial&&account.ownerEmail||enteredAddress;
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
-  const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  function clearConsent(){setAgreement(false);setPrivacy(false);}
+  const edition=account.privacyVersion||'__PRIVACY_VERSION__';
+  const [agreement,setAgreement]=useState(false),[accepted,setPrivacy]=useState('');
+  const privacy=accepted===edition;
+  function clearConsent(){setAgreement(false);setPrivacy('');}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
@@ -165,7 +167,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         if(error.status===410||error.reason==='cookie')setChallenge(null);
         else input.current?.focus({preventScroll:true});
       }
-      if(error.reason==='consent')clearConsent();
+      if(error.reason==='consent'){clearConsent();await account.refresh(true);}
       if((confirm&&['consent','name','emoji','school','image','changed','address'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
@@ -210,12 +212,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school};
-      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoSelected));
+      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,edition,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
         details.agreement='__AGREEMENT_VERSION__';
-        details.privacy='__PRIVACY_VERSION__';
+        details.privacy=edition;
       }
       const {warning,user,created,reviewPhoto}=confirm
         ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,email)
@@ -268,7 +270,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
         </Checkbox>
-        <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}>
+        <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>{setPrivacy(e.target.checked?edition:'');setNotice(null);}}>
           Ознакомился с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
         </Checkbox>
       </>}

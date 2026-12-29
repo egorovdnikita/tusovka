@@ -29,7 +29,7 @@ trait Participation {
             $this->query('INSERT INTO tvs_board_participants(meeting_id,member_id,position,public_id,confirmed_at,privacy_version)
                 SELECT ?,?,COALESCE(MAX(position),0)+1,?,?,? FROM tvs_board_participants WHERE meeting_id=?
                 ON CONFLICT(meeting_id,member_id) DO NOTHING',
-                $meeting,$viewer,$this->accounts->publicId($viewer),time(),Accounts::PRIVACY,$meeting);
+                $meeting,$viewer,$this->accounts->publicId($viewer),time(),$this->accounts->privacyVersion,$meeting);
         }
         return $this->get($viewer,$meeting);
     }

@@ -17,14 +17,21 @@ final class Accounts {
     public const AVATAR = '__AVATAR_VERSION__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
-    public static function documentsMatch(string $html): bool {
+    // Только на время смены редакции № 6 на № 7. Принимаем точный текст на диске.
+    private const PREVIOUS_PRIVACY = 'c72f439b98c7e08a89d594d15124bf3fc818b5c8f973490193958aa12bc524c7';
+    public static function documentsMatch(string $html,?string &$privacy=null): bool {
+        $privacy=null;
+        $edition=self::PRIVACY;
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         foreach (['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY,'avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
-            if (hash('sha256',$text)!==$version) return false;
+            $hash=hash('sha256',$text);
+            if ($id==='privacy'&&$hash===self::PREVIOUS_PRIVACY) $edition=$hash;
+            elseif ($hash!==$version) return false;
         }
+        $privacy=$edition;
         return true;
     }
 
@@ -38,8 +45,10 @@ final class Accounts {
     }
 
     public function __construct(
-        private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator=''
+        private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
+        public readonly string $privacyVersion=self::PRIVACY
     ) {
+        if (!in_array($privacyVersion,[self::PRIVACY,self::PREVIOUS_PRIVACY],true)) throw new RuntimeException();
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
 
@@ -227,7 +236,7 @@ final class Accounts {
     }
 
     private function create(string $emailHash,array $data): array {
-        if (($data['agreement'] ?? null)!==self::AGREEMENT || ($data['privacy'] ?? null)!==self::PRIVACY)
+        if (($data['agreement'] ?? null)!==self::AGREEMENT || ($data['privacy'] ?? null)!==$this->privacyVersion)
             throw new ApiError(422,'consent');
         [$name,$emoji] = $this->details($data);
         $id=bin2hex(random_bytes(32));
@@ -244,7 +253,7 @@ final class Accounts {
         $this->query('INSERT INTO tvs_email_users VALUES(?,?,?,?)',$emailHash,$id,$name,$emoji);
         $this->saveSchool($id,$data);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
-            VALUES(?,?,?,?)',$id,self::AGREEMENT,self::PRIVACY,time());
+            VALUES(?,?,?,?)',$id,self::AGREEMENT,$this->privacyVersion,time());
         $this->changePhoto($id,$data);
         return $this->user($emailHash);
     }

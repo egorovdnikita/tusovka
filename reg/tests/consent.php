@@ -15,10 +15,13 @@ function needConsent(Closure $action):void {
 }
 $page=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера','owner@example.com',str_repeat('0',12)],
     file_get_contents(__DIR__.'/../../.data/reg/requisites.html'));
-ensure(Accounts::documentsMatch($page));
+ensure(Accounts::documentsMatch($page,$edition)&&$edition===Accounts::PRIVACY);
+ensure(!Accounts::documentsMatch($page.'<section id="privacy"></section>',$edition)&&$edition===null);
 ensure(Accounts::documentsMatch(str_replace("\n","\r\n",$page)));
 ensure(!Accounts::documentsMatch(str_replace('После нажатия «Я бы пошёл»','Ошибочная редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
+ensure(!Accounts::documentsMatch($page.'<section id="privacy"></section>'));
+ensure(!Accounts::documentsMatch(str_replace('идентификатор выбранной ленты','иная формулировка',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="avatar"','id="old"',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="avatar"','id="avatar" data-revision="old"',$page)));
 ensure(!Accounts::documentsMatch($page.'<section id="avatar"></section>'));
