@@ -53,6 +53,9 @@ email.key
 !reg/marks/aguikki.png
 !reg/marks/ypk.png
 !reg/marks/ymk.png
+!reg/pwa/apple-touch-icon.png
+!reg/pwa/icon-192.png
+!reg/pwa/icon-512.png
 
 # Публичные значки Fluent Emoji, лицензия Microsoft MIT.
 !reg/fluent/*.webp
