@@ -17,6 +17,8 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const origin = process.env.REG_ORIGIN;
 if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')) throw Error('Нужен REG_ORIGIN вида https://example.com');
 const host=new URL(origin).hostname;
+// Отдельно от установки PWA, проверки контактов и служебных писем.
+const meetingNotifications=false;
 const moderatorPin=process.env.REG_MODERATOR_SHA256||'';
 if(moderatorPin&&!/^[a-f0-9]{64}$/.test(moderatorPin))throw Error('Проверьте настройку модератора');
 const revision=process.env.GITHUB_SHA??'local';
@@ -63,7 +65,10 @@ for(const mark of new Set(schools.map(s=>s.mark))){
 }
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
-  loader:{'.svg':'dataurl','.png':'dataurl'},define:{'import.meta.schoolMarks':JSON.stringify(marks),'import.meta.localPreview':'false','import.meta.showSamples':'false'},
+  loader:{'.svg':'dataurl','.png':'dataurl'},define:{
+    'import.meta.schoolMarks':JSON.stringify(marks),'import.meta.localPreview':'false','import.meta.showSamples':'false',
+    'import.meta.meetingNotifications':String(meetingNotifications)
+  },
   plugins:[{name:'reg',setup(b){
     // Сохраняем разрешение относительных импортов общих компонентов из src.
     b.onResolve({filter:/^\.{1,2}\//},a=>{
@@ -79,7 +84,8 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
 const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
-const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous','notifications','contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
+const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous',
+  ...(meetingNotifications?['notifications']:[]),'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);

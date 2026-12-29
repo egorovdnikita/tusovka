@@ -8,7 +8,12 @@ const version=createHash('sha256').update(JSON.stringify(pushConsent)).digest('h
 const web='.data/reg/web/';
 const js=readFileSync(web+readdirSync(web).find(n=>n.endsWith('.js')),'utf8');
 const php=readFileSync(web+'live.php','utf8');
-assert.ok(js.includes(version)&&php.includes(version));
+// Временная пауза касается всего клиента, включая вход по старой ссылке.
+// Проверяем выпуск, а не просто невидимость значка в CSS.
+assert.ok(!js.includes('notices-button'), 'В шапке появился колокольчик');
+assert.ok(!/["'](?:notices|readNotices)["']/.test(js), 'В клиенте остались запросы уведомлений');
+assert.ok(!js.includes('Notification.requestPermission')&&!js.includes(version));
+assert.ok(php.includes(version));
 assert.ok(!js.includes('__PUSH_CONSENT__')&&!php.includes('__PUSH_CONSENT__'));
 assert.match(php,/const PUSH_CONSENT = '[a-f0-9]{64}'/);
 assert.ok(!php.includes("const CONTACTS='"+version+"'"));

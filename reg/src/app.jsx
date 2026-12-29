@@ -127,6 +127,10 @@ function App() {
     go('#create');
   }
   const [hash,setHash] = useState(location.hash);
+  useLayoutEffect(()=>{
+    // Старая ссылка из установленного приложения открывает обычную ленту.
+    if(!import.meta.meetingNotifications&&hash==='#notifications')go('');
+  },[hash]);
   const [editorPage,setEditorPage]=useState(()=>{
     const page=history.state?.editorPage;
     return location.hash==='#create'&&['address','search'].includes(page)?page:'';
@@ -521,7 +525,9 @@ function App() {
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>
-      <Feed notices={owner&&account.contactsEnabled?<Notifications key={owner} profileId={owner} go={go} onLaunch={hash==='#notifications'}/>:null} account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
+      <Feed notices={import.meta.meetingNotifications&&owner&&account.contactsEnabled
+          ?<Notifications key={owner} profileId={owner} go={go} onLaunch={hash==='#notifications'}/>:null}
+        account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
         items={upcoming} inert={open&&mobile} {...{topic,setTopic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>

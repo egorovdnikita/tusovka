@@ -1,5 +1,5 @@
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
-import {api} from './api.mjs';
+import {noticeApi as api} from './api.mjs';
 import {Checkbox} from './verification.jsx';
 import {activate,allowed,browserChannel,revoked} from './web-push.mjs';
 import {pushConsent,pushText} from './push-consent.mjs';

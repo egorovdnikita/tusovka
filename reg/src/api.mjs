@@ -53,6 +53,13 @@ async function picture(kind,size,item,signal){
   const {pixels}=await call(kind,{id:item.id},signal);
   return new Blob([decodePixels(pixels,size)],{type:'image/bmp'});
 }
+// Сборщик исключает эти вызовы вместе с отключённым колокольчиком.
+export const noticeApi={
+  notices:(profileId,signal)=>call('notices',{profileId},signal),
+  readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
+  subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__PUSH_CONSENT__'}),
+  unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint})
+};
 export const api={
   board:true,thumbnail,moderation:false,
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
@@ -64,10 +71,6 @@ export const api={
   rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),
   arrival:(id,profileId,here)=>call('arrival',{id,profileId,here}),
   feedback:(id,profileId,outcome,again)=>call('feedback',{id,profileId,outcome,again}),
-  notices:(profileId,signal)=>call('notices',{profileId},signal),
-  readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
-  subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__PUSH_CONSENT__'}),
-  unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint}),
   telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
   telegramDelivery:(profileId,challenge,signal)=>call('telegramDelivery',{profileId,challenge},signal),
   telegramCancel:(profileId,challenge)=>call('telegramCancel',{profileId,challenge}),
