@@ -47,8 +47,8 @@
 
 /* Подложка Surface и нейтральный интерактивный слой управляются независимо. */
 :is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button){
-  --field-fill:var(--form-control-fill,transparent);
-  background:linear-gradient(var(--field-fill),var(--field-fill)),var(--surface);
+  --field-fill:transparent;
+  background:linear-gradient(var(--field-fill),var(--field-fill)),var(--form-control-fill,var(--surface));
   color:var(--main);
 }
 @media(hover:hover){
@@ -117,8 +117,8 @@
 .round-check>span{pointer-events:none;visibility:hidden;color:var(--contrast)}
 .round-check input:checked+span{visibility:visible}
 .round-check label{cursor:pointer}
-.round-check a,.publication-links a{color:var(--main);text-decoration:none}
-.round-check a:hover,.publication-links a:hover{text-decoration:underline}
+.round-check a{color:var(--main);text-decoration:none}
+.round-check a:hover{text-decoration:underline}
 .round-check:has(input:disabled){color:var(--muted)}
 .round-check:has(input:disabled) label{cursor:default}
 .round-check:has(input:focus-visible) input{outline:2px solid var(--main);outline-offset:var(--spacing-min)}
@@ -164,10 +164,9 @@
   background:var(--primary);color:var(--contrast);
 }
 :is(.emoji-picker,.face-strip) button:focus-visible{outline-offset:-3px}
-.sheet-body:has(.emoji-picker){--sheet-fill:var(--page)}
 .sheet-body:has(.emoji-picker)>.sheet-close{top:calc(var(--size-xl) + 1px)}
 .emoji-picker{
-  --form-control-fill:transparent;
+  --form-control-fill:var(--surface-base-fill-layer-subtle);
   display:flex;flex-direction:column;align-items:stretch;gap:var(--spacing-2xs);
   max-height:calc(var(--sheet-height,100dvh) - var(--safe-top) - var(--safe-bottom) - var(--size-3xl));
   min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
@@ -321,17 +320,6 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
   position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer;
 }
 .creation-fields{padding-bottom:var(--gap)}
-#form[data-conflict=true] .legal-note{margin-top:0}
-.creation-fields .legal-note{
-  display:flex;gap:var(--spacing-2xs);align-items:flex-start;padding:var(--spacing-2xs) var(--spacing-xs);
-  margin-top:var(--spacing-4xs);border-radius:var(--rounding-xl);background:var(--surface);
-  color:var(--muted);font-size:var(--type-body-m-font-size);line-height:var(--type-body-m-line-height);
-}
-.creation-fields .legal-note>svg{flex:none}
-.publication-links{
-  font:var(--small-label);display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-4xs) var(--spacing-xs);
-  margin-top:var(--spacing-4xs);
-}
 .creation-fields>.choice-row{margin-inline:calc(-1 * var(--inset));margin-top:var(--gap)}
 .choice-row .place-mark{--mark-size:var(--size-20)}
 .place-summary>svg,.location-options button>svg{flex:none}
@@ -346,10 +334,13 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .place-summary small{margin:0 0 var(--spacing-4xs);color:color-mix(in srgb,var(--main) 60%,transparent)}
 .place-summary>svg,.place-summary:not(:has(small))>span,.location-options button>svg{color:var(--muted)}
 .location-options{display:flex;flex-direction:column;min-height:0}
-#form[data-searching=false] .address-fields{padding-inline:0;gap:0}
+#form[data-searching=false] .address-fields{
+  --map-overlap:var(--size-48);--pin-offset:var(--size-28);
+  padding-inline:0;gap:0;
+}
 #form[data-searching=false] .address-panel{
-  position:relative;display:flex;flex-direction:column;gap:var(--gap);margin-top:calc(-1 * var(--inset));
-  padding:var(--inset) var(--inset) 0;background:var(--page);border-radius:var(--inset) var(--inset) 0 0;
+  position:relative;display:flex;flex-direction:column;gap:var(--gap);margin-top:calc(-1 * var(--map-overlap));
+  padding:var(--inset) var(--inset) 0;background:var(--page);border-radius:var(--map-overlap) var(--map-overlap) 0 0;
 }
 @media(prefers-reduced-motion:no-preference){
   #form[data-searching=false] .address-panel{animation:form-reveal .18s var(--motion-out)}
@@ -357,15 +348,11 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 }
 #form[data-searching=true] .address-panel{display:contents}
 #form[data-stage=address]:focus{outline:none}
-#side:has(#form[data-searching=true]:not([hidden])) .panel-controls{background:none}
-#side:has(#form[data-searching=true]:not([hidden])) .panel-controls h2{visibility:hidden}
 #form[data-searching=true] .address-fields{
-  padding-top:calc(var(--safe-top) + (var(--header-height) - var(--safe-top) - var(--size-48)) / 2);
-  overflow:hidden;scroll-padding:0;padding-bottom:0;
+  overflow:hidden;scroll-padding:0;padding-bottom:0;gap:0;
 }
 #form[data-searching=true] .address-input{
-  flex:none;
-  --field-height:var(--size-48);margin-left:calc(var(--size-40) + var(--gap));padding-right:var(--spacing-4xs)
+  flex:none;--field-height:var(--size-48);gap:var(--gap);padding-right:var(--spacing-4xs)
 }
 .accept-place,.remove-pin{
   display:grid;place-items:center;flex:none;width:var(--size-40);height:var(--size-40);
@@ -394,17 +381,18 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .city-sources a,.city-sources button{color:inherit;padding-block:var(--gap);text-underline-offset:var(--spacing-4xs)}
 .address-fields>.map-frame{
   /* В низком окне оставляем место для прокрутки за пределами интерактивного холста. */
-  position:relative;overflow:hidden;background:var(--surface);
-  flex:1 0 clamp(calc(2 * var(--size-64)),
+  position:relative;overflow:clip;background:var(--surface);border-radius:var(--map-overlap) var(--map-overlap) 0 0;
+  flex:1 0 clamp(calc(var(--map-overlap) + 2 * var(--size-64)),
     var(--view-height,100dvh) - var(--header-height) - var(--bottom) - var(--control-height) - var(--field-height),
-    calc(2 * var(--size-96)));
+    calc(var(--map-overlap) + 2 * var(--size-96)));
 }
 .map-state{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:var(--inset)
 }
 .map-surface{position:absolute;inset:0}
 .map-surface canvas{
-  display:block;width:100%;height:100%;
+  /* Центр проекции и всех жестов совпадает с остриём метки, на 28 px ниже её середины. */
+  display:block;width:100%;height:calc(100% + 2 * var(--pin-offset));
   touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;
   --map-base:var(--system-color-neutral-100);--map-ink:var(--main);--map-subtle:var(--muted);
   --map-block:color-mix(in srgb,var(--map-base) 82%,var(--map-ink));
@@ -426,7 +414,7 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .map-surface canvas:active{cursor:grabbing}
 .map-surface canvas:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
 .map-pin{
-  position:absolute;bottom:50%;left:50%;translate:-50% 6.25%;font-size:var(--size-64);
+  position:absolute;bottom:calc(50% - var(--pin-offset));left:50%;translate:-50% 6.25%;font-size:var(--size-64);
   pointer-events:none;filter:drop-shadow(0 2px 3px var(--system-color-black-alpha-48))
 }
 /* Остриё Fluent находится в точке (72, 135) изображения 144 × 144 и не смещается при пульсации. */
@@ -436,10 +424,10 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
   font:var(--small-label);background:var(--page);padding:var(--gap) var(--inset);border-radius:var(--rounding-full);
   width:max-content;max-width:100%;text-align:center;
 }
-.map-zoom{position:absolute;top:50%;right:var(--gap);transform:translateY(-50%);display:grid;gap:var(--gap)}
+.map-zoom{position:absolute;top:calc((100% - var(--map-overlap)) / 2);right:var(--gap);transform:translateY(-50%);display:grid;gap:var(--gap)}
 .map-zoom .icon-button{background:var(--surface);box-shadow:0 1px 5px var(--system-color-neutral-alpha-24)}
 .map-credit{
-  position:absolute;bottom:calc(var(--inset) + var(--gap));left:var(--gap);padding:var(--spacing-4xs) var(--gap);
+  position:absolute;bottom:calc(var(--map-overlap) + var(--gap));left:var(--gap);padding:var(--spacing-4xs) var(--gap);
   font:var(--small);background:var(--page);color:var(--main);border-radius:var(--rounding-full)
 }
 @media(max-width:1023px){
@@ -457,7 +445,7 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
     from{opacity:0;translate:0 var(--gap)}
     to{opacity:1;translate:0 0}
   }
-  :is(.creation-fields fieldset>.float-field,.creation-fields .pair,.creation-fields .legal-note,
+  :is(.creation-fields fieldset>.float-field,.creation-fields .pair,
     .schedule-row,.quick-photo,.send-title,.draft-conflict,.round-check){
     animation:form-reveal .18s var(--motion-out);
   }

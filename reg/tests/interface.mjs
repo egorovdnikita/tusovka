@@ -55,6 +55,13 @@ assert.deepEqual(feeds.filter(f=>f.section==='Колледжи').slice(0,3).map(
 assert.match(read('src/feed.jsx'),/feeds\.filter\(place=>place\.section===section\)/);
 assert.doesNotMatch(read('src/location-picker.jsx')+read('src/editor.jsx'),/schoolForAddress|autoSchool|CommunityList|currentFeed/);
 assert.match(read('src/profile.jsx'),/<SchoolField choice=/);
+assert.match(read('src/profile.jsx'),/<CommunityList current=\{choice\} profile/);
+assert.doesNotMatch(read('src/editor.jsx'),/PublicationNote|legal-note|requisites\.html#(?:distribution|rules)/);
+assert.doesNotMatch(read('forms.css'),/legal-note|publication-links/);
+const schoolRows=read('style.css').match(/^\.communities button\{([^}]+)\}/m)[1];
+assert.match(schoolRows,/padding-block:/);
+assert.doesNotMatch(schoolRows,/padding(?:-inline)?:/);
+assert.doesNotMatch(read('style.css'),/\.school-scroll \.communities button\[aria-pressed=true\]/);
 assert.ok(read('index.html').includes('<title>Тусовка · '+feeds[0].name+'</title>'));
 const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
 try{
@@ -99,7 +106,10 @@ for(const file of ['app','product','sheets','person','profile','detail','meeting
 assert.match(css,/body:has\(\.sheet-layer\) \.notification/);
 assert.doesNotMatch(css+read('src/detail.jsx')+read('src/product.jsx'),/participation-notice|--notice-space/);
 assert.match(css,/\.sheet-layer:not\(\[data-centered\]\) \.sheet-body\{box-shadow:0 var\(--browser-edge\) 0 var\(--sheet-fill\)/);
-assert.match(css,/\.sheet-body:has\(\.emoji-picker\)\{--sheet-fill:var\(--page\)/);
+// Фон всех модальных окон задаёт один токен. Поле и кнопки внутри остаются видимыми.
+assert.deepEqual([...css.matchAll(/--sheet-fill:([^;}]+)/g)].map(m=>m[1]),['var(--surface)']);
+assert.match(css,/\.emoji-picker\{\s*--form-control-fill:var\(--surface-base-fill-layer-subtle\)/);
+assert.doesNotMatch(css,/\[data-searching=true\][^{]*\.panel-controls[^{]*\{[^}]*visibility:hidden/);
 assert.match(css,/prefers-reduced-motion:reduce/);
 assert.match(read('src/sheets.jsx'),/background.inert=true/);
 assert.match(read('src/sheets.jsx'),/background.inert=false/);

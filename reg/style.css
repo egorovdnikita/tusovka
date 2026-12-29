@@ -72,7 +72,7 @@ img{max-width:100%}
 @keyframes spin{to{transform:rotate(1turn)}}
 
 /* Общие продуктовые кнопки. У нейтральных контролов под слоем состояния лежит Surface. */
-.product-button,.communities button,.person-title,.notification{
+.product-button,.person-title,.notification{
   --control-neutral-fill:var(--system-color-transparent);
   background:linear-gradient(var(--control-neutral-fill),var(--control-neutral-fill)),var(--surface);
 }
@@ -209,7 +209,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .select-community .place-mark{margin-right:var(--spacing-4xs)}
 .profile-link[data-guest]{position:relative}
 .guest-ring{position:absolute;inset:0;color:var(--system-color-neutral-alpha-24)}
-.communities{display:flex;flex-direction:column;gap:var(--gap);padding:0 var(--inset) var(--bottom)}
+.communities{display:flex;flex-direction:column;padding:0 var(--inset) var(--bottom)}
 .school-tabs{position:sticky;top:var(--header-height);z-index:3;display:flex;gap:var(--gap);
   flex:none;padding:0 var(--inset) var(--spacing-2xs);background:linear-gradient(to bottom,var(--fade))}
 .school-tabs .chip:focus-visible{outline-offset:-3px}
@@ -232,9 +232,11 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
   background:linear-gradient(to bottom,var(--sheet-fill),transparent)
 }
 .school-scroll .communities{padding:0}
-.school-scroll .communities button{padding-inline:var(--gap)}
-.school-scroll .communities button[aria-pressed=true]{background:var(--system-color-neutral-alpha-24)}
-.communities button{display:flex;align-items:center;gap:var(--spacing-2xs);border-radius:var(--rounding-xl);text-align:left;padding:var(--spacing-2xs) var(--inset);font:var(--body)}
+.communities button{
+  display:flex;align-items:center;gap:var(--spacing-2xs);padding-block:var(--spacing-2xs);
+  text-align:left;font:var(--body);border-radius:0;background:none;
+}
+.communities button:focus-visible{outline-offset:-2px}
 .communities button>span:not(.place-mark){flex:1;overflow-wrap:anywhere}
 .communities button>svg{color:var(--system-color-positive-500)}
 .communities small{display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}

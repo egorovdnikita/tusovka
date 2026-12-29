@@ -41,18 +41,6 @@ function formWarning(reason){
   return {...creationWarning(reason),disabled};
 }
 
-function PublicationNote(){
-  return <div className="legal-note">
-    <Glyph name="info-circle" size={24}/>
-    <div>Встречу, имя и аватар увидят все. Не указывай личные адреса и чужие данные.
-      <div className="publication-links">
-        <a href="/requisites.html#rules" target="_blank" rel="noopener noreferrer">Правила</a>
-        <a href="/requisites.html#distribution" target="_blank" rel="noopener noreferrer">Формы согласий</a>
-      </div>
-    </div>
-  </div>;
-}
-
 export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden,seed={},backRef}) {
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
@@ -162,7 +150,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   if(onAddress)return <AddressPage key="address" value={address} page={editorPage} open={openEditorPage}
     hidden={hidden} save={saveAddress}/>;
   const attached=!!photo&&!pendingPhoto;
-  return <form id="form" data-stage={stage} data-conflict={!!conflict} aria-busy={busy} hidden={hidden} ref={formRef}
+  return <form id="form" data-stage={stage} aria-busy={busy} hidden={hidden} ref={formRef}
     noValidate onSubmit={submit} onKeyDown={onKeyDown} onInput={()=>setError(null)}>
     <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
       setError={message=>setError(message?{message,emoji:'📷'}:null)}
@@ -185,7 +173,6 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         {review&&schedule}
       </fieldset>}
       {stage!=='title'&&!conflict&&<FilterBar topic={theme} setTopic={value=>{setCategory(value);setError(null);}} disabled={busy}/>}
-      {review&&emailEnabled&&<PublicationNote/>}
     </div>
     {(stage!=='place'||error)&&<ActionBar className={'form-actions create-actions'+(review?'':' creation-entry')}>
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
