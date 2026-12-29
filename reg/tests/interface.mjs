@@ -39,3 +39,27 @@ assert.match(read('src/sheets.jsx'),/background.inert=true/);
 assert.match(read('src/sheets.jsx'),/background.inert=false/);
 assert.match(read('src/app.jsx'),/dark.addEventListener\('change',syncContrast\)/);
 console.log('Проверены положения уведомлений, края прокрутки, клавиатурное меню, шторки и токены тем');
+
+// Значки в интерфейсе работают без внешнего хостинга. В статичном режиме
+// используем отдельный кадр. Само по себе animation:none не остановит WebP.
+const {fluentStyles}=await import('../fluent.mjs');
+const manifest=JSON.parse(read('fluent/icons.json'));
+const styles=fluentStyles();
+const boundary=styles.lastIndexOf('@media(prefers-reduced-motion:no-preference)');
+assert.ok(boundary>0);
+const still=styles.slice(0,boundary),moving=styles.slice(boundary);
+for(const [symbol,file] of Object.entries(manifest)){
+  const key='data-symbol="'+symbol+'"]{';
+  assert.ok(still.includes(key+'color:transparent;background-image:'),symbol);
+  assert.ok(moving.includes(key+'background-image:')||moving.includes(key+'animation-name:'),symbol);
+  const image=readFileSync('reg/fluent/'+file+'.webp');
+  assert.equal(image.toString('ascii',8,12),'WEBP');
+  assert.ok(!image.includes('ANIM'),file);
+  if(moving.includes(key+'background-image:')){
+    const clip=readFileSync('reg/fluent/'+file+'.motion.webp');
+    assert.ok(clip.includes('ANIM')&&clip.includes('ANMF'),file);
+  }
+}
+assert.doesNotMatch(still+moving,/https?:\/\//);
+for(const file of ['person','avatar-editor'])assert.doesNotMatch(read('src/'+file+'.jsx'),/FluentEmoji/);
+console.log('Проверены значки Fluent, анимации, статичные кадры и исключение аватаров');

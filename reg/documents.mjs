@@ -1,3 +1,4 @@
+import {fluentStyles} from './fluent.mjs';
 import {readFileSync} from 'node:fs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -32,6 +33,7 @@ function licenses(){
   const notice=file=>'<pre lang="en">'+escape(read('../assets/'+file+'-LICENSE.txt'))+'</pre>';
   return [
     ['Box-UI','Box UI и Solar','<p>Solar © 480 Design · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. Из набора выбраны отдельные иконки. Цвет и размер заданы интерфейсом.</p>'+notice('Box-UI')],
+    ['Fluent-Emoji','Microsoft Fluent Emoji',notice('Fluent-Emoji')],
     ['Inter','Inter и Inter Tight','<h3 id="Inter-regular-LICENSE">Inter</h3>'+notice('Inter-regular')+'<h3>Inter Tight</h3>'+notice('Inter')],
     ['React','React, React DOM и Scheduler',notice('React')],
     ['QR','QR Code Generator',notice('QR')]
@@ -41,6 +43,6 @@ function licenses(){
 export function renderDocuments(template){
   if(template.split('/* BOX_UI */').length!==2||template.split('<!-- LICENSE_TEXTS -->').length!==2)
     throw Error('Проверьте места вставки стилей и лицензий в документах');
-  return template.replace('/* BOX_UI */',()=>foundation(template))
+  return template.replace('/* BOX_UI */',()=>foundation(template)+'\n'+fluentStyles(['📨']))
     .replace('<!-- LICENSE_TEXTS -->',licenses);
 }

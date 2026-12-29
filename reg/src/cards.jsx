@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {Avatar, Author, CheckMark} from './person.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {meetingAuthor} from './identity.js';
@@ -42,7 +43,7 @@ export function CardFace({item,top,own=false,viewer}){
             {count>0&&<><CheckMark variant="attendance"/>{count}</>}
           </span>
         </div>
-        <h2>{top&&'🔥 '}{item.title}</h2>
+        <h2>{top&&<><span role="img" aria-label="В топе"><FluentEmoji symbol="🔥"/></span>{' '}</>}{item.title}</h2>
         <div className="event-meta">
           <Time item={item}/><span>·</span><span className="event-place">{item.shortPlace||item.place}</span>
         </div>

@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {Button,IconButton,InlineAlert} from './product.jsx';
@@ -41,7 +42,7 @@ export function Story({item,close}){
   const arrow=<Glyph name="arrow-right" size={24}/>;
   return <BottomSheet label={label} close={close} centered={!compact.matches}>
     {hide=><section className="action-sheet story-sheet">
-      <div className="illustration" aria-hidden="true">{failed?'🖼️':manual?'📲':'💌'}</div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol={failed?'🖼️':manual?'📲':'💌'}/></div>
       <h2 aria-live="polite">{label}</h2>
       {failed?<Fragment>
         <p>Не удалось создать приглашение. Открой встречу ещё раз.</p>

@@ -1,0 +1,26 @@
+.fluent-emoji{
+  display:block;width:1em;height:1em;margin-inline:auto;
+  font-style:normal;line-height:1;background:center/contain no-repeat;
+  pointer-events:none;user-select:none;
+}
+h2 .fluent-emoji{display:inline-block;vertical-align:-.12em}
+@media(prefers-reduced-motion:no-preference){
+  .fluent-emoji{animation-duration:3.6s;animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+  @keyframes fluent-mail{
+    0%,40%,100%{translate:0 0;scale:1}
+    16%{translate:0 -.065em;scale:1.025}
+    28%{translate:0 .01em;scale:1.02 .98}
+  }
+  @keyframes fluent-search{
+    0%,55%,100%{translate:0 0}
+    15%{translate:-.055em -.035em}
+    34%{translate:.045em -.025em}
+  }
+  @keyframes fluent-pulse{
+    0%,36%,100%{scale:1}
+    16%{scale:1.07}
+  }
+}
+@media(prefers-color-scheme:dark){
+  .fluent-emoji[data-symbol="👤"]{filter:brightness(1.75) drop-shadow(0 0 .04em #fff5)}
+}

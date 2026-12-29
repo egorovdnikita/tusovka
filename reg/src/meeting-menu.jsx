@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
 import {reasons} from './validation.mjs';
 import {Button,ContextMenu,InlineAlert} from './product.jsx';
@@ -41,7 +42,7 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   }
   return <BottomSheet label={title} close={close} centered={!mobile} busy={busy}>
     {(hide,exit)=><section className="action-sheet report-sheet">
-      <div className="illustration" aria-hidden="true">{onLogin?'🔐':'🚩'}</div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol={onLogin?'🔐':'🚩'}/></div>
       <h2>{title}</h2>
       {onLogin?<Fragment>
         <p>Чтобы отправить жалобу на встречу, войди в профиль или напиши оператору.</p>

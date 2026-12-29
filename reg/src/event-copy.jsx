@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement} from '../vendor/ui.js';
 import {BottomSheet} from './sheets.jsx';
 import {compact} from './ui.jsx';
@@ -31,7 +32,7 @@ export function ManualCopy({value,close,place=false}){
   const title=place?'Скопируй место':'Скопируй ссылку';
   return <BottomSheet label={title} close={close} centered={!compact.matches}>
     {hide=><section className="action-sheet event-manual">
-      <div className="illustration" aria-hidden="true">{place?'📍':'🔗'}</div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol={place?'📍':'🔗'}/></div>
       <h2>{title}</h2>
       <textarea readOnly value={value} aria-label={place?'Место встречи':'Ссылка на встречу'}
         onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>

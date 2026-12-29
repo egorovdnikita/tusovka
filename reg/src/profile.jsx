@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
@@ -288,7 +289,7 @@ function LogoutSheet({close,onLogout}){
   }
   return <BottomSheet label="Выйти из профиля?" busy={busy} close={close} centered={!compact.matches}>
     {hide=><div className="action-sheet">
-      <div className="illustration" aria-hidden="true">👋</div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol="👋"/></div>
       <h2>Выйти из профиля?</h2>
       <p>Для повторного входа понадобится код из письма.</p>
       {error&&<InlineAlert>{error}</InlineAlert>}

@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {menuIndex,noticePosition,noticeTone} from './layout.mjs';
 import {createElement,createPortal,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {Glyph} from './person.jsx';
@@ -24,7 +25,7 @@ export function InlineAlert({children,className='',...props}){
 }
 export function EmptyState({title,emoji,caption,compact=false,children}){
   return <section className="empty-state" data-compact={compact||undefined} role="status">
-    <span aria-hidden="true">{emoji}</span><h2>{title}</h2>{caption&&<p>{caption}</p>}{children}
+    <span aria-hidden="true"><FluentEmoji symbol={emoji}/></span><h2>{title}</h2>{caption&&<p>{caption}</p>}{children}
   </section>;
 }
 
@@ -140,7 +141,7 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
   const icon=emoji||symbols[message]||'⚠️';
   return createPortal(<div ref={ref} className="notification" role="status"
     data-tone={noticeTone(message,icon)}>
-    <span aria-hidden="true">{icon}</span><span>{message}</span>
+    <span aria-hidden="true"><FluentEmoji symbol={icon}/></span><span>{message}</span>
     {action&&<button type="button" onClick={action.onClick}>{action.label}</button>}
   </div>,document.body);
 }

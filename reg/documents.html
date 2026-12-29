@@ -10,6 +10,7 @@
     /* BOX_UI */
     :root{color-scheme:light dark;overflow-wrap:anywhere}
     *{box-sizing:border-box}
+    html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
     body,h1,h2,h3,p,dd,dl,ul{margin:0}
     body{background:var(--surface-base-fill-page);color:var(--surface-base-content-strong);font:var(--font-weight-medium) var(--type-body-l-font-size)/var(--type-body-l-line-height) ui-rounded,"SF Pro Rounded","Inter Tight",var(--font-fallback);letter-spacing:var(--type-body-l-letter-spacing)}
     main{max-width:672px;padding-inline:var(--spacing-16);margin:auto;padding-bottom:calc(var(--spacing-24) + env(safe-area-inset-bottom))}
@@ -17,7 +18,7 @@
     header::after{position:absolute;inset:100% 0 auto;transform:scaleY(-1);height:var(--spacing-8)}
     header{position:sticky;z-index:2;top:0;display:grid;grid-template-columns:var(--size-40) 1fr var(--size-40);align-items:center;min-height:var(--size-76);background:var(--surface-base-fill-page)}
     header a{display:grid;place-items:center;width:var(--size-40);height:var(--size-40);border-radius:50%}
-    h1,h2{font-weight:var(--font-weight-bold);font-size:var(--type-h4-font-size);line-height:var(--type-h4-line-height);letter-spacing:var(--type-h4-letter-spacing)}
+    h1,h2{font-weight:var(--font-weight-bold);font-size:var(--font-size-20);line-height:var(--line-height-28);letter-spacing:var(--type-h4-letter-spacing)}
     h1{text-align:center}
     h3{font-size:inherit;font-weight:var(--font-weight-semibold);line-height:var(--type-body-l-line-height)}
     a{color:inherit;text-underline-offset:3px}
@@ -50,7 +51,7 @@
     #complaints{background:transparent;padding:0;line-height:inherit}
     .empty{text-align:center;padding:var(--spacing-16) var(--spacing-20)}
     .empty span{display:block;font-size:var(--size-68);line-height:1}
-    .empty h2{margin-top:var(--spacing-12);font-size:var(--type-h3-font-size);line-height:var(--type-h3-line-height)}
+    .empty h2{margin-top:var(--spacing-12);font-size:var(--font-size-28);line-height:var(--line-height-36)}
     .empty p{margin-top:var(--spacing-12)}
     #complaints .stack,.contact{margin-top:var(--spacing-12)}
     .contact{padding:var(--spacing-20);background:var(--surface-base-fill-raised);border-radius:var(--rounding-26)}
@@ -144,13 +145,13 @@
         <a class="action" href="#QR-LICENSE"><svg aria-hidden="true"><use href="#icon-qr-code"/></svg><span>QR Code Generator</span><svg aria-hidden="true"><use href="#icon-alt-arrow-right"/></svg></a>
       </div>
       <div class="caption">
-        <p>Solar · 480 Design · CC BY 4.0<br>Inter · The Inter Project Authors · SIL OFL 1.1<br>QR Code Generator · Kazuhiko Arase · MIT</p>
+        <p>Solar · 480 Design · CC BY 4.0<br><a href="#Fluent-Emoji-LICENSE">Microsoft Fluent Emoji · MIT</a><br>Inter · The Inter Project Authors · SIL OFL 1.1<br>QR Code Generator · Kazuhiko Arase · MIT</p>
       </div>
     </div>
   </nav>
 <section id="complaints">
   <div class="empty">
-    <span aria-hidden="true">📨</span>
+    <span aria-hidden="true"><i class="fluent-emoji" data-symbol="📨">📨</i></span>
     <h2>Куда обратиться?</h2>
     <p>Выбери способ обращения.</p>
   </div>

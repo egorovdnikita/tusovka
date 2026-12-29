@@ -1,3 +1,4 @@
+import {fluentStyles} from './fluent.mjs';
 import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync} from 'node:fs';
@@ -48,7 +49,7 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
 const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
-const css=[...foundation,...['style','forms','events'].map(file=>read('reg/'+file+'.css'))].join('\n')
+const css=[...foundation,fluentStyles(),...['style','forms','events'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);

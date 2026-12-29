@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,useRef,useState} from '../vendor/ui.js';
 import {Button} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
@@ -40,7 +41,7 @@ export function StopDialog({target,viewer,dismiss,done}){
   }
   return <BottomSheet label={title} close={dismiss} centered={!compact.matches} busy={busy}>
     {(hide,exit)=><section className="action-sheet stop-sheet">
-      <div className="illustration" aria-hidden="true">{emoji}</div>
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol={emoji}/></div>
       <h2 aria-live="polite">{title}</h2>
       <p>{caption||'«'+target.item.title+'» исчезнет из ленты. Ссылка и фото перестанут открываться. Вернуть встречу в ленту нельзя.'}</p>
       <Button family={state==='confirm'?'danger':'static'} fullWidth loading={busy} disabled={busy}
