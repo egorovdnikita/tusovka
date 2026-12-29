@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
-import {organizerContacts,copyContact,contactForm,telegramAccess,canViewTelegram,validBinding,validTelegramLink} from '../src/contact-fields.mjs';
+import {organizerContacts,copyContact,contactForm,telegramAccess,canViewTelegram,validBinding,validTelegramLink,watchTelegramDelivery} from '../src/contact-fields.mjs';
 
 // Повторяем только разрешение общих импортов REG-сборки, не меняя DOM и прод.
 const overlay=registerHooks({resolve(specifier,context,next){
@@ -78,6 +78,52 @@ for(const invalid of [challenge.slice(1),challenge+'0','G'.repeat(64),null]){
   assert.ok(!validTelegramLink({...pairing,challenge:invalid,url:botUrl+invalid}));
 }
 assert.ok(!validTelegramLink({...pairing,expires:Date.now()}));
+// Один запрос за раз, в том числе в фоне. Возврат ускоряет проверку.
+{
+  const doc=new EventTarget(),finished=[];
+  let next,request,total=0;
+  const timers={
+    setTimeout(fn,ms){assert.equal(next,undefined);return next={fn,ms};},
+    clearTimeout(id){if(next===id)next=undefined;}
+  };
+  function tick(ms){
+    assert.equal(next?.ms,ms);
+    const {fn}=next;next=undefined;fn();
+  }
+  function read(signal){
+    total++;
+    return new Promise((resolve,reject)=>{request={signal,resolve,reject};});
+  }
+  const start=()=>watchTelegramDelivery({read,expires,doc,timers,finish:state=>finished.push(state)});
+  const show=()=>{doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));};
+  doc.hidden=true;
+  start();
+  assert.equal(total,1);
+  request.resolve({state:'waiting'});await Promise.resolve();
+  tick(3500);assert.equal(total,2);
+  show();assert.equal(total,2);
+  request.resolve({state:'waiting'});await Promise.resolve();
+  tick(0);assert.equal(total,3);
+  request.resolve({state:'waiting'});await Promise.resolve();
+  show();assert.equal(total,4);
+  request.resolve({state:'accepted'});await Promise.resolve();
+  show();assert.equal(total,4);assert.equal(next,undefined);
+  const cancel=start();cancel();assert.ok(request.signal.aborted);
+  request.resolve({state:'accepted'});await Promise.resolve();
+  for(const state of ['failed','missingUsername','unexpected']){
+    start();request.resolve({state});await Promise.resolve();
+  }
+  for(const code of ['telegramExpired','telegramUnavailable','slowDown']){
+    start();request.reject({code,status:code==='slowDown'?429:410});await Promise.resolve();
+  }
+  start();
+  for(let i=0;i<3;i++){
+    if(i)tick(3500);
+    request.reject(Error('offline'));await Promise.resolve();
+  }
+  assert.equal(next,undefined);
+  assert.deepEqual(finished,['accepted','failed','missingUsername','unavailable','expired','unavailable','unavailable','unavailable']);
+}
 assert.ok(validBinding(binding));
 for(const invalid of [{...binding,proof:''},{...binding,expires:Date.now()},{...binding,telegram:'@x'}]){
   assert.ok(!validBinding(invalid));
@@ -187,6 +233,9 @@ try{
   response=pairing;
   assert.deepEqual(await api.telegramStart(user),pairing);
   assert.deepEqual(calls.at(-1),{op:'telegramStart',profileId:user,contactConsent:'__CONTACTS_VERSION__'});
+  response={state:'waiting'};
+  assert.deepEqual(await api.telegramDelivery(user,challenge),response);
+  assert.deepEqual(calls.at(-1),{op:'telegramDelivery',profileId:user,challenge});
   response=binding;
   assert.deepEqual(await api.telegramCheck(user,challenge,'001234'),binding);
   assert.deepEqual(calls.at(-1),{op:'telegramCheck',profileId:user,challenge,code:'001234'});

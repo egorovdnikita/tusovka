@@ -18,6 +18,53 @@ export function validTelegramLink(data){
     Number.isSafeInteger(data.expires)&&data.expires>Date.now();
 }
 
+// Отдельный запрос статуса не содержит код. Отмена не затрагивает подтверждение.
+export function watchTelegramDelivery({read,expires,finish,doc=document,timers=globalThis}){
+  const controller=new AbortController();
+  const {signal}=controller;
+  let timer,running=false,resume=false,failures=0;
+  function stop(){
+    timers.clearTimeout(timer);
+    doc.removeEventListener('visibilitychange',visible);
+    controller.abort();
+  }
+  function end(state,message){
+    stop();
+    finish(state,message);
+  }
+  function visible(){
+    if(doc.hidden)return;
+    if(running){resume=true;return;}
+    timers.clearTimeout(timer);
+    poll();
+  }
+  async function poll(){
+    if(signal.aborted)return;
+    if(Date.now()>=expires)return end('expired');
+    running=true;
+    let state;
+    try{
+      const data=await read(signal);
+      state=data?.state;
+      failures=0;
+    }catch(error){
+      if(signal.aborted)return;
+      if(error.code==='telegramExpired')return end('expired');
+      if(error.status||++failures>=3)return end('unavailable',error.message);
+      state='waiting';
+    }
+    if(signal.aborted)return;
+    if(Date.now()>=expires)return end('expired');
+    if(state!=='waiting')return end(['accepted','missingUsername','failed'].includes(state)?state:'unavailable');
+    running=false;
+    timer=timers.setTimeout(poll,resume?0:3500);
+    resume=false;
+  }
+  doc.addEventListener('visibilitychange',visible);
+  poll();
+  return stop;
+}
+
 // У прежнего API нет telegramAvailable, а введённое вручную имя не подтверждено.
 export function telegramAccess(account,meeting=false){
   if(!account.user?.id||account.contactsEnabled!==true||account.checking||account.error||

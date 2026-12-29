@@ -59,10 +59,39 @@ trait TelegramBinding {
         if (!$this->telegramAvailable()||!$this->bot->pilot||empty($user['moderator'])) throw new ApiError(403,'forbidden');
         $row=$this->telegramExists()?$this->query('SELECT created,expires,delivered FROM tvs_telegram_challenges
             WHERE owner_id=? AND session_tag=? AND consent=?',$user['id'],$this->digest('session',$token),self::CONTACTS)->fetch(PDO::FETCH_ASSOC):null;
-        $state=!$row?'none':match((int)$row['delivered']){
-            1=>'accepted',-1=>'missingUsername',-2=>'failed',default=>'waiting'
-        };
+        $state=$row?self::deliveryState((int)$row['delivered']):'none';
         return ['state'=>$state,'created'=>(int)($row['created']??0),'expired'=>$row&&(int)$row['expires']<=time()]+$this->bot->webhookStatus();
+    }
+
+    private static function deliveryState(int $value):string {
+        return match($value) { 1=>'accepted',-1=>'missingUsername',-2=>'failed',default=>'waiting' };
+    }
+
+    public function telegramDelivery(string $token,array $data):array {
+        if (!$this->telegramAvailable()) throw new ApiError(503,'telegramUnavailable');
+        $owner=$data['profileId']??null;
+        $this->requireTelegramOwner($token,$owner);
+        $id=$data['challenge']??null;
+        if (($data['op']??null)!=='telegramDelivery'||array_diff(array_keys($data),['op','profileId','challenge'])||
+            !is_string($id)||!preg_match('/^[0-9a-f]{64}$/D',$id)) throw new ApiError(400,'fields');
+        if (!$this->telegramExists()) throw new ApiError(410,'telegramExpired');
+        $hash=$this->digest('telegram-start',$id);
+        $session=$this->digest('session',$token);
+        $read=function()use($hash,$owner,$session){
+            $value=$this->query('SELECT delivered FROM tvs_telegram_challenges WHERE challenge=? AND owner_id=?
+                AND session_tag=? AND consent=? AND expires>? AND attempts>0 AND proof_tag IS NULL',
+                $hash,$owner,$session,self::CONTACTS,time())->fetchColumn();
+            if ($value===false) throw new ApiError(410,'telegramExpired');
+            return (int)$value;
+        };
+        $value=$read();
+        if ($value===0&&$this->bot->polling) {
+            // Не держим транзакцию SQLite во время запроса к Telegram.
+            $this->bot->poll(fn(array $update)=>$this->receiveStart($update));
+            $this->requireTelegramOwner($token,$owner);
+            $value=$read();
+        }
+        return ['state'=>self::deliveryState($value)];
     }
 
     public function telegramAction(string $token,array $data):array {
@@ -93,7 +122,8 @@ trait TelegramBinding {
                 AND attempts>0 AND proof_tag IS NULL',$hash,$session,$owner,self::CONTACTS)->fetch(PDO::FETCH_ASSOC);
             if (!$row) throw new ApiError(410,'telegramExpired');
             if ((int)$row['delivered']===-1) throw new ApiError(409,'telegramMissing');
-            if (!$row['delivered']) throw new ApiError(422,'telegramCode');
+            if ((int)$row['delivered']===-2) throw new ApiError(503,'telegramUnavailable');
+            if ((int)$row['delivered']!==1) throw new ApiError(422,'telegramCode');
             if (!hash_equals($row['code_tag'],$this->digest('telegram-code:'.$hash,$code))) {
                 $this->query('UPDATE tvs_telegram_challenges SET attempts=attempts-1 WHERE challenge=?',$hash);
                 return (int)$row['attempts']===1?'telegramExpired':'telegramCode';
@@ -111,7 +141,10 @@ trait TelegramBinding {
 
     // Единственный внешний вход. Не принимает операции сайта, cookie или произвольные адреса отправки.
     public function telegramUpdate(mixed $header,array $update):void {
-        if (!$this->telegramAvailable()||!$this->bot->authentic($header)) throw new ApiError(403,'forbidden');
+        if (!$this->telegramAvailable()||$this->bot->polling||!$this->bot->authentic($header)) throw new ApiError(403,'forbidden');
+        $this->receiveStart($update);
+    }
+    private function receiveStart(array $update):void {
         $msg=$update['message']??null;
         $chat=$msg['chat']['id']??null;
         if (!is_int($chat)||$chat<1||($msg['chat']['type']??null)!=='private'||($msg['from']['id']??null)!==$chat||
@@ -124,17 +157,21 @@ trait TelegramBinding {
         $username=$msg['from']['username']??null;
         $code=TelegramBot::validName($username)?sprintf('%06d',random_int(0,999999)):null;
         $sealed=$code===null?null:$this->sealContacts(['chat'=>$chat,'username'=>$username],'pending:'.$hash);
-        $won=$this->query('UPDATE tvs_telegram_challenges SET sealed=?,code_tag=?,delivered=?
+        $won=$this->query('UPDATE tvs_telegram_challenges SET delivered=2
             WHERE challenge=? AND consent=? AND expires>? AND delivered=0 AND attempts>0
             AND EXISTS (SELECT 1 FROM tvs_email_sessions s JOIN tvs_email_users u ON u.email_hash=s.email_hash
                 WHERE s.digest=tvs_telegram_challenges.session_tag AND u.id=tvs_telegram_challenges.owner_id AND s.expires>?)',
-            $sealed,$code===null?null:$this->digest('telegram-code:'.$hash,$code),$code===null?-1:1,$hash,self::CONTACTS,time(),time());
+            $hash,self::CONTACTS,time(),time());
         if (!$won->rowCount()) return;
         try {$this->bot->send($chat,$code);}
         catch (Throwable) {
-            $this->query('DELETE FROM tvs_telegram_challenges WHERE challenge=?',$hash);
-            throw new ApiError(503,'telegramUnavailable');
+            $this->query('UPDATE tvs_telegram_challenges SET delivered=-2 WHERE challenge=? AND delivered=2',$hash);
+            if (!$this->bot->polling) throw new ApiError(503,'telegramUnavailable');
+            return;
         }
+        $this->query('UPDATE tvs_telegram_challenges SET sealed=?,code_tag=?,delivered=?
+            WHERE challenge=? AND delivered=2 AND expires>?',$sealed,
+            $code===null?null:$this->digest('telegram-code:'.$hash,$code),$code===null?-1:1,$hash,time());
     }
     private function telegramUnique(string $owner,array $who):array {
         $tag=$this->digest('telegram-id',(string)$who['chat']);

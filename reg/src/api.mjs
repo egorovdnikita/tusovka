@@ -69,6 +69,7 @@ export const api={
   subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__PUSH_CONSENT__'}),
   unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint}),
   telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
+  telegramDelivery:(profileId,challenge,signal)=>call('telegramDelivery',{profileId,challenge},signal),
   telegramCheck:(profileId,challenge,code,signal)=>call('telegramCheck',{profileId,challenge,code},signal),
   contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),

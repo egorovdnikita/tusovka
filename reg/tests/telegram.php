@@ -82,7 +82,7 @@ $bot=new TelegramBot(static function(string $op,array $params){
 },TelegramStub::HEADER,true);
 $inspect=new Accounts($db,$key,80,$send,mailbox('host'),true,$bot);
 $info=$inspect->telegramStatus($owner['token'],$status);
-check($info===['state'=>'none','created'=>0,'expired'=>false,'configured'=>false,'pending'=>2,'error'=>'http403','errorAt'=>12345]);
+check($info===['state'=>'none','created'=>0,'expired'=>false,'configured'=>false,'polling'=>false,'pending'=>2,'error'=>'http403','errorAt'=>12345]);
 telegramStart($pilot,$owner);
 check($inspect->telegramStatus($owner['token'],$status)['state']==='waiting');
 check($inspect->telegramStatus($device['token'],$status)['state']==='none');
@@ -143,7 +143,9 @@ TelegramStub::$offline=true;
 denied(503,fn()=>$receive(fakeUpdate($id,$name,$chat)),'telegramUnavailable');
 TelegramStub::$offline=false;
 $receive(fakeUpdate($id,$name,$chat));
-check(count(TelegramStub::$sent)===3&&!$challenge());
+check(count(TelegramStub::$sent)===3&&$challenge()['delivered']===-2);
+check($challenge()['code_tag']===null&&$challenge()['sealed']===null);
+denied(503,fn()=>$verify($owner,$id,'000000'),'telegramUnavailable');
 
 // Проверенный код одноразовый. Само получение подтверждения ещё не даёт галочку.
 $id=$start()['challenge'];

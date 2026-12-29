@@ -5,7 +5,7 @@ import {api} from './api.mjs';
 import {Button,InlineAlert} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
 import {Glyph} from './person.jsx';
-import {contactForm,telegramAccess,telegramErrors,validBinding,validTelegramLink} from './contact-fields.mjs';
+import {contactForm,telegramAccess,telegramErrors,validBinding,validTelegramLink,watchTelegramDelivery} from './contact-fields.mjs';
 import telegram from './icons/telegram-share.svg';
 
 export function MessengerIcon(){
@@ -15,19 +15,39 @@ export function MessengerIcon(){
 }
 
 function TelegramCheck({owner,close,done}){
-  const [link,setLink]=useState(null),[opened,setOpened]=useState(false);
+  const [link,setLink]=useState(null),[delivery,setDelivery]=useState('');
+  const [deliveryError,setDeliveryError]=useState('');
+  const opened=!!delivery;
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [code,setCode]=useState('');
   const input=useRef(),pending=useRef();
+  function restart(message=''){
+    setLink(null);setDelivery('');setDeliveryError('');setCode('');setError(message);
+  }
+  function openBot(){
+    if(!opened||delivery==='unavailable'){setDelivery('waiting');setDeliveryError('');}
+  }
   useLayoutEffect(()=>()=>pending.current?.abort(),[]);
   useLayoutEffect(()=>{
-    if(!link)return;
-    const timer=setTimeout(()=>{
-      setLink(null);setOpened(false);setCode('');
-      setError(telegramErrors.telegramExpired);
-    },Math.max(0,link.expires-Date.now()));
+    if(!link||busy)return;
+    const timer=setTimeout(()=>restart(telegramErrors.telegramExpired),Math.max(0,link.expires-Date.now()));
     return ()=>clearTimeout(timer);
-  },[link]);
+  },[link,busy]);
+  useLayoutEffect(()=>{
+    if(!link||busy||delivery!=='waiting')return;
+    return watchTelegramDelivery({
+      expires:link.expires,
+      read:signal=>api.telegramDelivery(owner,link.challenge,signal),
+      finish(state,message){
+        if(pending.current)return;
+        if(state==='expired')return restart(telegramErrors.telegramExpired);
+        if(state==='missingUsername')return restart(telegramErrors.telegramMissing);
+        if(state==='failed')return restart('Не удалось отправить код. Начни подключение заново.');
+        if(state==='unavailable')setDeliveryError(message||telegramErrors.telegramUnavailable);
+        setDelivery(state);
+      }
+    });
+  },[link,owner,busy,delivery]);
   async function request(exit){
     if(pending.current||link&&code.length!==6)return;
     const controller=new AbortController();
@@ -50,7 +70,7 @@ function TelegramCheck({owner,close,done}){
     }catch(e){
       if(signal.aborted)return;
       if(link&&['telegramExpired','telegramTaken','telegramMissing','telegramRequired'].includes(e.code)){
-        setLink(null);setOpened(false);
+        restart(e.message);
       }
       setCode('');setError(e.message);
     }
@@ -64,10 +84,12 @@ function TelegramCheck({owner,close,done}){
       <div className="illustration"><MessengerIcon/></div>
       <h2>{link?'Код из Telegram':'Подключить Telegram?'}</h2>
       {link?<Fragment>
-        <p>Открой бота и нажми «Старт». Вернись сюда и введи шесть цифр из сообщения.</p>
+        <p aria-live="polite">{delivery==='accepted'?'Telegram принял код к отправке. Введи шесть цифр из сообщения.':
+          delivery==='unavailable'?'Если код уже пришёл, введи его здесь.':
+          opened?'Нажми «Старт» в чате с ботом и вернись на сайт.':'Открой бота и нажми «Старт». Вернись сюда и введи шесть цифр из сообщения.'}</p>
         <a href={link.url} className="product-button box-button" data-box-control="" data-full="true"
           data-family={opened?'neutral':'static'} data-size="l" data-appearance="soft"
-          target="_blank" rel="noopener noreferrer" onClick={()=>setOpened(true)} onAuxClick={()=>setOpened(true)}>
+          target="_blank" rel="noopener noreferrer" onClick={openBot} onAuxClick={openBot}>
           Открыть бота <Glyph name="arrow-right" size={24}/>
         </a>
         {opened&&<CodeInput value={code} input={input} locked={busy} error={!!error} label="Код из Telegram"
@@ -77,9 +99,10 @@ function TelegramCheck({owner,close,done}){
         Telegram может обработать данные за пределами России.{' '}
         <a href="/requisites.html#telegram-check" rel="noopener noreferrer" target="_blank">Условия проверки</a>
       </p>}
-      <InlineAlert>{error}</InlineAlert>
+      <InlineAlert>{error||deliveryError}</InlineAlert>
       {(!link||opened)&&<Button fullWidth loading={busy} disabled={!!link&&code.length!==6}
         onClick={()=>request(exit)}>{link?'Подтвердить':'Согласен, подключить'}</Button>}
+      {opened&&<Button family="neutral" size="xs" disabled={busy} onClick={()=>restart()}>Начать заново</Button>}
       <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
     </section>}
   </BottomSheet>;

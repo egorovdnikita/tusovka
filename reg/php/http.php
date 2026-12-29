@@ -40,7 +40,7 @@ function runMaintenance(array $args):int {
             Watchdog::run($base,$operator,time());
             return 0;
         }
-        if (count($args)===2&&in_array($args[1],['telegram-check','telegram-pilot','telegram-enable'],true)) {
+        if (count($args)===2&&in_array($args[1],['telegram-check','telegram-pilot','telegram-poll-pilot','telegram-enable'],true)) {
             if (PHP_SAPI!=='cli'||is_link(__FILE__)||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__'||
                 !Accounts::documentsMatch((string)file_get_contents(__DIR__.'/requisites.html'),true)) return 1;
             [$base]=privateStorage(dirname(__DIR__,2));
@@ -92,7 +92,7 @@ function telegramWebhook(array $server):void {
     [$base,$pepper]=privateStorage(dirname($web,2));
     $bot=TelegramBot::load($base);
     $secret=$server['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'];
-    if (!$bot||!$bot->authentic($secret)) reject(403,'forbidden');
+    if (!$bot||$bot->polling||!$bot->authentic($secret)) reject(403,'forbidden');
     $raw=file_get_contents('php://input',false,null,0,32769);
     $update=is_string($raw)&&strlen($raw)<=32768?json_decode($raw,true,12):null;
     if (is_array($update)&&isset($update['message'])) {
@@ -142,7 +142,7 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $contactFlow=in_array($boardOp,['telegramStatus','telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
+    $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
     $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {

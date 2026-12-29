@@ -5,7 +5,8 @@ declare(strict_types=1);
 final class TelegramBot {
     public const NAME='TusovkaTechVerifyBot';
     private const WEBHOOK='https://__REG_HOST__/board.php';
-    public function __construct(private Closure $request,private string $secret,public readonly bool $pilot=false) {}
+    public function __construct(private Closure $request,private string $secret,public readonly bool $pilot=false,
+        public readonly bool $polling=false,private ?string $base=null) {}
     public function authentic(mixed $header):bool {
         return is_string($header)&&$this->secret!==''&&hash_equals($this->secret,$header);
     }
@@ -22,25 +23,27 @@ final class TelegramBot {
         if (!preg_match('/^[1-9][0-9]{5,15}:[A-Za-z0-9_-]{30,64}$/D',$key)) return null;
         $secret=hash_hmac('sha256','webhook:'.self::WEBHOOK,$key);
         $mode=$setup?'':self::privateFile($base,'telegram.enabled');
-        $pilot=hash_equals(hash_hmac('sha256','pilot:'.self::WEBHOOK,$key),$mode);
+        $polling=hash_equals(hash_hmac('sha256','poll-pilot:'.self::WEBHOOK,$key),$mode);
+        $pilot=$polling||hash_equals(hash_hmac('sha256','pilot:'.self::WEBHOOK,$key),$mode);
         if (!$setup&&!$pilot&&!hash_equals(hash_hmac('sha256','enabled:'.self::WEBHOOK,$key),$mode)) return null;
         return new self(static function(string $method,array $params)use($key){
             $curl=curl_init('https://api.telegram.org/bot'.$key.'/'.$method);
             $bytes='';
+            $limit=$method==='getUpdates'?1048576:65536;
             curl_setopt_array($curl,[
                 CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_FOLLOWLOCATION=>false,
                 CURLOPT_POST=>true,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS=>json_encode((object)$params,JSON_THROW_ON_ERROR),
                 CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>6,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-                CURLOPT_WRITEFUNCTION=>static function($c,$chunk)use(&$bytes){
-                    if (strlen($bytes)+strlen($chunk)>65536) return 0;
+                CURLOPT_WRITEFUNCTION=>static function($c,$chunk)use(&$bytes,$limit){
+                    if (strlen($bytes)+strlen($chunk)>$limit) return 0;
                     $bytes.=$chunk;return strlen($chunk);
                 }]);
             if (curl_exec($curl)===false||curl_getinfo($curl,CURLINFO_RESPONSE_CODE)!==200) throw new ApiError(503,'telegramUnavailable');
-            $response=json_decode($bytes,true,16);
+            $response=json_decode($bytes,true,32);
             if (($response['ok']??null)!==true) throw new ApiError(503,'telegramUnavailable');
             return $response['result']??null;
-        },$secret,$pilot);
+        },$secret,$pilot,$polling,$base);
     }
     // При отказе Telegram не записываем URL с токеном и тело ответа в журнал.
     private function ask(string $method,array $params=[]):mixed {
@@ -60,13 +63,14 @@ final class TelegramBot {
             preg_match('/connect/i',$message)===1 => 'connection',
             default => 'other'
         };
-        return ['configured'=>($info['url']??null)===self::WEBHOOK,
+        return ['configured'=>($info['url']??null)===($this->polling?'':self::WEBHOOK),'polling'=>$this->polling,
             'pending'=>$info['pending_update_count'],'error'=>$error,'errorAt'=>(int)($info['last_error_date']??0)];
     }
     public static function setup(string $base,string $command):void {
-        if (PHP_SAPI!=='cli'||!in_array($command,['telegram-check','telegram-pilot','telegram-enable'],true)) throw new RuntimeException();
+        if (PHP_SAPI!=='cli'||!in_array($command,['telegram-check','telegram-pilot','telegram-poll-pilot','telegram-enable'],true)) throw new RuntimeException();
         $enable=$command!=='telegram-check';
-        $pilot=$command==='telegram-pilot';
+        $polling=$command==='telegram-poll-pilot';
+        $pilot=$polling||$command==='telegram-pilot';
         $bot=self::load($base,true);
         if (!$bot) throw new RuntimeException();
         $me=$bot->ask('getMe');
@@ -74,12 +78,19 @@ final class TelegramBot {
         $info=$bot->ask('getWebhookInfo');
         if (!in_array($info['url']??null,['',self::WEBHOOK],true)) throw new RuntimeException();
         if ($enable) {
-            if ($bot->ask('setWebhook',['url'=>self::WEBHOOK,'secret_token'=>$bot->secret,
+            if ($polling) {
+                // Только для уже включённого пилота этого бота. Не сбрасываем очередь при смене транспорта.
+                if (!self::load($base)?->pilot) throw new RuntimeException();
+                if ($info['url']!==''&&$bot->ask('deleteWebhook',['drop_pending_updates'=>false])!==true)
+                    throw new RuntimeException();
+                if (($bot->ask('getWebhookInfo')['url']??null)!=='') throw new RuntimeException();
+            } elseif ($bot->ask('setWebhook',['url'=>self::WEBHOOK,'secret_token'=>$bot->secret,
                 'allowed_updates'=>['message'],'max_connections'=>4])!==true||
                 ($bot->ask('getWebhookInfo')['url']??'')!==self::WEBHOOK) throw new RuntimeException();
             $key=self::privateFile($base,'telegram.token');
             if (!hash_equals($bot->secret,hash_hmac('sha256','webhook:'.self::WEBHOOK,$key))) throw new RuntimeException();
-            self::mark($base,'telegram.enabled',hash_hmac('sha256',($pilot?'pilot:':'enabled:').self::WEBHOOK,$key));
+            $prefix=$polling?'poll-pilot:':($pilot?'pilot:':'enabled:');
+            self::mark($base,'telegram.enabled',hash_hmac('sha256',$prefix.self::WEBHOOK,$key));
         }
         self::mark($base,'telegram.checked',self::NAME.' '.time().' '.$command);
     }
@@ -91,6 +102,32 @@ final class TelegramBot {
             if (!chmod($tmp,0600)||fwrite($f,$text)!==strlen($text)||!fflush($f)||!rename($tmp,$base.'/'.$name))
                 throw new RuntimeException();
         } finally {fclose($f);if(is_file($tmp))unlink($tmp);}
+    }
+    // Вызывается только из активной проверки. Одновременно очередь читает один процесс.
+    public function poll(Closure $receive):void {
+        if (!$this->polling||!$this->pilot) throw new ApiError(503,'telegramUnavailable');
+        $lock=null;
+        if ($this->base!==null) {
+            $lock=fopen($this->base.'/telegram.enabled','rb');
+            if (!$lock) throw new ApiError(503,'telegramUnavailable');
+            if (!flock($lock,LOCK_EX|LOCK_NB)) { fclose($lock);return; }
+        }
+        try {
+            $params=['offset'=>0,'timeout'=>1,'limit'=>5,'allowed_updates'=>['message']];
+            $updates=$this->ask('getUpdates',$params);
+            if (!is_array($updates)||!array_is_list($updates)) throw new ApiError(503,'telegramUnavailable');
+            $offset=0;
+            foreach ($updates as $update) {
+                $id=$update['update_id']??null;
+                if (!is_int($id)||$id<0||$id>=PHP_INT_MAX) throw new ApiError(503,'telegramUnavailable');
+                if (isset($update['message'])) $receive($update);
+                $offset=max($offset,$id+1);
+            }
+            // Подтверждаем только разобранную пачку. При потере ответа повтор защищён записью в БД.
+            if ($offset) $this->ask('getUpdates',['offset'=>$offset,'timeout'=>0,'limit'=>1]+$params);
+        } finally {
+            if (is_resource($lock)) fclose($lock);
+        }
     }
     public static function validName(mixed $name):bool {
         return is_string($name)&&preg_match('/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/D',$name)===1;
