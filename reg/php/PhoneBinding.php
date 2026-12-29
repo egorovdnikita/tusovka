@@ -9,15 +9,10 @@ trait PhoneBinding {
     private const NO_CONTACTS=['whatsapp'=>'','telegram'=>''];
 
     public function agreementVersion():string {
-        if ($this->previousDocuments) return '__V8_AGREEMENT__';
         return $this->contactsEnabled?'__CONTACTS_AGREEMENT__':self::AGREEMENT;
     }
     public function privacyVersion():string {
-        if ($this->previousDocuments) return '__V8_PRIVACY__';
         return $this->contactsEnabled?'__CONTACTS_PRIVACY__':self::PRIVACY;
-    }
-    public function contactVersion():string {
-        return $this->previousDocuments?self::V8_CONTACTS:self::CONTACTS;
     }
     private function contactsExist():bool {
         return (bool)$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_private_contacts'")->fetchColumn();
@@ -71,14 +66,14 @@ trait PhoneBinding {
     }
 
     // Не принимаем произвольные URL, схемы или HTML. Участник получает только значения полей.
-    public function contactValues(array $data):array {
+    public static function contactValues(array $data):array {
         $wa=$data['contactWhatsapp']??null;
         $tg=$data['contactTelegram']??null;
         if (!is_string($wa)||($wa!==''&&!preg_match('/^\+[1-9][0-9]{7,14}$/D',$wa)))
             throw new ApiError(400,'whatsapp');
         if (!is_string($tg)||($tg!==''&&!preg_match('/^@?[a-zA-Z][a-zA-Z0-9_]{4,31}$/D',$tg)))
             throw new ApiError(400,'telegram');
-        if (($wa!==''||$tg!=='')&&($data['contactConsent']??null)!==$this->contactVersion())
+        if (($wa!==''||$tg!=='')&&($data['contactConsent']??null)!==self::CONTACTS)
             throw new ApiError(422,'consent');
         return ['whatsapp'=>$wa,'telegram'=>ltrim($tg,'@')];
     }
@@ -91,7 +86,6 @@ trait PhoneBinding {
     private function withContacts(array $result):array {
         if ($this->contactsEnabled) {
             $result['contactsEnabled']=true;
-            if ($this->previousDocuments) $result['previousDocuments']=true;
             if (isset($result['user']['id'])) $result['contacts']=$this->ownContacts($result['user']['id']);
         }
         return $result;
@@ -111,16 +105,16 @@ trait PhoneBinding {
         }
         // Даже при очистке сохраняем непрозрачную ревизию: старая вкладка не вернёт удалённое.
         $revision=bin2hex(random_bytes(16));
-        $sealed=$values===self::NO_CONTACTS?null:$this->sealContacts($values,'profile:'.$owner.':'.$revision.':'.$this->contactVersion());
+        $sealed=$values===self::NO_CONTACTS?null:$this->sealContacts($values,'profile:'.$owner.':'.$revision.':'.self::CONTACTS);
         $this->query('INSERT INTO tvs_private_contacts(user_id,revision,sealed,consent,accepted) VALUES(?,?,?,?,?)
             ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,sealed=excluded.sealed,
                 consent=excluded.consent,accepted=excluded.accepted',
-            $owner,$revision,$sealed,$sealed?$this->contactVersion():null,$sealed?time():null);
+            $owner,$revision,$sealed,$sealed?self::CONTACTS:null,$sealed?time():null);
     }
     private function changeProfileContacts(string $owner,array $data):void {
         if (!array_intersect(array_keys($data),self::CONTACT_FIELDS)) return;
         if (!$this->contactsEnabled) throw new ApiError(409,'contactsChanged');
-        $values=$this->contactValues($data);
+        $values=self::contactValues($data);
         $before=$this->ownContacts($owner);
         if (($data['contactRevision']??null)!==$before['revision']) throw new ApiError(409,'contactsChanged');
         $this->writeProfileContacts($owner,$before,$values);
@@ -140,9 +134,9 @@ trait PhoneBinding {
         }
         $this->contactSchema();
         $this->writeProfileContacts($owner,$before,$profile);
-        $sealed=$this->sealContacts($fields,'meeting:'.$owner.':'.$meeting.':'.$this->contactVersion());
+        $sealed=$this->sealContacts($fields,'meeting:'.$owner.':'.$meeting.':'.self::CONTACTS);
         $this->query('INSERT INTO tvs_meeting_contacts(meeting_id,owner_id,sealed,consent,accepted,wa_tag,tg_tag)
-            VALUES(?,?,?,?,?,?,?)',$meeting,$owner,$sealed,$this->contactVersion(),$now,
+            VALUES(?,?,?,?,?,?,?)',$meeting,$owner,$sealed,self::CONTACTS,$now,
             $this->contactTag($owner,'whatsapp',$fields['whatsapp']),$this->contactTag($owner,'telegram',$fields['telegram']));
     }
     public function readSharedContacts(array $row):array {

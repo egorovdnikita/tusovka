@@ -46,7 +46,7 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        public readonly bool $contactsEnabled=false, private readonly bool $previousDocuments=false
+        public readonly bool $contactsEnabled=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }

@@ -71,7 +71,7 @@ export function useContactFields(account,{meeting=false,visible=true,disabled=fa
   const [state,setState]=useState(null);
   const saved=account.contacts||{};
   const owner=account.user?.id||account.pendingId;
-  const scope=visible&&account.contactsEnabled&&owner?[owner,account.expires,saved.revision,account.previousDocuments].join(':'):'';
+  const scope=visible&&account.contactsEnabled&&owner?[owner,account.expires,saved.revision].join(':'):'';
   const draft=scope&&state?.scope===scope?state:{};
   useLayoutEffect(()=>{setState(null);},[scope]);
   function change(patch){
@@ -79,7 +79,6 @@ export function useContactFields(account,{meeting=false,visible=true,disabled=fa
     onChange?.();
   }
   const form=contactForm(scope?saved:{},draft,meeting);
-  if(form.payload&&form.consent&&account.previousDocuments)form.payload.contactConsent='__V8_CONTACTS__';
   return {...form,reset:()=>setState(null),revoke:()=>setState(prev=>prev&&{...prev,confirmed:false}),fields:scope?
     <ContactFields key={scope} {...{draft,saved,change,form,meeting,disabled}}/>:null};
 }

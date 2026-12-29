@@ -83,7 +83,7 @@ export const api={
     if(identity.contacts){
       for(const key of ['contactWhatsapp','contactTelegram','contactRevision','saveWhatsapp','saveTelegram'])
         if(Object.hasOwn(identity.contacts,key))data[key]=identity.contacts[key];
-      data.contactConsent=identity.contacts.contactConsent==='__V8_CONTACTS__'?'__V8_CONTACTS__':'__CONTACTS_VERSION__';
+      data.contactConsent='__CONTACTS_VERSION__';
     }
     if(input.point!=null){
       const point=normalizePoint(input.point);

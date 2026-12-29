@@ -140,7 +140,6 @@ export function useEmail(){
       }
       next.ownerEmail=check.ownerEmail;
       next.contactsEnabled=check.contactsEnabled;
-      next.previousDocuments=check.previousDocuments;
       next.contacts=check.contacts;
     }
     let feedback={warning:'',reviewPhoto:false};

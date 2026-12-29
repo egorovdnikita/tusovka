@@ -309,17 +309,24 @@ echo "Контакты в профиле и на встрече, согласи�
 
 // Редакция № 9 не выдаёт новых разрешений от имени прежнего согласия.
 // Сохранённые при № 8 контакты читаются с исходной версией до отзыва.
-$edition8=new Accounts($db,$key,80,$send,'',true,true);
-$before=new Board($db,$edition8);
-$grant8=['contactConsent'=>Accounts::V8_CONTACTS]+$values($wa,$tg);
-$organizer8=$identity('version8',$grant8,$edition8);
+$organizer8=$identity('version8',$values($wa,$tg));
 $member9=$identity('version9');
+$owner8=$organizer8['user']['id'];
+$rev8=$own($organizer8)['revision'];
+$grant8=$values($wa,$tg,$rev8);
+denied(422,fn()=>$save($organizer8,101,['contactConsent'=>Accounts::V8_CONTACTS]+$grant8));
+$oldMeeting=$save($organizer8,103,$grant8);
+// Воспроизводим сохранённые до перехода строки в одноразовой БД.
+// Рабочий API не умеет выдавать разрешения с прежней редакцией.
+$seal=new ReflectionMethod(Accounts::class,'sealContacts');
+$oldFields=['whatsapp'=>$wa,'telegram'=>$tg];
+$sealed8=static fn($context)=>$seal->invoke($accounts,$oldFields,$context.':'.Accounts::V8_CONTACTS);
+$db->prepare('UPDATE tvs_private_contacts SET consent=?,sealed=? WHERE user_id=?')
+   ->execute([Accounts::V8_CONTACTS,$sealed8('profile:'.$owner8.':'.$rev8),$owner8]);
+$db->prepare('UPDATE tvs_meeting_contacts SET consent=?,sealed=? WHERE meeting_id=?')
+   ->execute([Accounts::V8_CONTACTS,$sealed8('meeting:'.$owner8.':'.$oldMeeting['id']),$oldMeeting['id']]);
 $priorFields=$own($organizer8);
 check($priorFields['whatsapp']===$wa&&$priorFields['telegram']===$tg);
-$grant8['contactRevision']=$priorFields['revision'];
-denied(422,fn()=>$save($organizer8,101,$grant8));
-denied(422,fn()=>$save($organizer8,102,$values($wa,$tg,$priorFields['revision']),$before));
-$oldMeeting=$save($organizer8,103,$grant8,$before);
 $noAccess($member9,$oldMeeting);
 $join($member9,$oldMeeting);
 $access($member9,$oldMeeting,$wa,$tg);

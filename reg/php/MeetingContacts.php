@@ -6,7 +6,7 @@ trait MeetingContacts {
     private function contactGrant(string $owner,array $data):?array {
         if (!array_intersect(array_keys($data),[...Accounts::CONTACT_FIELDS,'saveWhatsapp','saveTelegram'])) return null;
         if (!$this->accounts->contactsEnabled) throw new ApiError(409,'contactsChanged');
-        $values=$this->accounts->contactValues($data);
+        $values=Accounts::contactValues($data);
         if ($values['whatsapp']===''&&$values['telegram']==='') throw new ApiError(400,'fields');
         $save=[];
         foreach (['whatsapp'=>'saveWhatsapp','telegram'=>'saveTelegram'] as $name=>$key) {
