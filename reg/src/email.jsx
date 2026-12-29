@@ -140,7 +140,6 @@ export function useEmail(){
       }
       next.ownerEmail=check.ownerEmail;
       next.contactsEnabled=check.contactsEnabled;
-      next.previousPolicy=check.previousPolicy;
       next.telegramAvailable=check.telegramAvailable;
       next.contacts=check.contacts;
     }

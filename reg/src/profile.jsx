@@ -58,7 +58,6 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  useLayoutEffect(()=>{setPrivacy(false);},[account.previousPolicy]);
   function clearConsent(){setAgreement(false);setPrivacy(false);contacts.revoke();}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
@@ -177,7 +176,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school,...contacts.payload};
-      const privacy=account.contactsEnabled?(account.previousPolicy?'__V10_PRIVACY__':'__CONTACTS_PRIVACY__'):'__PRIVACY_VERSION__';
+      const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});

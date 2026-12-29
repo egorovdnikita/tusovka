@@ -13,8 +13,7 @@ trait PhoneBinding {
         return $this->contactsEnabled?'__CONTACTS_AGREEMENT__':self::AGREEMENT;
     }
     public function privacyVersion():string {
-        if (!$this->contactsEnabled) return self::PRIVACY;
-        return $this->previousPolicy?'__V10_PRIVACY__':'__CONTACTS_PRIVACY__';
+        return $this->contactsEnabled?'__CONTACTS_PRIVACY__':self::PRIVACY;
     }
     private function contactsExist():bool {
         return (bool)$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_private_contacts'")->fetchColumn();
@@ -93,7 +92,6 @@ trait PhoneBinding {
     private function withContacts(array $result):array {
         if ($this->contactsEnabled) {
             $result['contactsEnabled']=true;
-            $result['previousPolicy']=$this->previousPolicy;
             $result['telegramAvailable']=$this->telegramAvailable()&&(!$this->bot->pilot||!empty($result['user']['moderator']));
             if (isset($result['user']['id'])) $result['contacts']=$this->ownContacts($result['user']['id']);
         }

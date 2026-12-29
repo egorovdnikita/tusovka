@@ -145,10 +145,9 @@ $next=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value
 $nextChallenge=$start('edition-8');
 ensure($next->ownerSession('',[],null)['contactsEnabled']===true&&!isset($a->ownerSession('',[],null)['contactsEnabled']));
 needConsent(fn()=>$next->verify($nextChallenge+$details+$both,''));
-$previous=new Accounts($db,str_repeat('test-only',4),20,static function(){},'',true,null,true);
-$previousVersion=['agreement'=>$previous->agreementVersion(),'privacy'=>$previous->privacyVersion()];
-ensure($previousVersion['agreement']===$next->agreementVersion()&&$previousVersion['privacy']!==$next->privacyVersion());
-ensure($previous->ownerSession('',[],null)['previousPolicy']===true);
+ensure(preg_match('~<section id="privacy">.*?</section>~s',file_get_contents(__DIR__.'/../../.data/reg/requisites-v10.html'),$oldPrivacy)===1);
+$previousVersion=['agreement'=>$next->agreementVersion(),'privacy'=>hash('sha256',$oldPrivacy[0])];
+ensure($previousVersion['privacy']!==$next->privacyVersion());
 needConsent(fn()=>$next->verify($nextChallenge+$details+$previousVersion,''));
 $current=['agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
 $new=$next->verify($nextChallenge+$details+$current,'');
