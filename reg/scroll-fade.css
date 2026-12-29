@@ -1,0 +1,28 @@
+/* Одна плавная кривая для приложения и отдельной страницы документов.
+   За заголовком фон плотный, к краю шапки прозрачность меняется мягче. */
+:root{
+  --browser-edge:max(var(--size-96),100lvh - 100svh);
+  --scroll-fade:var(--surface-base-fill-page) 36%,
+    color-mix(in srgb,var(--surface-base-fill-page) 99%,transparent) 45%,
+    color-mix(in srgb,var(--surface-base-fill-page) 95%,transparent) 52%,
+    color-mix(in srgb,var(--surface-base-fill-page) 85%,transparent) 58%,
+    color-mix(in srgb,var(--surface-base-fill-page) 70%,transparent) 64%,
+    color-mix(in srgb,var(--surface-base-fill-page) 51%,transparent) 70%,
+    color-mix(in srgb,var(--surface-base-fill-page) 32%,transparent) 76%,
+    color-mix(in srgb,var(--surface-base-fill-page) 17%,transparent) 82%,
+    color-mix(in srgb,var(--surface-base-fill-page) 7%,transparent) 88%,
+    color-mix(in srgb,var(--surface-base-fill-page) 1.6%,transparent) 94%,transparent;
+}
+/* Некоторые встроенные браузеры видят область за границей окна.
+   Под прозрачными панелями продолжается только цвет, без строк ленты. */
+@media screen{
+  body::before{
+    content:"";position:fixed;pointer-events:none;z-index:-1;inset-inline:0;
+    inset-block:calc(-1 * var(--browser-edge));background:var(--surface-base-fill-page);
+  }
+}
+.panel-controls,body>main>header{
+  --inset-top:env(safe-area-inset-top,0px);
+  background:linear-gradient(to bottom,var(--scroll-fade)) bottom/100% calc(100% - var(--inset-top)) no-repeat,
+    linear-gradient(var(--surface-base-fill-page) var(--inset-top),transparent var(--inset-top));
+}

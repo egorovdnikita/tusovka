@@ -23,6 +23,16 @@ for(const field of ['__NAME__','__INN__','__EMAIL__'])assert.ok(template.include
 assert.doesNotMatch(page,/LICENSE_TEXTS|BOX_UI|__REG_HOST__|\/credits\.html|<(?:script|form|textarea|input)\b/i);
 assert.ok(Buffer.byteLength(page)<100000);
 assert.match(page,/--surface-base-fill-page:[^;]+;/);
+const themes=Object.fromEntries([...page.matchAll(/name="theme-color" media="\(prefers-color-scheme: (light|dark)\)" content="(#[a-f0-9]+)"/g)]
+  .map(([,mode,color])=>[mode,color]));
+assert.equal(Object.keys(themes).length,2);
+for(const [mode,color] of Object.entries(themes)){
+  assert.ok(html.includes('media="(prefers-color-scheme: '+mode+')" content="'+color+'"'));
+  const rules=mode==='light'?page.split('@media(prefers-color-scheme:dark)')[0]:page.split('@media(prefers-color-scheme:dark)')[1];
+  assert.ok(rules.includes('--surface-base-fill-page:'+color+';'));
+}
+assert.ok(page.includes(read('reg/scroll-fade.css')));
+assert.match(read('reg/src/profile.jsx'),/login&&<DocumentLink id="privacy">Политика конфиденциальности<\/DocumentLink>/);
 assert.match(page,/@media\(prefers-color-scheme:dark\)/);
 assert.match(page,/\bui-rounded/);
 const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);

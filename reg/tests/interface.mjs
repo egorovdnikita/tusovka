@@ -30,7 +30,7 @@ for(const [message,emoji,expected] of [
   ['Фото не загрузилось','📷','alert'],['Фото не сохранилось','📷','warning']
 ])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
-const css=['style','forms','events'].map(name=>read(name+'.css')).join('\n');
+const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
 const vars=css+['primitives','theme','adaptive','controls'].map(name=>read('foundation/'+name+'.css')).join('\n');
 const declared=new Set([...vars.matchAll(/(--[\w-]+)\s*:/g)].map(m=>m[1]));
 for(const [,name] of css.matchAll(/var\((--[\w-]+)\)/g))assert.ok(declared.has(name),'Не найден токен '+name);
@@ -39,6 +39,9 @@ for(const file of ['app','product','sheets','person','profile','detail','meeting
   assert.doesNotMatch(text,/onClick=\{\(\)=>alert\(/);
 }
 assert.match(css,/body:has\(\.sheet-layer\) \.notification/);
+assert.doesNotMatch(css+read('src/detail.jsx')+read('src/product.jsx'),/participation-notice|--notice-space/);
+assert.match(css,/\.sheet-layer:not\(\[data-centered\]\) \.sheet-body\{box-shadow:0 var\(--browser-edge\) 0 var\(--sheet-fill\)/);
+assert.match(css,/\.sheet-body:has\(\.emoji-picker\)\{--sheet-fill:var\(--page\)/);
 assert.match(css,/prefers-reduced-motion:reduce/);
 assert.match(read('src/sheets.jsx'),/background.inert=true/);
 assert.match(read('src/sheets.jsx'),/background.inert=false/);

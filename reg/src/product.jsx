@@ -98,30 +98,27 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
     if(!message)return;
     const node=ref.current;
     const viewport=window.visualViewport;
-    let disclosure;
-    const clearSpace=()=>disclosure?.style.removeProperty('--notice-space');
     const measure=()=>{
       const side=document.querySelector('#side');
       const scope=side||document.querySelector('#feed');
       if(!scope)return;
       const bar=side?.querySelector('[data-actions],.form-actions,.profile-create')||(!side?document.querySelector('#dock'):null);
-      // Сообщение занимает место между пояснением и кнопкой участия.
-      // Высота зависит от ширины колонки и переноса текста.
-      const note=bar?.querySelector('#participation-notice');
-      if(disclosure!==note){clearSpace();disclosure=note;}
       const rect=scope.getBoundingClientRect();
       node.style.setProperty('--anchor-width',rect.width+'px');
-      if(note){
-        const height=node.offsetHeight;
-        if(height)note.style.setProperty('--notice-space','calc('+height+'px + var(--spacing-2xs))');
-        else clearSpace();
-      }
       // Во время входа страницы boundingClientRect включает сдвиг анимации.
       // Для портала нужен центр уже разложенной колонки.
       const pos=noticePosition({left:scope.offsetLeft,width:rect.width,top:rect.top,bottom:rect.bottom},
         (bar?.querySelector('.interest')||bar)?.getBoundingClientRect(),viewport,innerHeight);
       node.style.setProperty('--anchor-x',pos.center+'px');
       node.style.setProperty('--anchor-y',pos.bottom+'px');
+      // При открытой клавиатуре сообщение временно занимает место иллюстрации.
+      // Поле и ссылка остаются на своих местах и доступны для нажатия.
+      const login=side?.querySelector('.profile-fields[data-login]');
+      const link=login?.querySelector('a')?.getBoundingClientRect();
+      const icon=login?.querySelector('.login-illustration')?.getBoundingClientRect();
+      const compact=link&&icon&&!action&&innerHeight-pos.bottom-node.offsetHeight<link.bottom+20;
+      node.toggleAttribute('data-over-mail',!!compact);
+      if(compact)node.style.setProperty('--mail-center',icon.top+icon.height/2+'px');
     };
     measure();
     const screen=document.querySelector('#side')||document.querySelector('#feed');
@@ -139,7 +136,7 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
     viewport?.addEventListener('scroll',measure);
     window.addEventListener('resize',measure);
     return ()=>{
-      cancelAnimationFrame(frame);resize.disconnect();clearSpace();
+      cancelAnimationFrame(frame);resize.disconnect();
       viewport?.removeEventListener('scroll',measure);
       viewport?.removeEventListener('resize',measure);
       window.removeEventListener('resize',measure);

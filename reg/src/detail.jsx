@@ -47,11 +47,9 @@ function EventActions({item,user,past,like,onLogin,share}){
     try{await like(item);}
     finally{pending.current=false;setBusy(false);}
   }
-  const notice=!past&&user&&!item.liked;
   return <ActionBar className="event-actions">
-    {notice&&<p id="participation-notice">Твоё имя и аватар будут видны всем</p>}
     {!past&&<Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
-      aria-pressed={item.liked} aria-describedby={notice?'participation-notice':undefined} onClick={toggle}>
+      aria-pressed={item.liked} onClick={toggle}>
       Я бы пошёл
       <span className="count" aria-live="polite" aria-atomic="true">
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>

@@ -164,7 +164,7 @@
   background:var(--primary);color:var(--contrast);
 }
 :is(.emoji-picker,.face-strip) button:focus-visible{outline-offset:-3px}
-.sheet-body:has(.emoji-picker){background:var(--page)}
+.sheet-body:has(.emoji-picker){--sheet-fill:var(--page)}
 .sheet-body:has(.emoji-picker)>.sheet-close{top:calc(var(--size-xl) + 1px)}
 .emoji-picker{
   --form-control-fill:transparent;
@@ -222,13 +222,24 @@
   .profile-fields[data-login],.verification-form{--auth-top:minmax(min-content,1fr)}
 }
 .profile-fields[data-login] .email-field{width:100%}
+.profile-fields[data-login]>a{
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  min-height:var(--size-40);margin-top:calc((var(--type-body-m-line-height) - var(--size-40)) / 2);
+  padding-inline:var(--gap);border-radius:var(--rounding-full);
+  color:var(--muted);font:var(--small);letter-spacing:var(--type-body-m-letter-spacing);
+  text-decoration:underline;text-underline-offset:var(--spacing-min);
+}
+.profile-fields[data-login]>a:is(:hover,:focus-visible){color:var(--main)}
 .login-illustration,.code-recipient{align-self:end}
 .login-illustration{font-size:var(--size-80);line-height:1}
+.notification[data-over-mail]{top:var(--mail-center,50%);bottom:auto;transform:translate(-50%,-50%);pointer-events:none}
+body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 @media(max-width:1023px){
   #side:has(.profile-fields[data-login],.verification-form){container:auth / size}
 }
 /* При высокой клавиатуре уменьшаем отступы, оставляя кнопки и значок в полном размере. */
 @container auth (height < 390px){
+  .profile-fields[data-login]>a{margin-top:calc(-1 * var(--gap))}
   .profile-fields[data-login],.verification-form{
     --auth-top:minmax(var(--size-80),max-content);
     gap:var(--gap);padding-bottom:var(--gap);

@@ -8,7 +8,8 @@ const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 // чтобы файл не зависел от имени и срока жизни CSS основного сайта.
 function foundation(template){
   const sheet=read('foundation/primitives.css')+read('foundation/theme.css');
-  const variables=[...new Set([...template.matchAll(/var\((--[\w-]+)\)/g)].map(m=>m[1]))];
+  const local=new Set([...template.matchAll(/(--[\w-]+)\s*:/g)].map(m=>m[1]));
+  const variables=[...new Set([...template.matchAll(/var\((--[\w-]+)\)/g)].map(m=>m[1]))].filter(name=>!local.has(name));
   function values(theme,device){
     const tokens=new Map();
     for(const [,selector,body] of sheet.matchAll(/([^{}]+)\{([^{}]+)\}/g)){
@@ -43,6 +44,7 @@ function licenses(){
 export function renderDocuments(template){
   if(template.split('/* BOX_UI */').length!==2||template.split('<!-- LICENSE_TEXTS -->').length!==2)
     throw Error('Проверьте места вставки стилей и лицензий в документах');
-  return template.replace('/* BOX_UI */',()=>foundation(template)+'\n'+fluentStyles(['📨']))
+  const fade=read('scroll-fade.css');
+  return template.replace('/* BOX_UI */',()=>foundation(template+fade)+'\n'+fade+'\n'+fluentStyles(['📨']))
     .replace('<!-- LICENSE_TEXTS -->',licenses);
 }

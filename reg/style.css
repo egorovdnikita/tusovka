@@ -52,7 +52,7 @@
 *,*::before,*::after {box-sizing:border-box}
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 html,body{margin:0;background:var(--page);color:var(--main);font:var(--body);letter-spacing:var(--type-body-l-letter-spacing);-webkit-text-size-adjust:100%}
-html,body{overflow:hidden}
+html,body{overflow:hidden;height:100%}
 h1,h2,h3,p,fieldset,figure{margin:0}
 input,textarea,button,select{color:inherit;font:inherit;letter-spacing:inherit}
 input,textarea,fieldset,button{padding:0;border:0;min-width:0;background:none}
@@ -109,19 +109,13 @@ img{max-width:100%}
 #feed{min-height:var(--feed-height,100dvh);padding-bottom:calc(var(--feed-bottom) + var(--control-height) + var(--spacing-s))}
 #feed>header,.panel-controls{position:sticky;top:0;z-index:4;background:var(--page);padding-top:var(--safe-top);flex:none}
 /* Верхний слой доходит ровно до края шапки или ряда фильтров. */
-#feed>header,.panel-controls{
-  --solid:var(--safe-top);
+#feed>header{
+  --solid:var(--header-height);pointer-events:none;
   background:linear-gradient(to bottom,var(--fade)) bottom/100% calc(100% - var(--solid)) no-repeat,
     linear-gradient(var(--page) var(--solid),transparent var(--solid));
 }
-#feed>header{--solid:var(--header-height);pointer-events:none}
 #feed>header :is(button,#filters){pointer-events:auto}
-.panel-controls{
-  --solid:calc(var(--header-height) - var(--size-32));
-  --fade:var(--page),color-mix(in srgb,var(--page) 94%,transparent) 25%,
-    color-mix(in srgb,var(--page) 56%,transparent) 60%,color-mix(in srgb,var(--page) 12%,transparent) 86%,transparent;
-  pointer-events:none;
-}
+.panel-controls{pointer-events:none}
 .panel-controls :is(button,.context-menu){pointer-events:auto}
 .feed-title,.panel-controls{display:flex;align-items:center;gap:var(--gap);min-height:calc(var(--size-2xl) + 2 * var(--spacing-2xs));font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
 .feed-title{justify-content:space-between;padding-inline:var(--inset)}
@@ -152,13 +146,6 @@ img{max-width:100%}
 
 /* Нижняя подложка продолжается мягким краем перед кнопками. */
 #side .event-actions{background:linear-gradient(to top,var(--panel-fade))}
-/* Когда первой идёт строка о публичности, под буквами уже нужен плотный фон. */
-#side .event-actions:has(#participation-notice){
-  --edge-tint:color-mix(in srgb,var(--page) 48%,transparent);
-  --panel-fade:var(--page) calc(100% - 6px),color-mix(in srgb,var(--page) 82%,transparent) calc(100% - 3px),var(--edge-tint);
-  --edge-fade:var(--edge-tint),color-mix(in srgb,var(--page) 20%,transparent) 18%,
-    color-mix(in srgb,var(--page) 6%,transparent) 42%,transparent;
-}
 .action-bar::after,#dock::before{
   content:"";position:absolute;left:0;right:0;top:100%;height:var(--spacing-m);pointer-events:none;opacity:0;
   background:linear-gradient(to bottom,var(--edge-fade));transition:opacity 200ms ease-in-out;
@@ -171,7 +158,7 @@ img{max-width:100%}
 #side[data-screen=communities]::after,.public-profile::after{
   content:"";position:sticky;bottom:0;z-index:2;flex:none;pointer-events:none;
   height:calc(var(--edge) + var(--safe-bottom));margin-top:calc(-1 * (var(--edge) + var(--safe-bottom)));
-  background:linear-gradient(to top,var(--fade)) top/100% var(--edge) no-repeat,
+  background:linear-gradient(to top,var(--scroll-fade)) top/100% var(--edge) no-repeat,
     linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
   opacity:0;transition:opacity 180ms ease-in-out;
 }
@@ -272,13 +259,15 @@ span.place-mark{background:var(--surface-base-fill-layer-subtle)}
 .menu-item svg{pointer-events:none}
 body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .sheet-layer,.sheet-shade,.sheet-stage{position:fixed;inset:0}
-.sheet-layer{z-index:20;isolation:isolate}
-.sheet-shade{background:var(--system-color-black-alpha-48);backdrop-filter:blur(var(--size-16));-webkit-backdrop-filter:blur(var(--size-16));transition:opacity ease;touch-action:none}
+.sheet-layer{z-index:20;isolation:isolate;--sheet-fill:var(--surface)}
+.sheet-shade{inset-block:calc(-1 * var(--browser-edge));background:var(--system-color-black-alpha-48);backdrop-filter:blur(var(--size-16));-webkit-backdrop-filter:blur(var(--size-16));transition:opacity ease;touch-action:none}
 .sheet-stage{top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));pointer-events:none;display:flex;align-items:flex-end;justify-content:center}
 .sheet-body{pointer-events:auto;position:relative;display:flex;flex-direction:column;width:min(100%,520px);max-height:calc(100% - var(--safe-top) - var(--gap));
   overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
   padding:var(--spacing-m) var(--inset) calc(var(--safe-bottom) + var(--size-28));
-  border-radius:var(--rounding-3xl) var(--rounding-3xl) 0 0;background:var(--surface)}
+  border-radius:var(--rounding-3xl) var(--rounding-3xl) 0 0;background:var(--sheet-fill)}
+/* Продолжение нижней шторки движется с ней при открытии и свайпе. */
+.sheet-layer:not([data-centered]) .sheet-body{box-shadow:0 var(--browser-edge) 0 var(--sheet-fill)}
 .sheet-body>*{flex:none;min-width:0}
 .sheet-grip{position:absolute;inset:0 20% auto;height:var(--spacing-m);touch-action:none}
 .sheet-close{position:absolute;z-index:1;right:var(--inset);top:var(--inset)}

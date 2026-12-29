@@ -73,10 +73,6 @@
 .event-actions .interest {position:relative}
 .event-actions .interest>.spinner {position:absolute;left:var(--inset)}
 .event-actions .interest[aria-pressed="true"] .count {color:var(--success)}
-#participation-notice {
-  color:var(--muted);text-align:center;margin-bottom:var(--notice-space,0px);
-  font:var(--type-font-weight-medium) var(--type-caption-l-font-size)/var(--type-caption-l-line-height) var(--rounded);
-}
 /* Вырезы между логотипами прозрачны и пропускают реальную подложку кнопки. */
 .share-icons {display:flex;align-items:center;flex:none}
 .share-icons>span {

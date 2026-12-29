@@ -236,6 +236,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         required={needsCode} maxLength={254} disabled={locked} value={address} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
+      {login&&<DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>}
       {registration&&<>
         <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
