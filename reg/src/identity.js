@@ -73,3 +73,14 @@ export async function avatarPhoto(file){
     return canvas.toDataURL('image/jpeg',.86);
   }finally{image.close();}
 }
+
+// Изменение профиля — единственная точка переноса прежнего локального снимка.
+// Открытие страницы, вход и обновление сессии ничего не отправляют.
+export function profilePhotoUpdate(original,photo,privacy){
+  const photoRevision=original?.photoRevision??0;
+  if(photo&&(!original?.syncedPhoto||photo!==original.photo)){
+    return {syncPhoto:true,profilePhoto:photo,photoRevision,photoPrivacy:privacy};
+  }
+  if(!photo&&original?.syncedPhoto)return {syncPhoto:false,photoRevision};
+  return {};
+}

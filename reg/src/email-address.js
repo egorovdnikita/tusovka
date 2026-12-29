@@ -3,8 +3,7 @@ export const mailDomains=[
   'mail.ru','bk.ru','inbox.ru','list.ru','internet.ru',
   'yandex.ru','ya.ru','rambler.ru','ro.ru'
 ];
-export const providerHint='Подойдёт почта Mail, Яндекса или Рамблера.';
-export const providerError='Этот домен не поддерживается. Доступны '+mailDomains.join(', ')+'.';
+export const providerError='Укажи другую почту.';
 export function supportedEmail(email){
   const normalized=normalizeEmail(email);
   return !!normalized&&mailDomains.includes(normalized.split('@')[1]);

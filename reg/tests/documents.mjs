@@ -54,3 +54,19 @@ assert.doesNotMatch(read('reg/src/profile.jsx'),/onReview|onReports|Модера
 assert.match(client,/Модерация · Тусовка/);
 assert.match(client,/Отправить и скрыть/);
 assert.match(template,/Сохраните номер обращения/);
+
+assert.doesNotMatch(client+template,/Сохранить фото в профиле на всех устройствах|Этот домен не поддерживается|Подойдёт почта Mail/);
+assert.doesNotMatch(read('reg/src/profile.jsx'),/name="syncPhoto"/);
+const {profilePhotoUpdate,publicationAuthor}=await import('../src/identity.js');
+const photo='data:image/jpeg;base64,dGVzdA==';
+const expected={syncPhoto:true,profilePhoto:photo,photoRevision:0,photoPrivacy:'v4'};
+assert.deepEqual(profilePhotoUpdate(null,photo,'v4'),expected);
+assert.deepEqual(profilePhotoUpdate({photo},photo,'v4'),expected);
+const synced={photo,syncedPhoto:true,photoRevision:2,name:'Тест',emoji:'🍊'};
+assert.deepEqual(profilePhotoUpdate(synced,photo,'v4'),{});
+assert.deepEqual(profilePhotoUpdate(synced,photo+'x','v4'),{...expected,photoRevision:2,profilePhoto:photo+'x'});
+assert.deepEqual(profilePhotoUpdate(synced,'','v4'),{syncPhoto:false,photoRevision:2});
+assert.deepEqual(profilePhotoUpdate(null,'','v4'),{});
+assert.equal(publicationAuthor(synced).photo,undefined);
+assert.equal(publicationAuthor({...synced,publicPhoto:true}).photo,photo);
+console.log('Проверены перенос, замена и удаление фото, отдельный выбор для публичных встреч');
