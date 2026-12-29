@@ -166,6 +166,14 @@ final class Accounts {
         return ['removed'=>true];
     }
 
+    private static function singleEmoji(mixed $emoji):bool {
+        // В разных версиях PCRE два соседних значка могут считаться одним кластером.
+        if (!is_string($emoji)||strlen($emoji)>128) return false;
+        $part='\p{Extended_Pictographic}\x{FE0F}?[\x{1F3FB}-\x{1F3FF}]?';
+        return preg_match('/^(?:[0-9#*]\x{FE0F}\x{20E3}|\p{Regional_Indicator}{2}|'.
+            '\x{1F3F4}[\x{E0061}-\x{E007A}]{5}\x{E007F}|'.$part.'(?:\x{200D}'.$part.')*)$/uD',$emoji)===1;
+    }
+
     private function details(array $data, ?string $prior = null): array {
         $name = $data['name'] ?? null;
         if (!is_string($name)) throw new ApiError(400,'name');
@@ -176,8 +184,7 @@ final class Accounts {
         if ($emoji==='') {
             $options = ['😄','🐱','🦊','🐙','🐼','🌻','🍊','🎧','⚽','🦋'];
             $emoji = $prior ?? $options[random_int(0,count($options)-1)];
-        } elseif (!is_string($emoji) || strlen($emoji)>128 || !preg_match('/^\X$/uD',$emoji) ||
-            !preg_match('/[\p{Extended_Pictographic}\p{Regional_Indicator}]|^[0-9#*]\x{FE0F}\x{20E3}$/uD',$emoji)) {
+        } elseif (!self::singleEmoji($emoji)) {
             throw new ApiError(400,'emoji');
         }
         return [$name,$emoji];
