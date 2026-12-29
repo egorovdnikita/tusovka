@@ -109,6 +109,7 @@ assert.match(css,/\.sheet-layer:not\(\[data-centered\]\) \.sheet-body\{box-shado
 // Фон всех модальных окон задаёт один токен. Поле и кнопки внутри остаются видимыми.
 assert.deepEqual([...css.matchAll(/--sheet-fill:([^;}]+)/g)].map(m=>m[1]),['var(--surface)']);
 assert.match(css,/\.emoji-picker\{\s*--form-control-fill:var\(--surface-base-fill-layer-subtle\)/);
+assert.match(css,/\.school-picker \.chip\[data-family=neutral\]\{--control-neutral-fill:var\(--surface-base-fill-layer-subtle\)/);
 assert.doesNotMatch(css,/\[data-searching=true\][^{]*\.panel-controls[^{]*\{[^}]*visibility:hidden/);
 assert.match(css,/prefers-reduced-motion:reduce/);
 assert.match(read('src/sheets.jsx'),/background.inert=true/);

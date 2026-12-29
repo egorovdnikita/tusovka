@@ -314,6 +314,7 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .action-sheet p{max-width:333px;font:var(--body);color:var(--muted);text-wrap:balance}
 .sheet-body .product-button[data-family=neutral],.sheet-body .product-button[data-family=danger]{
   --control-neutral-fill:color-mix(in srgb,var(--system-color-neutral-500) 20%,transparent)}
+.school-picker .chip[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
 .sheet-body .product-button[data-family=danger]{--control-neutral-fill:color-mix(in srgb,var(--system-color-negative-500) 20%,transparent)}
 @media(hover:hover){
   .sheet-body .product-button[data-family=neutral]:enabled:hover{--control-neutral-fill:var(--system-color-neutral-alpha-24)}
