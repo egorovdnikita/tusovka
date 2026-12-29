@@ -1,12 +1,17 @@
 import {themes} from '../src/meetings.mjs';
 import {communities} from '../src/communities.mjs';
+import {normalizePoint,normalizeDirections} from './point.js';
 
 // Только явно отправленный новый черновик, отдельно от старых встреч и данных входа.
 // Старый черновик v1 не содержал владельца. Его нельзя выдавать следующему посетителю.
 const key=owner=>'tusovki.publication.v2.'+(owner||'guest');
 export function publicationDraft(fields,draftId=crypto.randomUUID()){
   const {title,place,date,time,community,district,image,theme}=fields;
+  const point=normalizePoint(fields.point);
+  const directions=normalizeDirections(fields);
+  if(!directions)throw Object.assign(Error('Проверь данные встречи.'),{code:'fields'});
   return {draftId,title,place,date,time,community,image:image||'',listed:true,
+    ...(point?{point}:{}),...directions,
     ...(district===null||communities.some(c=>c.id===district&&c.section==='Районы')?{district}:{}),
     ...(typeof theme==='string'&&Object.hasOwn(themes,theme)?{theme}:{})};
 }

@@ -33,11 +33,57 @@ final class Board {
         return $this->hasTable('tvs_board_districts')?
             '(SELECT district FROM tvs_board_districts d WHERE d.meeting_id=m.id) AS district':'NULL AS district';
     }
+    // Дробная часть не зависит от локали и не меняется при повторной публикации.
+    private static function pointMicros(mixed $point):?array {
+        validateMeetingPoint($point);
+        if ($point===null) return null;
+        return ['lat_e6'=>(int)round($point['lat']*1_000_000),'lng_e6'=>(int)round($point['lng']*1_000_000)];
+    }
+    private static function pointDegrees(?array $row):?array {
+        if (!isset($row['lat_e6'],$row['lng_e6'])) return null;
+        return ['lat'=>$row['lat_e6']/1_000_000,'lng'=>$row['lng_e6']/1_000_000];
+    }
+    private function pointColumns():array {
+        if (!$this->hasTable('tvs_board_points')) return ['NULL AS lat_e6,NULL AS lng_e6',''];
+        return ['p.lat_e6,p.lng_e6','LEFT JOIN tvs_board_points p ON p.meeting_id=m.id'];
+    }
+    private const EMPTY_DIRECTIONS=['entrance'=>'','floor'=>'','room'=>''];
+    private function directionsInput(array $a):array {
+        $result=self::EMPTY_DIRECTIONS;
+        foreach (['entrance'=>12,'floor'=>12,'room'=>40] as $key=>$max) {
+            if (!array_key_exists($key,$a)) continue;
+            if (!is_string($a[$key])) throw new ApiError(400,'fields');
+            $value=preg_replace('/^[\s\x{feff}]+|[\s\x{feff}]+$/u','',$a[$key]);
+            if ($value!=='') $result[$key]=$this->text($value,$max);
+        }
+        return $result;
+    }
+    // Читаем только после проверки прав, отдельно от любых общедоступных карточек.
+    private function storedDirections(string $id):array {
+        if (!$this->hasTable('tvs_board_directions')) return self::EMPTY_DIRECTIONS;
+        return $this->query('SELECT entrance,floor,room FROM tvs_board_directions WHERE meeting_id=?',$id)
+            ->fetch(PDO::FETCH_ASSOC)?:self::EMPTY_DIRECTIONS;
+    }
+    private function directions(array $a,string $viewer,string $id):array {
+        $this->fields($a,['op','id','profileId']);
+        if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+        $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=? AND starts>?',$id,time()-1800)->fetchColumn();
+        if (!$owner) throw new ApiError(404,'missing');
+        // Старый анонимный отклик не подтверждает участие. Отмена удаляет обе связанные строки.
+        if ($owner!==$viewer&&(!$this->hasTable('tvs_board_participants')||
+            !$this->query('SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
+                ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
+                WHERE p.meeting_id=? AND p.member_id=?',$id,$viewer)->fetchColumn())) throw new ApiError(403,'forbidden');
+        return $this->storedDirections($id);
+    }
     // После обновления открытый черновик может повторить тот же район уже в новом формате.
     private static function audience(string $community,?string $district):array {
         return in_array($community,self::DISTRICTS,true)?['all',$community]:[$community,$district];
     }
     private function get(string $viewer,?string $id=null):array {
+        [$coordinates,$pointJoin]=$this->pointColumns();
+        $hasDirections=$this->hasTable('tvs_board_directions')?
+            'EXISTS(SELECT 1 FROM tvs_board_directions d WHERE d.meeting_id=m.id)':'0';
         $theme=$this->hasTable('tvs_board_themes')?
             '(SELECT theme FROM tvs_board_themes t WHERE t.meeting_id=m.id)':'NULL';
         $args=[];
@@ -49,11 +95,11 @@ final class Board {
         $args[]=$viewer;
         $args[]=time()-1800;
         if ($id!==null) $args[]=$id;
-        $rows=$this->query('SELECT m.id,m.title,m.place,m.starts,m.community,m.owner_id,
+        $rows=$this->query('SELECT m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
             '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,m.cover IS NOT NULL AS photo,m.avatar IS NOT NULL AS face,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             EXISTS(SELECT 1 FROM tvs_board_reactions r WHERE r.meeting_id=m.id AND r.member_id=?) AS liked
-            FROM tvs_board_meetings m
+            FROM tvs_board_meetings m '.$pointJoin.'
             WHERE m.starts>? '.($id===null?'':'AND m.id=? ').'ORDER BY m.starts,m.id',...$args);
         $all=$rows->fetchAll(PDO::FETCH_ASSOC);
         $authors=[];
@@ -70,8 +116,8 @@ final class Board {
             $local=(int)$r['starts']+32400;
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
-                'district'=>$r['district'],'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
-                'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
+                'district'=>$r['district'],'point'=>self::pointDegrees($r),'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
+                'hasDirections'=>(bool)$r['has_directions'],'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'description'=>'','group'=>'',
                 'author'=>$authors[$r['owner_id']]];
         }
@@ -79,13 +125,15 @@ final class Board {
         return $items[0]??throw new ApiError(404,'missing');
     }
     private function publish(string $owner,array $a):array {
-        $this->fields($a,['op','profileId','draftId','title','place','date','time','community','district','theme','pixels','avatar','avatarRevision','listed']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
             || ($a['listed']??null)!==true) throw new ApiError(400,'fields');
         $title=$this->text($a['title']??null,90);
         $place=$this->text($a['place']??null,120);
+        $point=self::pointMicros($a['point']??null);
+        $directions=$this->directionsInput($a);
         $theme=$a['theme']??null;
         if ($theme!==null&&!in_array($theme,['coffee','study','music','games','anime','photo','sport','other'],true))
             throw new ApiError(400,'fields');
@@ -105,6 +153,8 @@ final class Board {
             // После потери ответа идентичный повтор безопасен. Другую редакцию не выдаём за сохранённую.
             $item=$this->get($owner,$prior['id']);
             if (self::audience($prior['community'],$item['district'])!==self::audience($community,$district)
+                || $item['point']!==self::pointDegrees($point)
+                || $this->storedDirections($prior['id'])!==$directions
                 || [$prior['title'],$prior['place'],(int)$prior['starts'],$prior['cover'],$prior['avatar'],$item['theme']]
                 !==[$title,$place,$start->getTimestamp(),$cover,$avatar,$theme]) $item['draftConflict']=true;
             return $item;
@@ -131,6 +181,21 @@ final class Board {
                 meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, district TEXT NOT NULL)');
             $this->query('INSERT INTO tvs_board_districts(meeting_id,district) VALUES(?,?)',$id,$district);
         }
+        if ($point!==null) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_points (
+                meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+                lat_e6 INTEGER NOT NULL CHECK(lat_e6 BETWEEN 61770000 AND 62275000),
+                lng_e6 INTEGER NOT NULL CHECK(lng_e6 BETWEEN 129380000 AND 129970000))');
+            $this->query('INSERT INTO tvs_board_points(meeting_id,lat_e6,lng_e6) VALUES(?,?,?)',
+                $id,$point['lat_e6'],$point['lng_e6']);
+        }
+        if ($directions!==self::EMPTY_DIRECTIONS) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_directions (
+                meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+                entrance TEXT NOT NULL, floor TEXT NOT NULL, room TEXT NOT NULL)');
+            $this->query('INSERT INTO tvs_board_directions(meeting_id,entrance,floor,room) VALUES(?,?,?,?)',
+                $id,$directions['entrance'],$directions['floor'],$directions['room']);
+        }
         return $this->get($owner,$id);
     }
     // При откате старый PHP тоже отфильтрует starts=0. Точное время хранится отдельно.
@@ -147,13 +212,24 @@ final class Board {
         $this->stops();
         if ($op==='export') {
             $hasConsents=$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_registration_consents'")->fetchColumn();
+            [$coordinates,$pointJoin]=$this->pointColumns();
+            $withDirections=$this->hasTable('tvs_board_directions');
+            $addressFields=$withDirections?'d.entrance,d.floor,d.room,':'';
+            $addressJoin=$withDirections?'LEFT JOIN tvs_board_directions d ON d.meeting_id=m.id':'';
+            $meetings=$this->query('SELECT m.id,title,place,community,'.$this->districtColumn().','.$coordinates.','.$addressFields.'
+                created,COALESCE(original_start,starts) AS starts,stopped,avatar IS NOT NULL AS has_avatar,cover IS NOT NULL AS has_photo
+                FROM tvs_board_meetings m LEFT JOIN tvs_board_stops s ON s.meeting_id=m.id '.$pointJoin.' '.$addressJoin.'
+                WHERE owner_id=? ORDER BY created',$owner)->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($meetings as &$meeting) {
+                $meeting['point']=self::pointDegrees($meeting);
+                unset($meeting['lat_e6'],$meeting['lng_e6']);
+            }
+            unset($meeting);
             return [
                 'profile'=>$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
                 'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
                     FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
-                'meetings'=>$this->query('SELECT id,title,place,community,'.$this->districtColumn().',created,COALESCE(original_start,starts) AS starts,stopped,
-                    avatar IS NOT NULL AS has_avatar,cover IS NOT NULL AS has_photo
-                    FROM tvs_board_meetings m LEFT JOIN tvs_board_stops ON meeting_id=m.id WHERE owner_id=? ORDER BY created',$owner)->fetchAll(PDO::FETCH_ASSOC),
+                'meetings'=>$meetings,
                 'reactions'=>$this->query('SELECT meeting_id FROM tvs_board_reactions WHERE member_id=?',$owner)->fetchAll(PDO::FETCH_COLUMN),
                 'reports'=>$this->query('SELECT id,meeting_id,reason,created FROM tvs_board_reports WHERE member_id=?',$owner)->fetchAll(PDO::FETCH_ASSOC)
             ];
@@ -183,7 +259,7 @@ final class Board {
         $this->query('DELETE FROM tvs_board_reports WHERE member_id=?',$owner);
         $this->stops();
         $this->query("DELETE FROM tvs_board_stops WHERE meeting_id IN ($mine)",$owner);
-        foreach (['tvs_board_hidden','tvs_board_themes','tvs_board_districts'] as $table) {
+        foreach (['tvs_board_hidden','tvs_board_themes','tvs_board_districts','tvs_board_points','tvs_board_directions'] as $table) {
             if ($this->hasTable($table)) $this->query("DELETE FROM $table WHERE meeting_id IN ($mine)",$owner);
         }
         // Чужие жалобы сохраняют номер и причину, но не содержимое публикации и не связь с автором.
@@ -245,6 +321,7 @@ final class Board {
             return ['pixels'=>base64_encode($bytes)];
         }
         if (!$viewer) throw new ApiError(401,'profile');
+        if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
         $this->fields($a,$op==='interest'?['op','id','profileId','liked','participate']:['op','id','profileId','reason']);

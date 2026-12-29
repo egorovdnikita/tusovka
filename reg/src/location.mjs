@@ -16,9 +16,16 @@ const catalog=places.map(point=>{
     words:[...terms,point.district?normalize(findCommunity(point.district).name):''].join(' ').split(' ')};
 });
 
+function streetType(raw){
+  const prefix=raw.toLowerCase().trim().replace(/^(?:г\.?\s*)?якутск[, ]+/u,'').split(/[ .,]/)[0];
+  if(['улица','ул'].includes(prefix))return 'улица';
+  if(['пр-т','проспект','просп','пр'].includes(prefix))return 'проспект';
+  if(['пл','площадь'].includes(prefix))return 'площадь';
+  return '';
+}
 function matchesFor(raw){
-  const value=normalize(raw);
-  return value?catalog.filter(p=>p.label===value||p.address===value):[];
+  const value=normalize(raw),type=streetType(raw);
+  return value?catalog.filter(p=>p.label===value||(p.address===value&&(!type||type===streetType(p.point.address)))):[];
 }
 
 export function matchPlace(raw){
@@ -44,7 +51,9 @@ export function suggestPlaces(raw,feed='all'){
   const score=p=>Number(p.terms.includes(query)||p.label===query)*4+
     Number(p.terms.some(s=>s.startsWith(query)))*2+
     Number(p.point.community===feed||p.point.district===feed);
-  return catalog.filter(p=>!query||words.every(w=>p.words.some(token=>token.startsWith(w))))
+  const type=streetType(raw);
+  return catalog.filter(p=>(!type||type===streetType(p.point.address)||type===streetType(p.point.name))&&
+    (!query||words.every(w=>p.words.some(token=>token.startsWith(w)))))
     .sort((a,b)=>score(b)-score(a)).map(p=>p.point);
 }
 

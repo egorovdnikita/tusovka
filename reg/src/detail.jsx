@@ -9,13 +9,15 @@ import {Story} from './sharing.jsx';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {mapSearch} from './location.mjs';
+import {pointLink} from './point.mjs';
+import {MeetingDirections} from './directions.jsx';
 import locationLogo from './icons/location-logo.svg';
 import instagram from './icons/instagram-share.svg';
 import telegram from './icons/telegram-share.svg';
 import whatsapp from './icons/whatsapp-share.svg';
 
 function EventInfo({item,now,onCopy}){
-  const map=mapSearch(item.place);
+  const map=pointLink(item.point)||mapSearch(item.place);
   const logo=<span className="location-logo"><img src={locationLogo} alt=""/></span>;
   const copyLabel='Скопировать место · '+item.place;
   return <div className="event-info">
@@ -86,6 +88,7 @@ export function Detail({item,user,like,onLogin,notify,now,reload}){
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo item={item} now={now} onCopy={copy}/>
+      {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
       {item.listed&&<ParticipantList {...{item,user,reload}}/>}
     </div>
     {item.listed&&<EventActions {...{item,user,past,like,onLogin}} share={()=>setSheet('story')}/>}

@@ -66,6 +66,12 @@ async function verify(){
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
   // Проверяем ленту на сервере. Содержимое встреч не нужно передавать в GitHub.
   if(session.boardReady!==true)throw Error('Лента недоступна');
+  const catalog=await post('/board.php',{op:'cityCatalog'});
+  if(!catalog.streets?.length||catalog.houses?.length!==catalog.streets.length||!catalog.osm?.houses?.length)
+    throw Error('Справочник адресов недоступен');
+  const layers=await post('/board.php',{op:'cityMap'});
+  if(!Array.isArray(layers)||layers.length!==8||layers.some(layer=>!layer?.length))
+    throw Error('Карта недоступна');
 }
 if(!await current()){
   console.log('В main уже есть более новый коммит. Пропускаем этот выпуск.');
@@ -75,7 +81,7 @@ if(!await current()){
   for(let attempt=0;attempt<3;attempt++){
     try{
       await verify();
-      console.log('Содержимое сайта, вход и лента проверены.');
+      console.log('Содержимое сайта, вход, лента, адреса и карта проверены.');
       break;
     }catch(error){
       if(attempt<2){await delay(5000);continue;}

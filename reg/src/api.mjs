@@ -1,6 +1,7 @@
 import {watchRefresh} from './refresh.mjs';
 import {thumbnail,avatarPixels,decodePixels} from './thumbnail.mjs';
 import {detectTheme} from './meetings.mjs';
+import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
 const messages={
   profile:'Войди в профиль, чтобы продолжить.',
@@ -24,7 +25,8 @@ async function call(op,data={},signal){
     if(signal?.aborted)throw error;
     throw Error(navigator.onLine?'Нет ответа от сервера. Попробуй ещё раз.':'Нет подключения к интернету.');
   }
-  if(!r.ok)throw Object.assign(Error(messages[result?.error]||'Не удалось выполнить действие. Попробуй позже.'),
+  if(!r.ok)throw Object.assign(Error(op==='directions'&&result?.error==='forbidden'?
+    'Подробности доступны участникам встречи.':messages[result?.error]||'Не удалось выполнить действие. Попробуй позже.'),
     {status:r.status,code:result?.error,retryAfter:r.headers.get('Retry-After')});
   return result;
 }
@@ -44,6 +46,7 @@ export const api={
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
+  directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
   publicProfile:(publicId,signal)=>call('publicProfile',{publicId},signal),
   watch:options=>watch(null,options),watchDetail:watch,
@@ -52,7 +55,15 @@ export const api={
   async save(input,identity){
     const {title,place,date,time,community,district,theme,listed,image,author}=input;
     if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);
-    const data={title,place,date,time,community,district,theme,listed,...identity};
+    const directions=normalizeDirections(input);
+    if(!directions)throw Error(messages.fields);
+    const {profileId,draftId}=identity;
+    const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
+    if(input.point!=null){
+      const point=normalizePoint(input.point);
+      if(!point)throw Error(messages.fields);
+      data.point=point;
+    }
     if(image){
       if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
       data.pixels=image.slice('data:image/bmp;base64,'.length+72);

@@ -73,6 +73,17 @@ function runLive():void {
     $removal=$route==='/board.php' && ($data['op']??null)==='requestRemoval';
     if (($route==='/auth-api/start'||$removal) && (!$ready||!$active)) reject(503,'paused');
     if (!$active && !($route==='/auth-api/session'||($route==='/board.php'&&($data['op']??null)==='list'))) reject(503,'paused');
+    // Открытый справочник не читает профиль, закрытые поля встреч или базу.
+    if ($route==='/board.php'&&($data===['op'=>'cityCatalog']||$data===['op'=>'cityMap'])) {
+        $packed=base64_decode($data['op']==='cityCatalog'?'__CITY_CATALOG__':'__CITY_MAP__',true);
+        if ($packed===false) reject(503,'unavailable');
+        header('Vary: Accept-Encoding');
+        if (preg_match('/(?:^|,)\s*gzip\s*(?:,|$)/i',$_SERVER['HTTP_ACCEPT_ENCODING']??'')) {
+            header('Content-Encoding: gzip');
+            echo $packed;
+        } else echo gzdecode($packed,8388608);
+        return;
+    }
     $operator='';
     $auth=in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true);
     $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);

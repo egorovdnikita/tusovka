@@ -54,6 +54,13 @@
   color:var(--control-neutral-content-muted);
 }
 .event-info time,.event-info>button>span:last-child {max-width:100%}
+.meeting-directions{
+  width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-items:baseline;gap:var(--gap);padding-inline:var(--inset);text-align:left;overflow-wrap:anywhere;
+}
+.meeting-directions[hidden]{display:none}
+.meeting-directions dt{color:var(--muted);font:var(--small)}
+.meeting-directions dd{font:var(--label);margin:0;text-align:right}
 .participant-list {width:100%;padding-top:var(--spacing-2xs)}
 .participant-list h3 {
   font:var(--title);letter-spacing:var(--type-h4-letter-spacing);

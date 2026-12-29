@@ -80,7 +80,8 @@ try{
 const originalPath=globalThis.Path2D;
 globalThis.Path2D=class {};
 try{
-  for(const data of [item,{...item,title:'Ф'.repeat(90),place:'Ш'.repeat(120)}]){
+  for(const data of [item,{...item,title:'Ф'.repeat(90),place:'Ш'.repeat(120)},
+      {...item,hasDirections:true,entrance:'door-only',floor:'floor-only',room:'room-only'}]){
     const labels=[],cells=[];
     const ctx={
       scale(){},translate(){},save(){},restore(){},fill(){},beginPath(){},roundRect(){},resetTransform(){},
@@ -98,8 +99,60 @@ try{
     for(const text of [data.title,data.place,data.author.name,'Тусовка','Открыть встречу по QR',data.time])
       assert.ok(rendered.includes(text.replaceAll(' ','')));
     assert.ok(!rendered.includes(id)&&!rendered.includes(publicId));
+    assert.ok(!/door-only|floor-only|room-only/.test(rendered));
   }
 }finally{
   if(originalPath===undefined)delete globalThis.Path2D;else globalThis.Path2D=originalPath;
 }
 console.log('Проверены участие, повтор, отмена, ошибки, публичные поля, ссылки, компоновка приглашения и QR');
+
+// Координаты передаются только с выбранной точкой, без названий и прочих полей каталога.
+{
+  const saves=[];
+  const ticket={profileId:user,draftId:crypto.randomUUID()};
+  const input={title:item.title,place:item.place,listed:true,theme:item.theme,date:item.date,time:item.time,
+    community:'svfu',district:'october'};
+  const previous=globalThis.fetch;
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(url,'/board.php');
+    const body=JSON.parse(options.body);
+    saves.push(body);
+    assert.equal(options.cache,'no-store');
+    if(body.op==='directions'){
+      assert.ok(options.signal instanceof AbortSignal);
+      return body.profileId===user?Response.json({entrance:'door-only',floor:'0',room:'room-only'}):
+        Response.json({error:'forbidden'},{status:403});
+    }
+    return Response.json({...item,point:body.point??null,hasDirections:!!body.entrance});
+  };
+  try{
+    await api.save(input,ticket);
+    await api.save({...input,point:null},{...ticket,room:'private',entrance:'unused'});
+    assert.deepEqual(saves[0],{op:'save',...input,...ticket});
+    assert.deepEqual(saves[1],saves[0]);
+    const result=await api.save({...input,point:{lng:129.7234568,lat:62.1234562}},ticket);
+    const point={lat:62.123456,lng:129.723457};
+    assert.deepEqual(saves[2],{op:'save',...input,...ticket,point});
+    assert.deepEqual(result.point,point);
+    await api.save({...input,point},ticket);
+    assert.deepEqual(saves[3],saves[2]);
+    await assert.rejects(api.save({...input,point:{...point,extra:'private'}},ticket));
+    await assert.rejects(api.save({...input,point:{...point,lng:130}},ticket));
+    for(const fields of [{entrance:0},{floor:'1'.repeat(13)},{room:'1'.repeat(41)}])
+      await assert.rejects(api.save({...input,...fields},ticket));
+    assert.equal(saves.length,4);
+    const details={entrance:'door-only',floor:'0',room:'room-only'};
+    const saved=await api.save({...input,point,...details,room:' room-only '},ticket);
+    assert.deepEqual(saves.at(-1),{op:'save',...input,...ticket,point,...details});
+    assert.equal(saved.hasDirections,true);
+    for(const key of Object.keys(details))assert.ok(!(key in saved));
+    await api.save({...input,entrance:' ',floor:'   ',room:''},ticket);
+    assert.deepEqual(saves.at(-1),saves[0]);
+    assert.deepEqual(await api.directions(id,user,new AbortController().signal),details);
+    assert.deepEqual(saves.at(-1),{op:'directions',id,profileId:user});
+    await assert.rejects(api.directions(id,publicId),{code:'forbidden',status:403});
+    await api.interest({...saved,...details},false,user);
+    assert.deepEqual(saves.at(-1),{op:'interest',id,liked:false,participate:false,profileId:user});
+  }finally{globalThis.fetch=previous;}
+}
+console.log('Проверены координаты, повтор, совместимость без точки и отдельный запрос закрытых данных');

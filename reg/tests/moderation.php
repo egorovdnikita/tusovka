@@ -27,7 +27,7 @@ $mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('se
 check($a->current($mod['token'])['user']['moderator']&&!isset($one['user']['moderator']));
 $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
     in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'','192.0.2.3');
-$save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','community'=>'all','listed'=>true,
+$save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','room'=>'room-only','community'=>'all','listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'profileId'=>$owner['user']['id'],'avatar'=>base64_encode(str_repeat('a',96*96*3)),
     'pixels'=>base64_encode(str_repeat('p',256*256*3))];
@@ -50,6 +50,10 @@ $second=$call($report,$two);
 $call(['id'=>$n]+$report,$one);
 $rows=$call($q,$mod)['items'];
 check(count($rows)===3);
+$read=['op'=>'directions','id'=>$m,'profileId'=>$mod['user']['id']];
+denied(403,fn()=>$call($read,$mod));
+check(!preg_match('/entrance|floor|room/',json_encode($rows)));
+check($call(['profileId'=>$owner['user']['id']]+$read,$owner)===['entrance'=>'','floor'=>'','room'=>'room-only']);
 check($rows[0]['photo']&&$rows[0]['avatar']&&!preg_match('/first|second|member_id|email|moderator|token/',json_encode($rows)));
 $decision=fn($row,$action)=>['op'=>'decide','reportId'=>$row['id'],'meeting'=>$row['meeting'],
     'decision'=>$action,'created'=>$row['created'],'profileId'=>$mod['user']['id']];
@@ -72,8 +76,9 @@ check($call($hide,$mod)===['count'=>2,'hidden'=>true]);
 denied(409,fn()=>$call($hide,$mod));
 foreach(['get','avatar','cover'] as $op)denied(404,fn()=>$call(['op'=>$op,'id'=>$m],$mod));
 check(array_column($call(['op'=>'list'],null),'id')===[$n]);
+denied(404,fn()=>$call(['profileId'=>$owner['user']['id']]+$read,$owner));
 $past=$call($history,$mod)['items'];
-check(count($past)===3&&!preg_match('/place|title|meeting|avatar|reviewer/',json_encode($past)));
+check(count($past)===3&&!preg_match('/place|title|meeting|avatar|reviewer|entrance|floor|room/',json_encode($past)));
 check(array_column($past,'verdict','id')[$second['id']]==='hide');
 $call(['op'=>'stop','id'=>$n,'profileId'=>$owner['user']['id']],$owner);
 denied(409,fn()=>$call($decision($rows[2],'keep'),$mod));

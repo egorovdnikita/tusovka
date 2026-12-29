@@ -37,10 +37,19 @@ $guestId=$guest['user']['id'];
 $otherId=$other['user']['id'];
 $save=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Встреча','place'=>'Парк','community'=>'all',
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),'listed'=>true,'profileId'=>$hostId];
-$card=$board->handle($save,$host['token']);
+$where=['entrance'=>'door-only','floor'=>'floor-only','room'=>'room-only'];
+$card=$board->handle($where+$save,$host['token']);
 $id=$card['id'];
 $detail=['op'=>'get','id'=>$id];
 $members=['op'=>'participants','id'=>$id];
+$read=['op'=>'directions','id'=>$id,'profileId'=>$guestId];
+$ownerRead=['profileId'=>$hostId]+$read;
+check($card['hasDirections']===true&&$board->handle($ownerRead,$host['token'])===$where);
+denied(401,fn()=>$board->handle($ownerRead,''));
+denied(409,fn()=>$board->handle($ownerRead,$guest['token']));
+denied(403,fn()=>$board->handle($read,$guest['token']));
+denied(400,fn()=>$board->handle(['liked'=>true]+$read,$guest['token']));
+denied(400,fn()=>$board->handle(['room'=>'b']+$detail,$host['token']));
 $join=['op'=>'interest','id'=>$id,'liked'=>true,'profileId'=>$guestId,'participate'=>true];
 $leave=['liked'=>false]+$join;
 $public=fn($key)=>$board->handle(['op'=>'publicProfile','publicId'=>$key],'');
@@ -52,7 +61,7 @@ denied(400,fn()=>$public($hostId));
 denied(404,fn()=>$public(str_repeat('0',32)));
 denied(400,fn()=>$board->handle(['theme'=>'fake']+$save,$host['token']));
 $m=$board->handle(['theme'=>'study','draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0']+$save,$host['token']);
-check($m['theme']==='study'&&$board->handle(['theme'=>'coffee']+$save,$host['token'])['draftConflict']);
+check(!$m['hasDirections']&&$m['theme']==='study'&&$board->handle(['theme'=>'coffee']+$save,$host['token'])['draftConflict']);
 denied(401,fn()=>$board->handle($join,''));
 denied(409,fn()=>$board->handle($join,$other['token']));
 denied(400,fn()=>$board->handle(['participate'=>'yes']+$join,$guest['token']));
@@ -66,8 +75,15 @@ $board->handle($legacy,$guest['token']);
 $page=$board->handle($members,$guest['token']);
 check($page['liked']&&$page['interest']===1&&$page['anonymous']===1&&!$page['participants']);
 denied(404,fn()=>$public($guestKey));
+denied(403,fn()=>$board->handle($read,$guest['token']));
 // Публичное участие по явному действию не удваивает старую запись.
-foreach ([$join,$join] as $request) check($board->handle($request,$guest['token'])['interest']===1);
+foreach ([$join,$join] as $request) {
+    $joined=$board->handle($request,$guest['token']);
+    check($joined['interest']===1&&$joined['hasDirections']===true&&!array_intersect_key($joined,$where));
+    check($board->handle($read,$guest['token'])===$where);
+}
+denied(403,fn()=>$board->handle(['profileId'=>$otherId]+$read,$other['token']));
+denied(403,fn()=>$board->handle(['id'=>$m['id']]+$read,$guest['token']));
 $page=$board->handle($members,'');
 check($page['interest']===1&&!$page['liked']&&!$page['anonymous']&&count($page['participants'])===1);
 $person=$page['participants'][0];
@@ -81,13 +97,15 @@ $accounts->profile($guest['token'],['id'=>$guestId,'name'=>'Новое имя','
     'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0]);
 $private=$board->handle($members,'')['participants'][0];
 check($private['name']==='Новое имя'&&!isset($private['avatarMeeting']));
-foreach ([$organizer,$board->handle($members,''),$board->handle(['op'=>'list'],'')] as $payload) {
+foreach ([$card,$organizer,$board->handle($members,''),$board->handle(['op'=>'list'],''),
+    $board->handle($detail,$host['token']),$board->handle($detail,$guest['token']),$board->handle($detail,'')] as $payload) {
     $json=json_encode($payload,JSON_UNESCAPED_SLASHES);
-    foreach ([$guestId,$guestKey,$hostId,$guest['token'],'@','data:image','email','phone','member_id','owner_id','profileId','moderator','privacy_version'] as $secret)
+    foreach ([$guestId,$guestKey,$hostId,$guest['token'],'@','data:image','email','phone','member_id','owner_id','profileId','moderator','privacy_version','entrance','floor','room',...array_values($where)] as $secret)
         check(!str_contains($json,$secret));
 }
 $second=$login('member','Повторный вход');
 check($board->handle($detail,$second['token'])['liked']);
+check($board->handle($read,$second['token'])===$where);
 $visible=$board->handle(['profileId'=>$guestId,'avatar'=>base64_encode(str_repeat('a',96*96*3))]+$save,$second['token']);
 $withAvatar=$board->handle($members,'')['participants'][0];
 check($withAvatar===$private+['avatarMeeting'=>$visible['id']]);
@@ -100,6 +118,10 @@ $start->execute([$visible['id']]);
 $starts=(int)$start->fetchColumn();
 $start->closeCursor();
 $reschedule=$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?');
+$reschedule->execute([time()-1800,$id]);
+denied(404,fn()=>$board->handle($ownerRead,$host['token']));
+denied(404,fn()=>$board->handle($read,$guest['token']));
+$reschedule->execute([$starts,$id]);
 $reschedule->execute([time()-1800,$visible['id']]);
 denied(404,fn()=>$public($guestKey));
 check($board->handle($members,'')['participants'][0]===$private);
@@ -109,6 +131,9 @@ check($board->handle($members,'')['participants'][0]===$private);
 denied(404,fn()=>$public($guestKey));
 foreach ([$leave,$leave] as $request) check(!$board->handle($request,$second['token'])['interest']);
 check(!$board->handle($detail,$guest['token'])['liked']);
+denied(403,fn()=>$board->handle($read,$guest['token']));
+denied(403,fn()=>$board->handle($read,$second['token']));
+check($board->handle($ownerRead,$host['token'])===$where);
 denied(404,fn()=>$public($guestKey));
 
 // При отказе во второй вставке откатывается и первая, счётчик остаётся прежним.
@@ -117,6 +142,7 @@ try { $board->handle($join,$guest['token']); throw new RuntimeException('Ожи�
 catch (PDOException) {}
 $db->exec('DROP TRIGGER fail');
 check($board->handle($members,'')['interest']===0);
+denied(403,fn()=>$board->handle($read,$guest['token']));
 if (function_exists('pcntl_fork')&&function_exists('pcntl_waitpid')) {
     // Отдельные подключения одновременно отправляют один и тот же запрос.
     $pids=[];
@@ -141,6 +167,7 @@ if (function_exists('pcntl_fork')&&function_exists('pcntl_waitpid')) {
     (new Board($connection,new Accounts($connection,$key,80,$sender)))->handle($join,$guest['token']);
 }
 check(count($board->handle($members,'')['participants'])===1);
+check($board->handle($read,$guest['token'])===$where);
 $report=['op'=>'report','id'=>$id,'reason'=>'Другое','profileId'=>$guestId];
 $receipt=$board->handle($report,$guest['token']);
 check($receipt['hidden']===true);
@@ -175,6 +202,8 @@ check(array_column(array_merge($first['participants'],$last['participants']),'pu
     array_map(fn($position)=>'row-'.$position,range(1,35)));
 $board->handle(['op'=>'stop','id'=>$id,'profileId'=>$hostId],$host['token']);
 denied(404,fn()=>$board->handle($members,''));
+denied(404,fn()=>$board->handle($ownerRead,$host['token']));
+denied(404,fn()=>$board->handle(['profileId'=>$who]+$read,$token));
 denied(404,fn()=>$board->handle($join,$guest['token']));
 denied(400,fn()=>$public($last['participants'][0]['publicId']));
 denied(404,fn()=>$public($accounts->publicId($who)));

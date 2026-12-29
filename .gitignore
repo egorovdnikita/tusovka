@@ -56,3 +56,7 @@ email.key
 
 # Публичные значки Fluent Emoji, лицензия Microsoft MIT.
 !reg/fluent/*.webp
+
+# Два публичных слоя карты Якутска из OpenStreetMap.
+!reg/geo/catalog.json.gz
+!reg/geo/map.json.gz

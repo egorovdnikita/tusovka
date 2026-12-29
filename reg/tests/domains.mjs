@@ -152,3 +152,55 @@ for(const change of [{route:'verify'},{ownerId:'other'},{ownerId:undefined},{cre
   assert.equal(photoStorageFeedback({...stored,...change}).reviewPhoto,false);
 }
 console.log('Проверены уведомления после локального сбоя, отдельное редактирование, вход и новый профиль');
+
+const {normalizePoint,pointLink,normalizeDirections}=await import('../../src/point.mjs');
+const selectedPoint={lng:129.7234568,lat:62.1234562};
+const roundedPoint={lat:62.123456,lng:129.723457};
+assert.deepEqual(normalizePoint(selectedPoint),roundedPoint);
+assert.deepEqual(normalizePoint({lat:62.0000005,lng:129.5000005}),{lat:62.000001,lng:129.500001});
+for(const edge of [{lat:61.77,lng:129.38},{lat:62.275,lng:129.97}]){
+  assert.deepEqual(normalizePoint(edge),edge);
+}
+assert.equal(pointLink(selectedPoint),'https://yandex.ru/maps/?ll=129.723457,62.123456&z=18&pt=129.723457,62.123456,pm2rdm');
+for(const point of [undefined,null,0,false,'62,129.5',[62,129.5],{},Object.create(selectedPoint),
+  {lat:62},{lng:129.5},{...selectedPoint,extra:'private'},{lat:'62',lng:129.5},{lat:62,lng:true},
+  {lat:Infinity,lng:129.5},{lat:62,lng:NaN},{lat:61.7699999,lng:129.5},{lat:62.2750001,lng:129.5},
+  {lat:62,lng:129.3799999},{lat:62,lng:129.9700001}]){
+  assert.equal(normalizePoint(point),null);
+  assert.equal(pointLink(point),null);
+  assert.ok(!Object.hasOwn(publicationDraft({...fields,point}),'point'));
+}
+{
+  const storage=new Map();
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+  try{
+    Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+      setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)
+    }});
+    const secretFields={entrance:' 2а  ',floor:'0',room:'  Кабинет № 2 '};
+    const pinned=publicationDraft({...guest,...secretFields,point:selectedPoint},guest.draftId);
+    const directions={entrance:'2а',floor:'0',room:'Кабинет № 2'};
+    assert.deepEqual(pinned,{...guest,point:roundedPoint,...directions});
+    assert.deepEqual(normalizeDirections({...secretFields,other:'не сохранять'}),directions);
+    assert.deepEqual(publicationDraft({...guest,entrance:'',floor:'   ',room:' '},guest.draftId),guest);
+    for(const [key,max] of Object.entries({entrance:12,floor:12,room:40})){
+      const limit='Я'.repeat(max);
+      assert.deepEqual(normalizeDirections({[key]:' '+limit+' '}),{[key]:limit});
+      for(const bad of [0,null,false,[],{},limit+'Я','1\n2','3\u202e4']){
+        assert.equal(normalizeDirections({[key]:bad}),null);
+        assert.throws(()=>publicationDraft({...guest,[key]:bad}),{code:'fields'});
+      }
+    }
+    assert.ok(rememberPublication(pinned));
+    assert.deepEqual(restorePublication(),pinned);
+    assert.equal(restorePublication('owner'),undefined);
+    assert.ok(rememberPublication(restorePublication(),'owner'));
+    assert.deepEqual(restorePublication('owner'),pinned);
+    assert.ok(rememberPublication({...pinned,point:{lat:200,lng:1}}));
+    assert.deepEqual(restorePublication(),{...guest,...directions});
+  }finally{
+    if(previous)Object.defineProperty(globalThis,'sessionStorage',previous);
+    else delete globalThis.sessionStorage;
+  }
+}
+console.log('Проверены координаты, границы карты, ссылка на метку и черновик до и после входа');

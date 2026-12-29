@@ -42,13 +42,38 @@ foreach (['all','svfu','unknown','',false,1,['auto']] as $bad)
     deny(400,fn()=>$b->handle(['district'=>$bad]+$draft,$token));
 foreach (['center',null] as $district)
     deny(400,fn()=>$b->handle(['community'=>'auto','district'=>$district]+$draft,$token));
+// Только у сохранения встречи допускается вложенная пара чисел.
+$pin=['lng'=>129.7234568,'lat'=>62.1234562];
+$parse=fn($data)=>parseRequest('/board.php',json_encode($data,JSON_THROW_ON_ERROR));
+foreach ([null,$pin] as $point) check($parse(['point'=>$point]+$draft)===['point'=>$point]+$draft);
+foreach (['62,124',true,0,[],[62,124],['lat'=>62],['lng'=>124],['label'=>'адрес']+$pin,
+    ['lat'=>null]+$pin,['lat'=>false]+$pin,['lng'=>'129.5']+$pin,['lat'=>[62]]+$pin,
+    ['lat'=>62.2750001]+$pin,['lat'=>61.7699999]+$pin,['lng'=>129.3799999]+$pin,['lng'=>129.9700001]+$pin] as $bad) {
+    deny(400,fn()=>$parse(['point'=>$bad]+$draft));
+    deny(400,fn()=>$b->handle(['point'=>$bad]+$draft,$token));
+}
+deny(400,fn()=>parseRequest('/board.php','{"op":"save","point":{"lat":1e999,"lng":129.5}}'));
+deny(400,fn()=>$b->handle(['point'=>['lng'=>NAN]+$pin]+$draft,$token));
+deny(400,fn()=>parseRequest('/auth-api/profile',json_encode(['op'=>'save','point'=>$pin])));
+deny(400,fn()=>$parse(['op'=>'get','point'=>$pin]));
+deny(400,fn()=>$parse(['place'=>$pin]+$draft));
+deny(400,fn()=>$b->handle(['point'=>$pin,'place'=>'  ']+$draft,$token));
 $m=$b->handle($draft,$token);
 check($m['mine']&&!$m['photo']&&$m['author']['name']==='Тест');
 check($m['district']===null&&$m===$b->handle($draft,$token));
-check($m===$b->handle(['district'=>null]+$draft,$token));
-check($b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['meetings'][0]['district']===null);
+check($m['hasDirections']===false&&$m===$b->handle(['entrance'=>' ','floor'=>'','room'=>"\t"]+$draft,$token));
+check($b->handle(['op'=>'directions','id'=>$m['id'],'profileId'=>$r['user']['id']],$token)===
+    ['entrance'=>'','floor'=>'','room'=>'']);
+foreach (['entrance'=>12,'floor'=>12,'room'=>40] as $key=>$max) {
+    foreach ([null,0,[],false,"1\n2","3\u{202e}4",str_repeat('Б',$max+1)] as $bad)
+        deny(400,fn()=>$b->handle([$key=>$bad]+$draft,$token));
+    check($b->handle([$key=>'0']+$draft,$token)===($m+['draftConflict'=>true]));
+}
+check($m['point']===null&&$m===$b->handle(['district'=>null,'point'=>null]+$draft,$token));
+$exported=$b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['meetings'][0];
+check($exported['district']===null&&$exported['point']===null);
 $id=$m['id'];
-foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],['district'=>'center'],
+foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'svfu'],['district'=>'center'],['point'=>$pin],
     ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))],
     ['avatar'=>base64_encode(str_repeat('a',96*96*3))]] as $change) {
     $conflict=$b->handle($change+$draft,$token);
@@ -107,5 +132,61 @@ try {
 $store->exec('DROP TRIGGER fail');
 check($b->handle(['op'=>'list'],'')===$list);
 check((int)$store->query('SELECT COUNT(*) FROM tvs_board_themes')->fetchColumn()===8);
+check(!$store->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_points'")->fetchColumn());
+$pinned=['draftId'=>'5572fb80-cc3e-435e-956a-2ceff164bce0','point'=>$pin]+$new;
+$placed=$b->handle($parse($pinned),$token);
+check($placed['point']===['lat'=>62.123456,'lng'=>129.723457]);
+check($b->handle(['op'=>'get','id'=>$placed['id']],'')['point']===$placed['point']);
+check($b->handle(['op'=>'get','id'=>$old['id']],$token)===$old);
+check($store->query('SELECT lat_e6,lng_e6 FROM tvs_board_points')->fetch(PDO::FETCH_NUM)===[62123456,129723457]);
+check($b->handle($pinned,$token)===$placed&&$b->handle(['point'=>$placed['point']]+$pinned,$token)===$placed);
+foreach ([null,['lat'=>62.123457]+$pin,['lng'=>129.723459]+$pin] as $change)
+    check($b->handle(['point'=>$change]+$pinned,$token)===($placed+['draftConflict'=>true]));
+foreach ([[61.77,129.38],[62,129.5],[62.275,129.97]] as $n=>[$lat,$lng]) {
+    $edge=['draftId'=>sprintf('%08x-cc3e-435e-956a-2ceff164bce0',20+$n),'point'=>compact('lat','lng')]+$draft;
+    $result=$b->handle($parse($edge),$token);
+    check($result['point']===compact('lat','lng'));
+    check($b->handle(['point'=>$result['point']]+$edge,$token)===$result);
+}
+$list=$b->handle(['op'=>'list'],'');
+check(array_column($list,'point','id')[$placed['id']]===$placed['point']);
+check(!preg_match('/lat_e6|lng_e6|owner_id|profileId/',json_encode($list)));
+$store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_points BEGIN SELECT RAISE(ABORT,'test'); END");
+try {
+    $b->handle(['draftId'=>'6572fb80-cc3e-435e-956a-2ceff164bce0']+$pinned,$token);
+    throw new RuntimeException('Ожидался откат записи точки');
+} catch (PDOException) {}
+$store->exec('DROP TRIGGER fail');
+check($b->handle(['op'=>'list'],'')===$list);
+check((int)$store->query('SELECT COUNT(*) FROM tvs_board_points')->fetchColumn()===4);
+// Указания хранятся отдельно и участвуют в сравнении повторной публикации.
+check(!$store->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_directions'")->fetchColumn());
+$details=['entrance'=>str_repeat('А',12),'floor'=>'0','room'=>str_repeat('Б',40)];
+$closed=['draftId'=>'7572fb80-cc3e-435e-956a-2ceff164bce0']+$details+$pinned;
+$withDetails=$b->handle(['entrance'=>' '.$details['entrance'].' ','room'=>"\u{a0}".$details['room']]+$closed,$token);
+check($withDetails['hasDirections']&&$b->handle($closed,$token)===$withDetails);
+check(!array_intersect_key($withDetails,$details));
+$read=['op'=>'directions','profileId'=>$r['user']['id'],'id'=>$withDetails['id']];
+check($b->handle($read,$token)===$details);
+foreach (array_keys($details) as $field) {
+    $different=$closed;
+    unset($different[$field]);
+    check($b->handle($different,$token)===($withDetails+['draftConflict'=>true]));
+    check($b->handle([$field=>'1']+$closed,$token)===($withDetails+['draftConflict'=>true]));
+}
+check($b->handle($read,$token)===$details);
+check($b->handle($edge,$token)===$result);
+$list=$b->handle(['op'=>'list'],'');
+check(array_column($list,'hasDirections','id')[$withDetails['id']]===true);
+check(!preg_match('/entrance|floor|room|lat_e6|lng_e6/',json_encode($list)));
+$store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_directions BEGIN SELECT RAISE(ABORT,'test'); END");
+try {
+    $b->handle(['draftId'=>'8572fb80-cc3e-435e-956a-2ceff164bce0']+$closed,$token);
+    throw new RuntimeException('Ожидался откат записи указаний');
+} catch (PDOException) {}
+$store->exec('DROP TRIGGER fail');
+check($b->handle(['op'=>'list'],'')===$list);
+check((int)$store->query('SELECT COUNT(*) FROM tvs_board_points')->fetchColumn()===5);
+check((int)$store->query('SELECT COUNT(*) FROM tvs_board_directions')->fetchColumn()===1);
 $a->logout($token);deny(401,fn()=>$b->handle($draft,$token));
-echo "Вход, профиль, публикация, районы, повторы, права, реакции, фото и сроки проверены\n";
+echo "Вход, профиль, публикация, районы, координаты, повторы, права, реакции, фото и сроки проверены\n";

@@ -22,6 +22,15 @@ function requestLimit(string $route):int {
     };
 }
 
+function validateMeetingPoint(mixed $point):void {
+    if ($point===null) return;
+    if (!is_array($point)||count($point)!==2) throw new ApiError(400,'fields');
+    foreach (['lat'=>[61.77,62.275],'lng'=>[129.38,129.97]] as $key=>[$min,$max]) {
+        $n=$point[$key]??null;
+        if ((!is_int($n)&&!is_float($n))||!is_finite($n)||$n<$min||$n>$max) throw new ApiError(400,'fields');
+    }
+}
+
 function parseRequest(string $route,string $raw):array {
     if (strlen($raw)>requestLimit($route)) throw new ApiError(413,'format');
     $data=json_decode($raw,true,4);
@@ -29,6 +38,10 @@ function parseRequest(string $route,string $raw):array {
     if (strlen($raw)>2048&&($route==='/board.php'?($data['op']??null)!=='save':
         (($data['syncPhoto']??null)!==true||!is_string($data['profilePhoto']??null)||strlen($raw)-strlen($data['profilePhoto'])>2048))) throw new ApiError(413,'format');
     foreach ($data as $key=>$value) {
+        if ($key==='point'&&$route==='/board.php'&&($data['op']??null)==='save') {
+            validateMeetingPoint($value);
+            continue;
+        }
         if (!is_string($key)||is_array($value)) throw new ApiError(400,'format');
     }
     $remember=count($data)===2&&isset($data['profileId'],$data['rememberEmail'])&&
@@ -50,7 +63,7 @@ trait RequestLimits {
             '/auth-api/session:remember'=>5,
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
-            'interest'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
+            'interest'=>60, 'directions'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
             'queue'=>60, 'decide'=>30,
             default=>0
         };

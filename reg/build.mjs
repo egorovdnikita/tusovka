@@ -1,3 +1,4 @@
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {fluentStyles} from './fluent.mjs';
 import {renderDocuments} from './documents.mjs';
 import {build} from 'esbuild';
@@ -76,5 +77,13 @@ try { runLive(); }
 catch (ApiError $e) { reject($e->getCode(),$e->getMessage(),$e->retryAfter); }
 catch (Throwable) { reject(503,'unavailable'); }
 `;
-put('live.php',server);
+// Карта загружается только при открытии, адреса — на шаге выбора места.
+const geo=name=>readFileSync('reg/geo/'+name);
+const directory=JSON.parse(gunzipSync(geo('catalog.json.gz')));
+const streets=JSON.parse(geo('streets.json'));
+const houses=JSON.parse(geo('houses.json'));
+if(streets.length!==houses.length||streets.length<1000)throw Error('Проверьте соответствие улиц и домов');
+const catalog=gzipSync(JSON.stringify({osm:directory,streets,houses}),{level:9});
+put('live.php',server.replace('__CITY_CATALOG__',catalog.toString('base64'))
+  .replace('__CITY_MAP__',geo('map.json.gz').toString('base64')));
 console.log('Сборка REG.RU',prefix);

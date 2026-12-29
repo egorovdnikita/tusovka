@@ -73,6 +73,12 @@ foreach([['op'=>'interest','liked'=>true],['op'=>'report','reason'=>'Друго�
     denied(409,fn()=>$call('/board.php',$payload,$foreign['token']));
     check(is_array($call('/board.php',['profileId'=>$foreign['user']['id']]+$payload,$foreign['token'])));
 }
+$read=['op'=>'directions','id'=>$m['id'],'profileId'=>$uid];
+denied(401,fn()=>$call('/board.php',$read));
+denied(401,fn()=>$call('/board.php',$read,$other['token']));
+for($i=0;$i<60;$i++)check($call('/board.php',$read,$token)===['entrance'=>'','floor'=>'','room'=>'']);
+denied(429,fn()=>$call('/board.php',$read,$token));
+denied(403,fn()=>$call('/board.php',['profileId'=>$foreign['user']['id']]+$read,$foreign['token']));
 for($i=0;$i<5;$i++)$call('/board.php',['op'=>'export','profileId'=>$uid],$token);
 denied(429,fn()=>$call('/board.php',['op'=>'export','profileId'=>$uid],$token));
 check(count($call('/board.php',['op'=>'list']))===1);
