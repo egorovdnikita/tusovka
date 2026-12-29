@@ -5,7 +5,7 @@ trait TelegramBinding {
     private ?array $telegramBadges=null;
 
     public function telegramAvailable():bool {
-        return $this->contactsEnabled&&$this->bot!==null&&!$this->previousDocuments;
+        return $this->contactsEnabled&&$this->bot!==null;
     }
     private function telegramExists():bool {
         return (bool)$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_telegram_links'")->fetchColumn();

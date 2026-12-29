@@ -176,12 +176,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         return finish('Почта сохранена');
       }
       const details={name:name.trim(),emoji,school,...contacts.payload};
-      const privacy=account.previousDocuments?'__V9_PRIVACY__':account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
+      const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
-        details.agreement=account.previousDocuments?'__V9_AGREEMENT__':account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
+        details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
       const {warning,user,created,reviewPhoto}=confirm

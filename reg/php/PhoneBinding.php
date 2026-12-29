@@ -10,11 +10,9 @@ trait PhoneBinding {
     private const NO_CONTACTS=['telegram'=>''];
 
     public function agreementVersion():string {
-        if ($this->previousDocuments) return '__V9_AGREEMENT__';
         return $this->contactsEnabled?'__CONTACTS_AGREEMENT__':self::AGREEMENT;
     }
     public function privacyVersion():string {
-        if ($this->previousDocuments) return '__V9_PRIVACY__';
         return $this->contactsEnabled?'__CONTACTS_PRIVACY__':self::PRIVACY;
     }
     private function contactsExist():bool {
@@ -95,7 +93,6 @@ trait PhoneBinding {
         if ($this->contactsEnabled) {
             $result['contactsEnabled']=true;
             $result['telegramAvailable']=$this->telegramAvailable()&&(!$this->bot->pilot||!empty($result['user']['moderator']));
-            if ($this->previousDocuments) $result['previousDocuments']=true;
             if (isset($result['user']['id'])) $result['contacts']=$this->ownContacts($result['user']['id']);
         }
         return $result;

@@ -58,7 +58,7 @@ $edit=static function($who,$proof)use($accounts,$db,$fields,$name,&$box):array {
 $challenge=static fn()=>$db->query('SELECT * FROM tvs_telegram_challenges')->fetch(PDO::FETCH_ASSOC);
 
 // Доступен только из подтверждённого профиля, с актуальными условиями и настроенным ботом.
-foreach ([new Accounts($db,$key,80,$send,'',true),new Accounts($db,$key,80,$send,'',true,fakeTelegram(),true)] as $disabled) {
+foreach ([new Accounts($db,$key,80,$send,'',true),new Accounts($db,$key,80,$send,'',false,fakeTelegram())] as $disabled) {
     check(!$disabled->telegramAvailable());
     denied(503,fn()=>telegramStart($disabled,$owner),'telegramUnavailable');
 }

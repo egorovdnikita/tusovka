@@ -144,13 +144,12 @@ function runLive():void {
     $boardOp=$route==='/board.php'?($data['op']??null):null;
     $contactFlow=in_array($boardOp,['telegramStart','telegramCheck','contacts','subscribe','notices','readNotices','arrival','feedback','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
-    $contacts=$previous=false;
+    $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);
-        $previous=!$contacts&&Accounts::documentsMatch($html,true,true);
-        $documentsReady=$contacts=$contacts||$previous;
+        $documentsReady=$contacts;
         if ($contactFlow&&!$contacts) reject(503,'phonePaused');
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
@@ -159,7 +158,7 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$contacts&&!$previous?TelegramBot::load($base):null,$previous);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$contacts?TelegramBot::load($base):null);
     $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts));
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
