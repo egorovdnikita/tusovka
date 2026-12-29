@@ -28,3 +28,12 @@ export function pendingChallenge(recent,data,now=Date.now()){
   if(!recent||recent.email!==data.email||recent.editProfileId!==data.editProfileId||recent.until<=now)return null;
   return {id:recent.id,retryAfter:Math.ceil((recent.until-now)/1000)};
 }
+
+// Один и тот же переход для плюса в шапке, прямой ссылки и черновика.
+// Только подтверждённый незавершённый вход открывает создание профиля.
+export function profileStep(requested,account,enabled=true){
+  if(account.user)return ['account','editCode'].includes(requested)?requested:'view';
+  if(!enabled||account.checking||account.error)return 'view';
+  if(requested==='code'||requested==='email')return requested;
+  return account.pendingId&&account.expires?'intro':'email';
+}

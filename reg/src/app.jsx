@@ -6,6 +6,7 @@ import {StopDialog} from './personal-data.jsx';
 import {Profile,ProfileMenu} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
+import {profileStep} from './email-address.js';
 import {missingMeeting,publicationDraft,restorePublication,rememberPublication,forgetPublication} from './publication.js';
 import {meetingAuthor,publicationAuthor} from './identity.js';
 import {PublicProfile} from './participants.jsx';
@@ -57,7 +58,8 @@ function App() {
   const [prefs,setPrefs]=useState({likes:{},views:{}});
   const account=useEmail();
   const viewer=useRef();
-  const [step,setStep]=useState('view');
+  const [requestedStep,setStep]=useState('view');
+  const step=profileStep(requestedStep,account,emailEnabled);
   const [community,setCommunity]=useState(communities[0]);
   function selectCommunity(place){
     close();
@@ -248,8 +250,8 @@ function App() {
     reload();
     notify('Показ прекращён');
   }
-  const profileTitle=['code','editCode'].includes(step)?'Код из почты':['email','consent'].includes(step)?'Знакомство':
-    step==='account'?account.user?'Изменить профиль':'Знакомство':'Профиль';
+  const profileTitle=['code','editCode'].includes(step)?'Код из почты':step==='email'?'Вход':
+    step==='intro'?'Знакомство':step==='account'?'Изменить профиль':'Профиль';
   const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?'Новая встреча':active?.title;
   function notify(message,duration=3000,emoji,action,audience=owner){
     setToast({message,duration,emoji,action,audience,sequence:++sequence.current});
@@ -262,7 +264,7 @@ function App() {
     returning.current=false;
     if(joining)stopJoining();
     setToast(null);
-    if(next==='#mine')setStep(account.user||account.expires?'view':'email');
+    if(next==='#mine')setStep('view');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
     const editor=next==='#communities' && editing ? editorHash : undefined;
@@ -275,9 +277,10 @@ function App() {
   function close() {
     returning.current=true;
     if(joining&&sending.current){stopJoining();return;}
-    if(personal&&['code','consent'].includes(step)){setStep('email');return;}
+    if(personal&&step==='code'){setStep('email');return;}
     if(personal&&step==='editCode'){setStep('account');return;}
     if(joining){stopJoining();return;}
+    if(personal&&step==='intro'){setStep('email');return;}
     if(personal&&step!=='view'&&account.user){setStep('view');return;}
     if(choosing && editing){go(editorHash);return;}
     if(editing&&editorBack.current){editorBack.current();return;}
@@ -333,7 +336,7 @@ function App() {
     }
     intent.current=draft;
     setJoining(true);
-    setStep(account.expires&&!account.user?'account':'email');
+    setStep('view');
   }
   async function finishProfile(user,warning,created){
     const draft=intent.current;
@@ -437,8 +440,8 @@ function App() {
     const toProfile=active?.mine?'#mine':author?.publicId?'#person-'+author.publicId:null;
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
       ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
-      <PageHeader backLabel={personal&&['code','editCode'].includes(step)?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
-        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} onLogout={account.expires?logoutProfile:undefined}/>}
+      <PageHeader backLabel={personal&&step==='code'?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
+        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} onLogout={account.user?logoutProfile:undefined}/>}
         {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
           <Avatar person={author}/><Author person={author}/>
         </button>}

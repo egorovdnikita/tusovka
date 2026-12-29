@@ -67,7 +67,7 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
         '/auth-api/start'=>$a->start($data,$ip,$token),
         '/auth-api/verify'=>$a->verify($data,$token),
         '/auth-api/session'=>$a->ownerSession($token,$data,$ownerCookie),
-        '/auth-api/profile'=>$a->profile($token,$data),
+        '/auth-api/profile'=>$a->profile($token,$data,$ownerCookie),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
             'logoutOthers'=>$a->logoutOthers($token,$data),
@@ -79,17 +79,18 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
     };
 }
 
-// Смена сеанса всегда сбрасывает прошлый адрес, включая переход
-// от подтверждённого кода к созданному профилю. Фоновый опрос cookie не меняет.
+// При смене сеанса предыдущую cookie заменяем привязанной к новому
+// токену или удаляем. Фоновый опрос cookie не меняет.
 function responseCookies(string $route,array $data,string $token,string $secret,array &$out):array {
     $options=['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict'];
     $expires=isset($out['expires'])?intdiv($out['expires'],1000):1;
     if (($out['removed']??false)===true||isset($out['token'])||$route==='/auth-api/logout') {
         $value=$out['token']??'';
-        unset($out['token']);
+        $owner=$out['ownerCookie']??'';
+        unset($out['token'],$out['ownerCookie']);
         return [
             [SESSION_NAME,$value,$options+['expires'=>$expires]],
-            [OwnerEmailCookie::NAME,'',$options+['expires'=>1]],
+            [OwnerEmailCookie::NAME,$owner,$options+['expires'=>$owner!==''?$expires:1]],
         ];
     }
     if ($route==='/auth-api/session'&&isset($data['rememberEmail'],$out['ownerEmail'])&&

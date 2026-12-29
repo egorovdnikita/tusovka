@@ -28,7 +28,7 @@ function CommunityTitle({current,open,toggle,profile,go}) {
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
       <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
-    <button className="profile-link" type="button" aria-label={profile?'Профиль':'Знакомство'}
+    <button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
       data-guest={!profile||undefined} onClick={()=>go('#mine')}>
       {profile?<Avatar person={profile}/>:<>
         <svg className="guest-ring" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">

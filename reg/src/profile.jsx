@@ -65,31 +65,11 @@ function ResendButton({seconds,busy,send,early}){
 
 const alerts={address:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
 
-// Когда пользователь начал с почты, поля меняются местами без пересоздания
-// активного input. Берём координаты из раскладки, без сдвига экранной клавиатуры.
-function useProfileMotion(step,emailFirst,expanded){
-  const root=useRef(),previous=useRef(new Map());
-  useLayoutEffect(()=>{
-    const before=previous.current,next=new Map();
-    previous.current=next;
-    if(!root.current||!matchMedia('(prefers-reduced-motion:no-preference)').matches)return;
-    const moves=[];
-    for(const node of root.current.querySelectorAll('.float-field,.face-strip,.round-check')){
-      const top=node.offsetTop;
-      next.set(node,top);
-      if(!before.has(node)||before.get(node)===top||!node.animate)continue;
-      const offset=before.get(node)-top;
-      moves.push(node.animate([{translate:'0 '+offset+'px'},{translate:'0 0'}],
-        {duration:180,easing:'cubic-bezier(.22,.72,.16,1)'}));
-    }
-    return ()=>moves.forEach(move=>move.cancel());
-  },[step,emailFirst,expanded]);
-  return root;
-}
-
 function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const original=useRef(initial).current;
-  const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||guestEmoji());
+  const registration=step==='intro',login=step==='email';
+  const confirm=step==='code'||step==='editCode';
+  const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
   // Только новый выбор файла делает аватар публичным после сохранения.
   const [{photo,photoSelected},setAvatar]=useState(()=>({photo:initial?.photo||'',photoSelected:false}));
   const [busy,setBusy]=useState(false);
@@ -98,7 +78,6 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
-  const [emailFirst,setEmailFirst]=useState(false);
   const email=normalizeEmail(address);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
   function clearConsent(){setAgreement(false);setPrivacy(false);}
@@ -106,20 +85,13 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
   const active=useRef(0),running=useRef(false),redirectNotice=useRef();
-  const login=step==='email'||step==='consent',confirm=step==='code'||step==='editCode';
   const changingIdentity=profileNeedsCode(original,name,emoji);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const registration=!initial&&(step==='account'||!!name.trim());
-  // Перед запросом кода нового пользователя показываем отдельный шаг
-  // согласий. Вход по одной почте сразу переходит к подтверждению.
-  const preview=registration&&step==='email';
   const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
-  const expanded=!initial&&((registration&&!preview)||(login&&emailFirst));
-  const fields=useProfileMotion(step,login&&emailFirst,expanded);
-  const missingConsent=registration&&!preview&&(!agreement||!privacy);
+  const missingConsent=registration&&(!agreement||!privacy);
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
   useLayoutEffect(()=>{
@@ -187,11 +159,6 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   function submit(e){
     e.preventDefault();
     if(locked||missingConsent||!enabled||(!confirm&&waiting))return;
-    if(preview){
-      if(!email){inform('Проверь адрес почты','email');return;}
-      setStep('consent');
-      return;
-    }
     if(!confirm&&needsCode){
       if(challenge&&seconds&&challenge.email===email){
         setCode('');setNotice(null);setStep(targetStep);
@@ -201,6 +168,15 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     }
     if(confirm&&(!challenge||code.length!==6))return;
     run(async current=>{
+      if(step==='code'){
+        // Вход не отправляет имя, аватар и согласия. Ветку выбирает сервер
+        // только после проверки кода, в том числе при публикации черновика.
+        const result=await account.change('verify',{id:challenge.id,code,rememberEmail:challenge.email},undefined,challenge.email);
+        if(!current())return;
+        if(result.pending)setStep('intro');
+        else await finish(result.warning,result.user,false);
+        return;
+      }
       if(restoreAddress&&!confirm){
         if(!email)throw Object.assign(Error('Проверь адрес почты'),{reason:'email'});
         await account.rememberEmail(initial.id,email);
@@ -210,16 +186,17 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       const details={name:name.trim(),emoji};
       if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,'__PRIVACY_VERSION__',photoSelected));
       if(registration){
+        if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
+        details.pendingId=account.pendingId;
         details.agreement='__AGREEMENT_VERSION__';
         details.privacy='__PRIVACY_VERSION__';
       }
-      const {warning,pending,user,created,reviewPhoto}=confirm
+      const {warning,user,created,reviewPhoto}=confirm
         ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,email)
         :await account.change('profile',{id:initial?.id,...details},photo);
       if(current()){
         setCode('');
-        if(pending)setStep('account');
-        else if(reviewPhoto&&!publishing)showStorageNotice(warning);
+        if(reviewPhoto&&!publishing)showStorageNotice(warning);
         else await finish(warning,user,created);
       }
     });
@@ -240,31 +217,26 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
 
   const invalid=['email','address','limit','paused','name','consent'].includes(notice?.reason);
   const label=waiting?'Повторить через '+remainingTime(seconds):login?
-    (preview||!address.trim()||challenge&&seconds?'Продолжить':'Получить код'):
+    (challenge&&seconds?'Продолжить':'Получить код'):
     initial?(changingIdentity||(!photoEdit&&!restoreAddress&&notice?.reason!=='image')?'Продолжить':'Сохранить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
-    <div className="profile-fields form-scroll" ref={fields} data-email-first={login&&emailFirst} data-expanded={expanded} data-saved={!!storageNotice}>
-      <AvatarEditor busy={locked} {...{emoji,photo,setEmoji,removePhoto,choose}}/>
-      <FloatingField name="nickname" label={initial?'Меня зовут':login&&address&&!name?'Имя для нового профиля':'Как тебя зовут?'}
-        autoComplete="nickname" showLabel={step!=='account'||!!initial} maxLength={40} required={!login} disabled={locked} value={name}
-        aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
-          if(!e.target.value.trim()){
-            clearConsent();
-            if(step==='consent')setStep('email');
-          }
-          setName(e.target.value);setNotice(null);
-        }}/>
+    <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration} data-saved={!!storageNotice}>
+      {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
+        <AvatarEditor busy={locked} {...{emoji,photo,setEmoji,removePhoto,choose}}/>
+        <FloatingField name="nickname" label={initial?'Меня зовут':'Как тебя зовут?'}
+          autoComplete="nickname" showLabel={!!initial} maxLength={40} required disabled={locked} value={name}
+          aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
+            setName(e.target.value);setNotice(null);
+          }}/>
+      </>}
       {(login||initial)&&<FloatingField name="email" label={initial?'Почта профиля':'Напиши свою почту'}
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
         aria-invalid={['email','address'].includes(notice?.reason)||undefined}
         inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
         required={needsCode} maxLength={254} disabled={locked} value={address} onChange={e=>{
-          if(normalizeEmail(e.target.value)!==email)clearConsent();
-          if(!address.trim()&&!name.trim())setEmailFirst(!!e.target.value);
-          if(!e.target.value)setEmailFirst(false);
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
-      {registration&&!preview&&<>
+      {registration&&<>
         <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
         </Checkbox>
@@ -330,18 +302,13 @@ function ProfileEvents({status,created,go}){
 
 export function Profile({account,profile,created,go,newDraft,notify,step,setStep,status,finishProfile,publishing,resume}){
   const user=account.user,person=user||profile;
-  const pending=!!account.expires&&!user;
   const editing=step==='account'||step==='editCode';
-  if(step!=='view')return <ProfileForm key={editing&&user?user.id:'email'}
+  if(step!=='view')return <ProfileForm key={editing&&user?user.id:step==='intro'?account.pendingId:'email'}
     initial={editing?user:null} {...{account,step,setStep,publishing}}
     finish={(warning,verified,created)=>{
       if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning,created);
       setStep('view');notify(warning||'Профиль обновлён');
     }}/>;
-  if(pending)return <section className="profile-body pending-profile">
-    <EmptyState emoji="📬" title="Почта подтверждена" caption="Осталось указать имя для нового профиля."/>
-    <ActionBar className="profile-create"><Button fullWidth family="neutral" onClick={()=>setStep('account')}>Указать имя</Button></ActionBar>
-  </section>;
   return <section className="profile-body">
     <div className="profile-content form-scroll">
       <div className="profile-summary">

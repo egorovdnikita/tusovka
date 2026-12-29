@@ -32,7 +32,7 @@ $call=static function(string $path,array $body=[],string $token='',mixed $cookie
     $data=parseRequest($path,json_encode((object)$body,JSON_THROW_ON_ERROR));
     $result=dispatch($accounts,$board,$path,$data,$token,'192.0.2.11',$cookie);
     $set=responseCookies($path,$data,$token,$secret,$result);
-    check(!isset($result['token']));
+    check(!array_key_exists('token',$result)&&!array_key_exists('ownerCookie',$result));
     foreach ($set as [$name,$value,$options]) {
         check(str_starts_with($name,'__Host-')&&$options['secure']&&$options['httponly']);
         check($options['samesite']==='Strict'&&$options['path']==='/'&&!isset($options['domain']));
@@ -132,6 +132,64 @@ $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
 [$removal]=$call('/board.php',['op'=>'requestRemoval','profileId'=>$id,'email'=>$mail],$otherToken);
 [, $deleted]=$call('/board.php',['op'=>'removeProfile','profileId'=>$id,'id'=>$removal['id'],'code'=>end($sent)],$otherToken,$cookie);
 check($deleted[0][1]===''&&$deleted[1][1]===''&&$deleted[1][2]['expires']===1);
+
+// Вход по коду без имени. Временная cookie переживает перезагрузку, но
+// не позволяет прочитать адрес, получить роль или опубликовать встречу.
+$email=mailbox('onboarding','example.com');
+$begin=static function()use($db,$call,$email,&$sent):array {
+    $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
+    [$challenge]=$call('/auth-api/start',['email'=>$email]);
+    return ['id'=>$challenge['id'],'code'=>end($sent),'rememberEmail'=>strtoupper($email)];
+};
+$proof=$begin();
+$verify='/auth-api/verify';
+$wrong=$proof['code']==='123456'?'654321':'123456';
+refused(400,'code',fn()=>$call($verify,['code'=>$wrong,'rememberEmail'=>$operator]+$proof));
+refused(400,'address',fn()=>$call($verify,['rememberEmail'=>$operator]+$proof));
+refused(400,'format',fn()=>$call($verify,['name'=>'Лишнее']+$proof));
+[$short,$pair]=$call($verify,$proof);
+refused(410,'expired',fn()=>$call($verify,$proof));
+check(!$short['user']&&!$short['created']&&!isset($short['ownerEmail']));
+check($pair[0][2]['expires']===$pair[1][2]['expires']&&$pair[1][2]['expires']*1000===$short['expires']);
+$pendingToken=$pair[0][1]; $pendingCookie=$pair[1][1];
+check($pendingCookie!==''&&!str_contains($pendingCookie,$email));
+check(preg_match('/^[a-f0-9]{32}$/D',$short['pendingId'])===1);
+check($call($session,[],$pendingToken,$pendingCookie)===[['user'=>null,'expires'=>$short['expires'],'pendingId'=>$short['pendingId']],[]]);
+check(!isset($call($session,['checkBoard'=>true],$pendingToken,$pendingCookie)[0]['pendingId']));
+refused(401,'profile',fn()=>$call('/board.php',$draft,$pendingToken,$pendingCookie));
+refused(401,'profile',fn()=>$call($session,$remember,$pendingToken,$pendingCookie));
+refused(422,'consent',fn()=>$call('/auth-api/profile',['name'=>'Пример'],$pendingToken,$pendingCookie));
+// Сохраняем второй временный токен того же адреса для проверки гонки.
+[$secondAttempt,$parallel]=$call($verify,$begin());
+check($secondAttempt['pendingId']!==$short['pendingId']);
+$oldRow=$db->query('SELECT digest,email_hash,expires FROM tvs_email_sessions ORDER BY rowid DESC LIMIT 1')->fetch(PDO::FETCH_NUM);
+$details=['name'=>'Пример','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY,'pendingId'=>$short['pendingId']];
+refused(409,'changed',fn()=>$call('/auth-api/profile',$details,$parallel[0][1],$parallel[1][1]));
+refused(409,'changed',fn()=>$call('/auth-api/profile',['pendingId'=>null]+$details,$pendingToken,$pendingCookie));
+[$completed,$full]=$call('/auth-api/profile',$details,$pendingToken,$pendingCookie);
+check($completed['created']&&!isset($completed['ownerEmail'])&&!isset($completed['pendingId']));
+$fullToken=$full[0][1]; $fullCookie=$full[1][1];
+check($fullToken!==$pendingToken&&$fullCookie!==''&&$fullCookie!==$pendingCookie);
+check($full[0][2]['expires']===$full[1][2]['expires']&&$full[1][2]['expires']>$pair[1][2]['expires']);
+check($call($session,[],$fullToken,$fullCookie)[0]['ownerEmail']===$email);
+check(!isset($call($session,[],$fullToken,$fullCookie)[0]['pendingId']));
+refused(409,'changed',fn()=>$call('/auth-api/profile',['id'=>$completed['user']['id']]+$details,$fullToken,$fullCookie));
+check(!isset($call($session,[],$fullToken,$pendingCookie)[0]['ownerEmail']));
+check($call($session,[],$pendingToken,$pendingCookie)===[['user'=>null],[]]);
+check($call($session,[],$parallel[0][1],$parallel[1][1])===[['user'=>null],[]]);
+// Даже если другая версия сервера не отозвала старую строку, токен
+// незавершённой регистрации не получает доступ к появившемуся профилю.
+$db->prepare('INSERT INTO tvs_email_sessions VALUES(?,?,?)')->execute($oldRow);
+$newId=$completed['user']['id'];
+$publish=['profileId'=>$newId]+$draft;
+check($call($session,[],$parallel[0][1],$parallel[1][1])===[['user'=>null],[]]);
+refused(401,'profile',fn()=>$call('/board.php',$publish,$parallel[0][1],$parallel[1][1]));
+refused(401,'profile',fn()=>$call('/auth-api/profile',['id'=>$newId]+$details,$parallel[0][1],$parallel[1][1]));
+check($call('/board.php',$publish,$fullToken,$fullCookie)[0]['mine']);
+[$existing,$replacement]=$call($verify,$begin(),$fullToken,$fullCookie);
+check(!$existing['created']&&$existing['user']['id']===$newId&&!isset($existing['ownerEmail']));
+check($call($session,[],$replacement[0][1],$replacement[1][1])[0]['ownerEmail']===$email);
+check($call($session,[],$fullToken,$fullCookie)===[['user'=>null],[]]);
 $db->exec('UPDATE tvs_email_sessions SET expires=0');
 check($call($session,[],$adminToken)===[['user'=>null],[]]);
 echo "Почта владельца, защита cookie, повторный вход, чужой профиль, лимиты, выход и удаление проверены\n";

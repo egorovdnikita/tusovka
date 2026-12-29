@@ -135,8 +135,8 @@ final class Accounts {
 
     private function ownerHash(string $token,mixed $owner,bool $editing=false):string {
         $session=$this->session($token);
-        if (!$session) throw new ApiError(401,$editing?'expired':'profile');
-        if (!is_string($owner)||($this->user($session['email_hash'])['id']??null)!==$owner)
+        if (!$session||$session['profile_id']===null) throw new ApiError(401,$editing?'expired':'profile');
+        if (!is_string($owner)||$session['profile_id']!==$owner)
             throw new ApiError(409,$editing?'changed':'account');
         return $session['email_hash'];
     }
@@ -233,10 +233,17 @@ final class Accounts {
         $idPattern=$editing?'/^edit-[a-f0-9]{64}$/D':'/^[a-f0-9]{64}$/D';
         if (!is_string($id) || !preg_match($idPattern,$id) ||
             !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
-        $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
-        if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
+        // В новом сценарии код не создаёт профиль. Прежний клиент ещё может
+        // отправить имя с подтверждениями одним запросом без rememberEmail.
+        $remember=array_key_exists('rememberEmail',$data);
+        if ($remember) {
+            if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
+        } else {
+            $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
+            if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
+        }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
-        $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing) {
+        $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing,$remember) {
             $owner=$editing?$this->ownerHash($previous,$data['editProfileId'],true):null;
             $row = $this->query('SELECT email_hash,proof,tries,expires FROM tvs_email_challenges
                 WHERE id=? AND ready=1 AND expires>? AND tries>0',$id,time())->fetch(PDO::FETCH_ASSOC);
@@ -250,38 +257,54 @@ final class Accounts {
                 // Сначала фиксируем использованную попытку, затем возвращаем ошибку.
                 return (int)$row['tries']===1 ? 'expired' : 'code';
             }
+            $address=$remember?self::address($data['rememberEmail']):null;
+            if ($remember&&!hash_equals($row['email_hash'],$this->digest('email',$address))) throw new ApiError(400,'address');
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
             $user = $this->user($row['email_hash']);
             if ($editing) return $this->updateProfile($previous,$row['email_hash'],$user,$data);
             $created = !$user && ($data['name'] ?? '')!=='';
             if ($created) $user = $this->create($row['email_hash'],$data);
             $this->logout($previous);
-            return $this->issueSession($row['email_hash'],$user,$created);
+            return $this->issueSession($row['email_hash'],$user,$created,$address);
         });
         if (is_string($result)) throw new ApiError($result==='expired' ? 410 : 400,$result);
         return $result;
     }
 
-    private function issueSession(string $hash,?array $user,bool $created):array {
+    private function issueSession(string $hash,?array $user,bool $created,?string $address=null):array {
         $token=bin2hex(random_bytes(32));
         $expires=time()+($user?604800:300);
         $scope=$user?'session':'pending:'.self::LOGIN_FORMAT;
         $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest($scope,$token),$hash,$expires);
         if ($user) $user+=$this->photo($user['id']);
-        return ['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
+        $result=['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
+        if (!$user&&$address!==null) $result['pendingId']=$this->pendingId($token);
+        if ($address!==null&&function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt'))
+            $result['ownerCookie']=OwnerEmailCookie::seal($address,$token,$expires,$this->pepper);
+        return $result;
+    }
+
+    // Различает вкладки с разными началами регистрации. Сам по себе
+    // маркер не позволяет восстановить сеанс или определить почту.
+    private function pendingId(string $token):string {
+        return substr($this->digest('pending-id-v1',$token),0,32);
     }
 
     private function session(string $token): ?array {
         if (!preg_match('/^[a-f0-9]{64}$/D',$token)) return null;
-        // Прежние сессии годятся только для уже существующих профилей.
-        return $this->query('SELECT email_hash,expires FROM tvs_email_sessions s WHERE expires>? AND
-            (digest=? OR (digest=? AND EXISTS (SELECT 1 FROM tvs_email_users u WHERE u.email_hash=s.email_hash)))',
+        // Короткий токен не становится входом, даже если профиль появился уже
+        // после выдачи токена. Тип сессии и владелец проверяются одним запросом.
+        return $this->query('SELECT s.email_hash,s.expires,u.id AS profile_id FROM tvs_email_sessions s
+            LEFT JOIN tvs_email_users u ON u.email_hash=s.email_hash WHERE s.expires>? AND
+            ((s.digest=? AND u.id IS NULL) OR (s.digest=? AND u.id IS NOT NULL))',
             time(),$this->digest('pending:'.self::LOGIN_FORMAT,$token),$this->digest('session',$token))->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     private function sessionResult(?array $row,bool $withPhoto):array {
         if (!$row) return ['user'=>null];
+        if ($row['profile_id']===null) return ['user'=>null,'expires'=>$row['expires']*1000];
         $user=$this->user($row['email_hash']);
+        if (($user['id']??null)!==$row['profile_id']) return ['user'=>null];
         if ($user&&$withPhoto) $user+=$this->photo($user['id']);
         return ['user'=>$user,'expires'=>$row['expires']*1000];
     }
@@ -299,6 +322,7 @@ final class Accounts {
         $remember=array_key_exists('rememberEmail',$data);
         if (!$result['user']) {
             if ($remember) throw new ApiError(401,'profile');
+            if ($row!==null&&$row['profile_id']===null) $result['pendingId']=$this->pendingId($token);
             return $result;
         }
         if ($remember) {
@@ -319,16 +343,20 @@ final class Accounts {
         return $result;
     }
 
-    public function profile(string $token,array $data): array {
-        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
-        return $this->atomic(function () use ($token,$data) {
+    public function profile(string $token,array $data,mixed $ownerCookie=null): array {
+        if (array_diff(array_keys($data),['id','pendingId','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
+        return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
+            if (array_key_exists('pendingId',$data)&&($row['profile_id']!==null||
+                !is_string($data['pendingId'])||!hash_equals($this->pendingId($token),$data['pendingId']))) throw new ApiError(409,'changed');
             $user = $this->user($row['email_hash']);
             if (($user['id'] ?? null) !== ($data['id'] ?? null)) throw new ApiError(409,'changed');
             if ($user) return $this->updateProfile($token,$row['email_hash'],$user,$data);
+            $address=OwnerEmailCookie::read($ownerCookie,$token,(int)$row['expires'],$this->pepper);
+            if ($address!==null&&!hash_equals($row['email_hash'],$this->digest('email',$address))) $address=null;
             $created=$this->create($row['email_hash'],$data);
-            return $this->issueSession($row['email_hash'],$created,true);
+            return $this->issueSession($row['email_hash'],$created,true,$address);
         });
     }
 

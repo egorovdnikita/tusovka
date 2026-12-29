@@ -125,8 +125,10 @@
 
 /* Фото, закреплённый эмодзи и свайп по быстрому выбору. */
 .avatar-editor{display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);margin-bottom:var(--gap)}
-.profile-fields[data-email-first=true] .avatar-editor{order:-2}
-.profile-fields[data-email-first=true] .email-field{order:-1}
+.profile-fields[data-login]{
+  justify-content:safe center;gap:var(--spacing-m);padding-bottom:var(--gap);
+}
+.login-illustration{font-size:var(--size-96);line-height:1}
 .profile-fields[data-expanded=true] .face-strip{margin-top:var(--gap);width:calc(100% - 2 * var(--spacing-xs))}
 .profile-fields[data-expanded=true] .avatar-editor{margin-bottom:var(--spacing-xs)}
 .avatar-controls,.upload{

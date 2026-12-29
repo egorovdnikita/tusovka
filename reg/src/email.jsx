@@ -119,17 +119,16 @@ export function useEmail(){
       throw Object.assign(Error(messages.changed),{reason:'changed'});
     }
     if((route==='verify'&&(!editing||!state.ownerEmail))||(route==='profile'&&next.created)){
-      const address=verifiedAddress||(next.created&&!state.user?state.ownerEmail:undefined);
-      const attach=next.user&&address;
+      const attach=editing&&verifiedAddress;
       let check;
       try{
-        check=await request('session',attach?{profileId:next.user.id,rememberEmail:address}:{});
+        check=await request('session',attach?{profileId:next.user.id,rememberEmail:verifiedAddress}:{});
       }catch(error){
         // Проверка адреса не должна блокировать уже подтверждённый вход.
         if(!attach||![400,401,409,429].includes(error.status))throw error;
         check=await request('session');
       }
-      if(!check.expires||check.user?.id!==next.user?.id){
+      if(!check.expires||check.user?.id!==next.user?.id||(!next.user&&(!check.pendingId||check.pendingId!==next.pendingId))){
         await refresh();
         throw Object.assign(Error('Для входа нужны cookie'),{reason:'cookie'});
       }
@@ -149,7 +148,7 @@ export function useEmail(){
     // В базе хранится только контрольное значение почты. Адрес показываем самому
     // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
     setState(previous=>({...next,user,signedInHere:(route==='verify'&&!editing)||next.created===true,
-      ownerEmail:next.ownerEmail||(route==='verify'?verifiedAddress:
+      ownerEmail:next.ownerEmail||(route==='verify'&&user?verifiedAddress:
         route==='profile'&&user&&previous.user?.id===user.id?previous.ownerEmail:undefined)}));
     channel.current?.postMessage('refresh');
     return {...feedback,user,created:!!next.created,pending:!!next.expires&&!next.user};
