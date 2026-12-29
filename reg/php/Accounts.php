@@ -13,14 +13,15 @@ final class Accounts {
     private const LOGIN_FORMAT = '57f70dc73b09aa88:';
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
+    public const AVATAR = '__AVATAR_VERSION__';
 
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
     public static function documentsMatch(string $html): bool {
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
-        foreach (['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY] as $id=>$version) {
-            if (!preg_match('~<section id="'.$id.'".*?</section>~s',$html,$section)) return false;
-            $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$section[0]);
+        foreach (['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY,'avatar'=>self::AVATAR] as $id=>$version) {
+            if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
+            $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
             if (hash('sha256',$text)!==$version) return false;
         }
         return true;
@@ -232,7 +233,7 @@ final class Accounts {
         $idPattern=$editing?'/^edit-[a-f0-9]{64}$/D':'/^[a-f0-9]{64}$/D';
         if (!is_string($id) || !preg_match($idPattern,$id) ||
             !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'code');
-        $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy'];
+        $fields=['id','code','name','emoji','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
         if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing) {
@@ -287,7 +288,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data): array {
-        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','name','emoji','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');

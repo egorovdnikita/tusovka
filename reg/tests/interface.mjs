@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {menuIndex,noticePosition,scrollEdges,noticeTone} from '../src/layout.mjs';
+import {menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
+assert.deepEqual(viewportBox({height:360,offsetTop:112,scale:1},722,722),{height:360,top:112,bottom:250,keyboard:true});
+assert.deepEqual(viewportBox({height:360,offsetTop:0,scale:1},360,722),{height:360,top:0,bottom:0,keyboard:true});
+assert.deepEqual(viewportBox({height:722,offsetTop:-2,scale:1},722,722),{height:722,top:0,bottom:0,keyboard:false});
+assert.equal(viewportBox({height:360,offsetTop:112,scale:2},722,722),null);
+assert.equal(viewportBox(undefined,722,722),null);
 const side={top:0,left:972,width:560,bottom:1080};
 assert.deepEqual(noticePosition(side,null,null,1080),{center:1252,bottom:0,width:560});
 assert.equal(noticePosition(side,{top:984},null,1080).bottom,96);

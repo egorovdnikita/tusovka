@@ -86,7 +86,7 @@ function runLive():void {
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
-        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy'],$data['photoPrivacy']);
+        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy'],$data['photoPrivacy'],$data['avatarConsent']);
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);

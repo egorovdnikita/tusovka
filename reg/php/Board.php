@@ -68,7 +68,7 @@ final class Board {
         return $items[0]??throw new ApiError(404,'missing');
     }
     private function publish(string $owner,array $a):array {
-        $this->fields($a,['op','profileId','draftId','title','place','date','time','community','theme','pixels','avatar','listed']);
+        $this->fields($a,['op','profileId','draftId','title','place','date','time','community','theme','pixels','avatar','avatarRevision','listed']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -93,6 +93,12 @@ final class Board {
             if ([$prior['title'],$prior['place'],$prior['community'],(int)$prior['starts'],$prior['cover'],$prior['avatar'],$item['theme']]
                 !==[$title,$place,$community,$start->getTimestamp(),$cover,$avatar,$theme]) $item['draftConflict']=true;
             return $item;
+        }
+        // Прежние клиенты отправляют самостоятельно выбранное изображение без ревизии.
+        // Новый клиент ссылается на разрешённую фотографию из серверного профиля.
+        if (array_key_exists('avatarRevision',$a)) {
+            if ($avatar===null||!is_int($a['avatarRevision'])||$a['avatarRevision']<1) throw new ApiError(400,'fields');
+            if ($this->accounts->avatarAcceptedAt($owner,$a['avatarRevision'])===null) throw new ApiError(409,'changed');
         }
         $now=time();
         if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');

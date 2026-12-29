@@ -3,39 +3,50 @@ import {Button,Notification} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 
-// На iOS экранная клавиатура может уменьшить только visualViewport.
-export function useCreationViewport(enabled=true){
-  useLayoutEffect(()=>{
-    const viewport=window.visualViewport;
-    if(!enabled||!viewport)return;
-    const root=document.documentElement;
-    function resize(){
-      const top=viewport.scale===1?Math.max(0,viewport.offsetTop):0;
-      const bottom=viewport.scale===1?Math.max(0,window.innerHeight-viewport.height-top):0;
-      root.style.setProperty('--creation-top',Math.round(top)+'px');
-      root.style.setProperty('--creation-bottom',Math.round(bottom)+'px');
-    }
-    resize();
-    viewport.addEventListener('resize',resize);
-    viewport.addEventListener('scroll',resize);
-    window.addEventListener('resize',resize);
-    return ()=>{
-      viewport.removeEventListener('resize',resize);
-      viewport.removeEventListener('scroll',resize);
-      window.removeEventListener('resize',resize);
-      root.style.removeProperty('--creation-top');
-      root.style.removeProperty('--creation-bottom');
-    };
-  },[enabled]);
-}
-
+// Обе фазы занимают одну строку. Меняем ширину оболочки, не растягивая текст
+// и не откладывая фокус до завершения анимации клавиатуры.
 export function CreateButton({newDraft,resume}){
   const [writing,setWriting]=useState(false);
-  if(writing)return <QuickTitle newDraft={newDraft} cancel={()=>setWriting(false)}/>;
-  return <Button type="button" id="create" family="static" className="primary-pill" aria-label={resume?'Продолжить черновик':'Создать встречу'}
-    startIcon={<Glyph name={resume?'pen':'add'} size={24}/>} onClick={resume||(()=>setWriting(true))}>
-    {resume?'Черновик':'Создать'}
-  </Button>;
+  const root=useRef(),previous=useRef();
+  function switchMode(next){
+    const node=root.current.querySelector('#create,.quick-title');
+    const icon=node.querySelector('.quick-row svg,:scope>svg');
+    previous.current={width:node.getBoundingClientRect().width,backgroundColor:getComputedStyle(node).backgroundColor,
+      iconLeft:icon?.getBoundingClientRect().left,iconColor:icon&&getComputedStyle(icon).color};
+    setWriting(next);
+  }
+  useLayoutEffect(()=>{
+    const before=previous.current;
+    previous.current=null;
+    if(!before||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const node=root.current.querySelector('#create,.quick-title');
+    if(!node.animate)return;
+    const duration=writing?250:210;
+    const options={duration,easing:'cubic-bezier(.22,.72,.16,1)'};
+    const end=node.getBoundingClientRect().width;
+    const plus=node.querySelector('.quick-row svg,:scope>svg');
+    const iconLeft=plus?.getBoundingClientRect().left;
+    const effects=[node.animate([
+      {width:before.width+'px',backgroundColor:before.backgroundColor},
+      {width:end+'px',backgroundColor:getComputedStyle(node).backgroundColor}
+    ],options)];
+    const text=node.querySelector('input[name=title],.create-label');
+    effects.push(text.animate([{opacity:0},{opacity:0,offset:.18},{opacity:1}],{duration,easing:'ease-out'}));
+    // В кнопке плюс центрирован вместе с подписью, в поле он привязан к левому краю.
+    if(plus&&before.iconLeft!=null){
+      const dx=before.iconLeft-iconLeft-(writing?(end-before.width)/2:0);
+      effects.push(plus.animate([{translate:dx+'px 0',color:before.iconColor},
+        {translate:'0 0',color:getComputedStyle(plus).color}],options));
+    }
+    return ()=>effects.forEach(effect=>effect.cancel());
+  },[writing]);
+  return <div className="create-morph" ref={root}>
+    {writing?<QuickTitle newDraft={newDraft} cancel={()=>switchMode(false)}/>:
+      <Button type="button" id="create" family="static" className="primary-pill" aria-label={resume?'Продолжить черновик':'Создать встречу'}
+        startIcon={<Glyph name={resume?'pen':'add'} size={24}/>} onClick={resume||(()=>switchMode(true))}>
+        <span className="create-label">{resume?'Черновик':'Создать'}</span>
+      </Button>}
+  </div>;
 }
 
 export function EntryRow({photo,attached,removePhoto,choosePhoto,busy,ready,nextLabel,children}){
@@ -78,7 +89,7 @@ function QuickTitle({newDraft,cancel}){
   const root=useRef(),fileInput=useRef(),titleInput=useRef();
   const [title,setTitle]=useState(''),[photo,setPhoto]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  useCreationViewport();
+  useLayoutEffect(()=>{titleInput.current.focus({preventScroll:true});},[]);
   useEffect(()=>{
     function outside(event){
       if(!root.current?.contains(event.target))cancel();
@@ -103,7 +114,7 @@ function QuickTitle({newDraft,cancel}){
       choosePhoto={()=>fileInput.current.click()} removePhoto={()=>{
         setPhoto('');setError('');titleInput.current.focus({preventScroll:true});
       }}>
-      <input ref={titleInput} name="title" autoFocus maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
+      <input ref={titleInput} name="title" maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
         enterKeyHint="next" value={title} onChange={event=>setTitle(event.target.value)}/>
     </EntryRow>
   </form>;

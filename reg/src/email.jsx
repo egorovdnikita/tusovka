@@ -36,12 +36,13 @@ async function request(route,data={}){
 const photoKey=id=>'tusovki.live.photo.'+id;
 function withPhoto(user){
   if(!user)return null;
+  if(user.syncedPhoto)return user;
   try{
     const raw=localStorage.getItem(photoKey(user.id));
-    // Разрешение на публикацию действует только для этой фотографии на этом устройстве.
+    // Прежнее локальное фото доступно только владельцу. Локальный флаг видимости устарел.
     const saved=raw?.startsWith('data:')?{photo:raw}:JSON.parse(raw||'null');
     if(!saved||(saved.revision??0)!==(user.photoRevision??0))return user;
-    return {...user,photo:user.syncedPhoto?user.photo:saved.photo,publicPhoto:saved.publicPhoto===true};
+    return {...user,photo:saved.photo,publicPhoto:false};
   }catch{return user;}
 }
 
@@ -85,7 +86,7 @@ export function useEmail(){
     const timer=setTimeout(()=>setState({}),Math.max(0,state.expires-Date.now()));
     return ()=>{clearTimeout(timer);clearInterval(check);};
   },[state.expires]);
-  async function change(route,data,photo,publicPhoto=false,verifiedAddress){
+  async function change(route,data,photo,verifiedAddress){
     let next;
     try{next=await request(route,data);}
     catch(error){
@@ -107,8 +108,8 @@ export function useEmail(){
     let feedback={warning:'',reviewPhoto:false};
     if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
       try{
-        if(photo&&(!next.user.syncedPhoto||publicPhoto))localStorage.setItem(photoKey(next.user.id),
-          JSON.stringify({photo:next.user.syncedPhoto?'':photo,publicPhoto,revision:next.user.photoRevision??0}));
+        if(photo&&!next.user.syncedPhoto)localStorage.setItem(photoKey(next.user.id),
+          JSON.stringify({photo,revision:next.user.photoRevision??0}));
         else localStorage.removeItem(photoKey(next.user.id));
       }catch{
         feedback=photoStorageFeedback({user:next.user,photo,route,created:next.created,ownerId:data.id});

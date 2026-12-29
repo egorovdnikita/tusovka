@@ -76,7 +76,7 @@ const {photoStorageFeedback}=await import('../src/identity.js');
 const stored={user:{id:'owner',syncedPhoto:true},ownerId:'owner',photo:'test-image',route:'profile',created:false};
 const receipt=photoStorageFeedback(stored);
 assert.equal(receipt.reviewPhoto,true);
-assert.equal(receipt.warning,'Фото сохранено. Браузер не сохранил настройку показа');
+assert.equal(receipt.warning,'Фото сохранено. Не удалось очистить прежнюю копию в браузере');
 assert.equal(photoStorageFeedback({...stored,photo:''}).warning,'Профиль сохранён. Браузер не очистил настройки фото');
 assert.equal(photoStorageFeedback({...stored,user:{id:'owner',syncedPhoto:false}}).warning,
   'Профиль сохранён. Не удалось записать фото в браузере');

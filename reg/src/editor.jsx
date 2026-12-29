@@ -9,7 +9,7 @@ import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow,themes} from '../src/meetings.mjs';
 import {CategoryIcon, compact, FloatingField} from './ui.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
-import {EntryRow,useCreationViewport} from './create-button.jsx';
+import {EntryRow} from './create-button.jsx';
 import {stages,firstStage,canAdvance} from './creation.js';
 
 function ScheduleField({type,label,value,onChange,compact,...props}) {
@@ -56,6 +56,7 @@ function CategoryPicker({value,select,disabled,opening}){
 // Если нужно исправить данные или подождать, повторная публикация
 // недоступна до изменения поля или закрытия сообщения об ошибке.
 function formWarning(reason){
+  if(reason==='changed')return {emoji:'📷',message:'Аватар изменился. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};
 }
@@ -82,7 +83,6 @@ function PublicationNote(){
 }
 
 export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
-  useCreationViewport();
   const [stage,setStage]=useState(()=>firstStage(seed));
   const review=stage==='review';
   const draftOnly=!emailEnabled;
@@ -125,14 +125,17 @@ export function Editor({publish,discardConflict,hidden,seed={},backRef}) {
     active?.focus({preventScroll:true});
     // Если клавиатура оставила совсем мало высоты, сохраняем в поле зрения
     // последнюю заполненную строку над панелью ввода.
+    let pinned=true;
+    const remember=()=>{pinned=body.scrollHeight-body.scrollTop-body.clientHeight<=1;};
     const reveal=()=>{
-      if(form.querySelector('.creation-entry')?.contains(document.activeElement))body.scrollTop=body.scrollHeight;
+      if(pinned&&form.querySelector('.creation-entry')?.contains(document.activeElement))body.scrollTop=body.scrollHeight;
     };
+    body.addEventListener('scroll',remember);
     const resize=new ResizeObserver(reveal);
     resize.observe(body);
     reveal();
-    return ()=>resize.disconnect();
-  },[stage,hidden,pendingPhoto]);
+    return ()=>{resize.disconnect();body.removeEventListener('scroll',remember);};
+  },[stage,hidden]);
   function changePlace(event){
     manual.current.add('place');
     setPlaceName(event.target.value);

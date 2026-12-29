@@ -23,10 +23,11 @@ function version(id){
   if(start===-1||end===-1)throw Error('Не найден документ '+id);
   return sha(template.slice(start,end+10));
 }
-const agreement=version('agreement'),privacy=version('privacy');
+const agreement=version('agreement'),privacy=version('privacy'),avatar=version('avatar');
 const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__REG_REVISION__',revision)
-  .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy);
+  .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)
+  .replaceAll('__AVATAR_VERSION__',avatar);
 const out='.data/reg';
 rmSync(out,{force:true,recursive:true});
 mkdirSync(out+'/web',{recursive:true});

@@ -39,7 +39,8 @@ export function meetingAuthor(item,localProfile){
 export function publicationAuthor(user){
   if(!user)return;
   const {name,emoji}=user;
-  return {name,emoji,...(user.publicPhoto&&user.photo?{photo:user.photo}:{})};
+  const approved=user.syncedPhoto&&user.publicPhoto&&user.photo&&user.photoRevision>0;
+  return {name,emoji,...(approved?{photo:user.photo,photoRevision:user.photoRevision}:{})};
 }
 const key='tusovki.profile.v1';
 export function identity(value){
@@ -76,10 +77,11 @@ export async function avatarPhoto(file){
 
 // Изменение профиля — единственная точка переноса прежнего локального снимка.
 // Открытие страницы, вход и обновление сессии ничего не отправляют.
-export function profilePhotoUpdate(original,photo,privacy){
+export function profilePhotoUpdate(original,photo,privacy,approved=false){
   const photoRevision=original?.photoRevision??0;
-  if(photo&&(!original?.syncedPhoto||photo!==original.photo)){
-    return {syncPhoto:true,profilePhoto:photo,photoRevision,photoPrivacy:privacy};
+  if(photo&&(approved||!original?.syncedPhoto||photo!==original.photo)){
+    return {syncPhoto:true,profilePhoto:photo,photoRevision,photoPrivacy:privacy,
+      ...(approved?{avatarConsent:'__AVATAR_VERSION__'}:{})};
   }
   if(!photo&&original?.syncedPhoto)return {syncPhoto:false,photoRevision};
   return {};
@@ -90,7 +92,7 @@ export function profilePhotoUpdate(original,photo,privacy){
 export function photoStorageFeedback({user,photo,route,created,ownerId}){
   let warning='Профиль сохранён. Браузер не очистил настройки фото';
   if(photo)warning=user.syncedPhoto
-    ?'Фото сохранено. Браузер не сохранил настройку показа'
+    ?'Фото сохранено. Не удалось очистить прежнюю копию в браузере'
     :'Профиль сохранён. Не удалось записать фото в браузере';
   const reviewPhoto=route==='profile'&&!created&&!!ownerId&&user.id===ownerId;
   return {warning,reviewPhoto};

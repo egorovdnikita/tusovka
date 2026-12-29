@@ -6,6 +6,7 @@ const messages={
   profile:'Войди в профиль, чтобы продолжить.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',
+  changed:'Фото профиля изменилось. Обнови страницу и проверь аватар.',
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
@@ -56,7 +57,10 @@ export const api={
       if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
       data.pixels=image.slice('data:image/bmp;base64,'.length+72);
     }
-    if(author?.photo)data.avatar=await avatarPixels(author.photo);
+    if(author?.photo){
+      data.avatar=await avatarPixels(author.photo);
+      data.avatarRevision=author.photoRevision;
+    }
     return enrich(await call('save',data));
   },
   interest:async({id},liked,profileId)=>enrich(await call('interest',{id,liked,profileId,participate:liked})),

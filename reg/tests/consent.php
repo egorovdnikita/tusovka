@@ -19,6 +19,9 @@ ensure(Accounts::documentsMatch($page));
 ensure(Accounts::documentsMatch(str_replace("\n","\r\n",$page)));
 ensure(!Accounts::documentsMatch(str_replace('После нажатия «Я бы пошёл»','Ошибочная редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
+ensure(!Accounts::documentsMatch(str_replace('id="avatar"','id="old"',$page)));
+ensure(!Accounts::documentsMatch(str_replace('id="avatar"','id="avatar" data-revision="old"',$page)));
+ensure(!Accounts::documentsMatch($page.'<section id="avatar"></section>'));
 ensure(!Accounts::documentsMatch(str_replace('Пользовательское соглашение','Другая редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('Политика конфиденциальности','Устаревшая редакция',$page)));
 $db=new PDO('sqlite::memory:');
@@ -37,6 +40,7 @@ $invalid=[[],['agreement'=>Accounts::AGREEMENT],['privacy'=>Accounts::PRIVACY],
     ['privacy'=>false]+$both,['agreement'=>'old']+$both,['privacy'=>true]+$both,['agreement'=>[]]+$both];
 foreach($both as $hash)ensure(preg_match('/^[a-f0-9]{64}$/D',$hash)===1);
 ensure($both['agreement']!==$both['privacy']);
+ensure(preg_match('/^[a-f0-9]{64}$/D',Accounts::AVATAR)===1&&!in_array(Accounts::AVATAR,$both,true));
 // Моделируем старую учётную запись и сессию без записи о согласии.
 $legacy=$start('existing');
 $db->exec("INSERT INTO tvs_email_users SELECT email_hash,'existing','Автор','🐙' FROM tvs_email_challenges");
@@ -47,18 +51,27 @@ foreach($invalid as $bad)needConsent(fn()=>$a->verify($first+$bad,''));
 ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===1);
 $before=time();
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-$one=$a->verify($first+$both+['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$picture,'photoPrivacy'=>Accounts::PRIVACY],'');
+$upload=['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$picture,'photoPrivacy'=>Accounts::PRIVACY];
+foreach ([false,true,null,'',Accounts::PRIVACY,Accounts::AGREEMENT,[]] as $bad)
+    needConsent(fn()=>$a->verify($first+$both+$upload+['avatarConsent'=>$bad],''));
+ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===1);
+$one=$a->verify($first+$both+$upload,'');
 ensure($one['user']['photo']===$picture&&$one['user']['photoAcceptedAt']>0);
+ensure(empty($one['user']['publicPhoto'])&&!isset($one['user']['avatarConsent']));
 ensure($one['created']&&$one['user']['name']==='Тест');
 $pending=$a->verify($start('later'),'');
 ensure(!$pending['created']&&!$pending['user']);
 foreach($invalid as $bad)needConsent(fn()=>$a->profile($pending['token'],$details+$bad));
 ensure(!$a->current($pending['token'])['user']);
-$two=$a->profile($pending['token'],$details+$both);
+$two=$a->profile($pending['token'],$details+$both+$upload+['avatarConsent'=>Accounts::AVATAR]);
 ensure($two['user']['id']!==$one['user']['id']);
+ensure($two['user']['publicPhoto']===true&&$two['user']['avatarConsent']===Accounts::AVATAR);
+ensure($two['user']['avatarAcceptedAt']>=$before&&$two['user']['avatarAcceptedAt']<=time());
+ensure(empty($a->current($one['token'])['user']['publicPhoto']));
 foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
     $saved=$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);
     ensure($saved['user']['emoji']===$face);
+    ensure($saved['user']['publicPhoto']===true&&$saved['user']['photoRevision']===1);
 }
 foreach (['abc','1','😊😊'] as $face) {
     try {$a->profile($two['token'],['id'=>$two['user']['id'],'emoji'=>$face]+$details);ensure(false);}

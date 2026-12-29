@@ -30,7 +30,7 @@ assert.equal(ids.length,new Set(ids).size,'Повторный идентифик
 for(const [,id] of (page+legacy).matchAll(/href="(?:\/requisites\.html)?#([^"]+)"/g)){
   assert.ok(ids.includes(id),'Проверить ссылку #'+id);
 }
-for(const id of ['seller','tariffs','agreement','privacy','rules','processing','distribution','image','removal','complaints','report','recommendations','licenses']){
+for(const id of ['seller','tariffs','agreement','privacy','rules','processing','distribution','image','avatar','removal','complaints','report','recommendations','licenses']){
   assert.ok(ids.includes(id),'Пропущен раздел '+id);
   if(id!=='tariffs'&&id!=='licenses')assert.ok(page.includes('href="#'+id+'"'),'Нет ссылки на '+id);
 }
@@ -42,7 +42,7 @@ for(const file of readdirSync('assets').filter(file=>file.endsWith('-LICENSE.txt
   const notice=read('assets/'+file).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   assert.ok(page.includes(notice)&&ids.includes(file.slice(0,-4)),file);
 }
-for(const id of ['agreement','privacy']){
+for(const id of ['agreement','privacy','avatar']){
   const section=html=>html.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.equal(section(page),section(template),'Сборка изменила редакцию '+id);
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(section(page)).digest('hex')));
@@ -69,14 +69,19 @@ assert.match(page,/список участников доступен без в�
 assert.match(page,/При отмене участия строка исчезает из списка/);
 assert.match(page,/Старые анонимные отклики/);
 assert.doesNotMatch(page,/без списка имён|до перезагрузки страницы или возврата скрытых/);
-assert.match(read('reg/src/profile.jsx'),/setPhoto\(await avatarPhoto\(file\)\);setPublicPhoto\(false\)/);
-assert.match(read('reg/src/profile.jsx'),/name="publicPhoto" checked=\{publicPhoto\}/);
+assert.doesNotMatch(read('reg/src/profile.jsx'),/publicPhoto|setPublicPhoto/);
+assert.doesNotMatch(page,/Показ фото в новых встречах разрешается отдельно на каждом устройстве|отдельно отметьте/);
+assert.match(read('reg/src/profile.jsx'),/Сделать аватар публичным/);
+assert.match(read('reg/src/profile.jsx'),/setAvatar\(\{photo:candidate,photoApproved:true\}\)/);
+assert.match(page,/подтверждения и сохранения публичный аватар/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
 
 // Панель модератора не должна возвращаться в профиль или открываться из старых ссылок.
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
 assert.doesNotMatch(client+page,/Мои жалобы|myReports|#reports|#moderation|Мои данные|Снять все встречи|Удалить профиль|Показать лицензии|\/credits\.html/);
 assert.match(client,/Правила и документы/);
+assert.doesNotMatch(read('reg/src/feed.jsx'),/requisites\.html|feed-documents/);
+assert.match(read('reg/src/profile.jsx'),/label:'Правила и документы'[^}]*href:'\/requisites\.html'/);
 assert.match(client,/Выйти из профиля/);
 assert.doesNotMatch(read('reg/src/profile.jsx'),/onReview|onReports|Модерация|\?admin/);
 assert.match(client,/Модерация · Тусовка/);
@@ -97,4 +102,10 @@ assert.deepEqual(profilePhotoUpdate(synced,'','v4'),{syncPhoto:false,photoRevisi
 assert.deepEqual(profilePhotoUpdate(null,'','v4'),{});
 assert.equal(publicationAuthor(synced).photo,undefined);
 assert.equal(publicationAuthor({...synced,publicPhoto:true}).photo,photo);
+assert.equal(publicationAuthor({...synced,syncedPhoto:false,publicPhoto:true}).photo,undefined);
+assert.equal(publicationAuthor({...synced,publicPhoto:true}).photoRevision,2);
+assert.deepEqual(profilePhotoUpdate(synced,photo,'v4',true),{...expected,photoRevision:2,avatarConsent:'__AVATAR_VERSION__'});
+assert.deepEqual(profilePhotoUpdate(null,photo,'v4',true),{...expected,avatarConsent:'__AVATAR_VERSION__'});
+assert.ok(client.includes(createHash('sha256').update(template.match(/<section id="avatar">[^]*?<\/section>/)[0]).digest('hex')));
+assert.doesNotMatch(client,/__AVATAR_VERSION__|Показывать фото в новых встречах/);
 console.log('Проверены перенос, замена и удаление фото, отдельный выбор для публичных встреч');

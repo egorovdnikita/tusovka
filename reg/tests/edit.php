@@ -70,11 +70,13 @@ denied(400,'emoji',fn()=>$call('/auth-api/verify',['emoji'=>'abc']+$save,$token)
 denied(409,'changed',fn()=>$call('/auth-api/verify',$save+['syncPhoto'=>false,'photoRevision'=>3],$token));
 check($a->current($token)['user']===$owner['user']&&$a->current($other['token'])['user']===$other['user']);
 $photo='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-$saved=$call('/auth-api/verify',$save+['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$photo,
-    'photoPrivacy'=>Accounts::PRIVACY],$token);
+$withPhoto=$save+['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$photo,'photoPrivacy'=>Accounts::PRIVACY];
+denied(422,'consent',fn()=>$call('/auth-api/verify',$withPhoto+['avatarConsent'=>Accounts::PRIVACY],$token));
+$saved=$call('/auth-api/verify',$withPhoto+['avatarConsent'=>Accounts::AVATAR],$token);
 check(array_keys($saved)===['user','expires']&&$saved['expires']===$owner['expires']);
 check($saved['user']['id']===$who&&$saved['user']['name']===$details['name']&&$saved['user']['emoji']===$details['emoji']);
 check($saved['user']['photo']===$photo&&$saved['user']['photoRevision']===1&&$saved['user']['moderator']);
+check($saved['user']['publicPhoto']===true&&$saved['user']['avatarConsent']===Accounts::AVATAR);
 check($a->current($token)===$saved&&$a->current($elsewhere['token'])['user']===$saved['user']);
 check($a->current($other['token'])['user']===$other['user']);
 denied(410,'expired',fn()=>$call('/auth-api/verify',$save,$token));
@@ -83,6 +85,8 @@ check((int)$db->query('SELECT COUNT(*) FROM tvs_registration_consents')->fetchCo
 // Прямая операция со снимком и ранее выпущенные клиенты остаются совместимы.
 $photoOnly=$call('/auth-api/profile',$details+['id'=>$who,'syncPhoto'=>false,'photoRevision'=>1],$token);
 check(!isset($photoOnly['user']['photo'])&&$photoOnly['user']['photoRevision']===2);
+check(empty($photoOnly['user']['publicPhoto'])&&!isset($photoOnly['user']['avatarConsent']));
+check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 $advance();
 $expired=$call('/auth-api/start',$start,$token);
 $old=['id'=>$expired['id'],'code'=>end($outbox)['code']]+$details+$edit;

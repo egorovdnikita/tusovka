@@ -30,7 +30,8 @@ export function usePageMotion({showLoader,open,route,mobile,topic,community,retu
       }));
     };
     if(open!==last.open||route!==last.route){
-      if(open)move(side,{opacity:.32,translate:mobile?(back?'-24px 0':'24px 0'):'0 12px'});
+      if(open&&side?.querySelector('input:focus,textarea:focus'))move(side,{opacity:.55,translate:'0 0'},155);
+      else if(open)move(side,{opacity:.32,translate:mobile?(back?'-24px 0':'24px 0'):'0 12px'});
       else if(mobile)move(feed,{opacity:.6,translate:'-16px 0'},180);
       if(!mobile&&open!==last.open){
         const dx=last.left-current.left;

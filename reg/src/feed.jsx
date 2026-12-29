@@ -103,10 +103,5 @@ export function Feed({account,profile,status,community,choosing,toggleCommunity,
       !status&&(topic?<EmptyState emoji="🔎" title="Встреч не нашлось" caption="Попробуй другую категорию или посмотри все встречи."/>:
         <EmptyState emoji="📭" title="Пока нет встреч" caption="Создай первую встречу или выбери другую ленту."/>)}
     {hiddenCount>0&&<button type="button" className="text-btn" onClick={()=>restore()}>Вернуть скрытые встречи · {hiddenCount}</button>}
-    <footer className="legal-note feed-documents">
-      <a href="/requisites.html">Правила и документы</a>
-      <a href="/requisites.html#complaints">Сообщить о нарушении</a>
-      <a href="/requisites.html#recommendations">На информационном ресурсе применяются рекомендательные технологии</a>
-    </footer>
   </main>;
 }

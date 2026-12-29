@@ -15,6 +15,16 @@ export function scrollEdges(start,end){
   return {before:start>1,after:end-start>1};
 }
 
+// Клавиатура может уменьшить видимую область, окно целиком или оба сразу.
+// При масштабировании положение страницы остаётся под управлением браузера.
+export function viewportBox(view,innerHeight,restHeight){
+  if(!view||Math.abs(view.scale-1)>.01||!view.height)return null;
+  const top=Math.max(0,Math.round(view.offsetTop));
+  const height=Math.round(view.height);
+  return {top,height,bottom:Math.max(0,innerHeight-height-top),
+    keyboard:Math.max(restHeight,innerHeight)-height>80};
+}
+
 // Один значок встречается с разным смыслом. Ссылка бывает скопированной
 // и недоступной, метка места — подсказкой в форме и результатом копирования.
 export function noticeTone(message,icon){

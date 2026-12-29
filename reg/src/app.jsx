@@ -1,4 +1,5 @@
 import {usePageMotion} from './motion.jsx';
+import {useViewport} from './viewport.jsx';
 import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
 import {StopDialog} from './personal-data.jsx';
@@ -37,6 +38,7 @@ function PageHeader({title,backLabel,back,children}){
 }
 
 function App() {
+  useViewport();
   useScrollEdges();
   useEffect(()=>{
     const markKeyboard=event=>{
@@ -436,7 +438,7 @@ function App() {
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
       ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
       <PageHeader backLabel={personal&&['code','editCode'].includes(step)?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
-        {personal&&step==='view'&&<ProfileMenu onLogout={account.expires?logoutProfile:undefined}/>}
+        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} onLogout={account.expires?logoutProfile:undefined}/>}
         {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
           <Avatar person={author}/><Author person={author}/>
         </button>}

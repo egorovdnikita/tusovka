@@ -9,21 +9,22 @@
   overflow:auto;overscroll-behavior:contain;scroll-padding-block:var(--spacing-s);
   scrollbar-width:none;
 }
+/* Первая строка в покое остаётся под шапкой. При прокрутке она уходит за неё. */
+#side>:has(>.form-scroll){margin-top:calc(-1 * var(--header-height))}
+.form-scroll{padding-top:var(--header-height);scroll-padding-top:calc(var(--header-height) + var(--gap))}
 :is(.profile-fields,.profile-content,.verification-form,.creation-fields)>*{flex:none}
 :is(.form-actions,.profile-create){display:flex;flex:none;align-items:center;justify-content:center;width:100%}
 :is(.form-actions,.profile-create)>.primary-pill{max-width:100%;width:max-content}
 .profile-body.pending-profile>.empty-state{flex:1;margin:0 var(--inset) var(--spacing-2xs)}
 .profile-fields{position:relative;padding-bottom:var(--spacing-4xs)}
-/* В шаге согласий сначала сжимается внешний отступ, затем прокручиваются
-   поля. Между последней отметкой и кнопкой остаются два отступа и гибкий промежуток. */
+/* В низком окне прокручиваются сами согласия, кнопка остаётся над панелью браузера. */
 .profile-form:has(#consent-agreement) .profile-fields{
-  flex:1 0 auto;max-height:calc(100% - var(--control-height) - var(--safe-bottom) - 1px);
-  padding-bottom:calc(2 * var(--gap) + 1px);
+  padding-bottom:calc(2 * var(--gap));
 }
-.profile-form:has(#consent-agreement) .form-actions{padding-bottom:var(--safe-bottom)}
-.profile-form:has(#consent-agreement)::after{content:"";flex:0 1 var(--spacing-2xs);min-height:1px}
 .profile-fields[data-saved=true]{padding-bottom:calc(3 * var(--type-body-l-line-height) + 2 * var(--gap) + var(--spacing-2xs))}
 .profile-form .product-button.primary-pill{padding-inline:var(--size-28) var(--spacing-m)}
+.avatar-consent-preview{border-radius:50%;object-fit:cover}
+.avatar-consent-link{font:var(--small-label);text-decoration:underline;text-underline-offset:3px;padding-block:var(--gap)}
 @supports (width:calc-size(max-content,round(up,size,2px))){
   :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button{width:calc-size(max-content,round(up,size,2px))}
 }
@@ -214,7 +215,7 @@
 [data-keyboard] :is(.float-field,.quick-title,.emoji-input):has(input:focus-visible){outline-color:var(--muted)}
 
 /* Код заполняется одним нативным полем без ограничения на формат вставки. */
-.verification-form{gap:var(--spacing-xs);padding-block:0 var(--spacing-m);justify-content:safe center;align-items:center}
+.verification-form{gap:var(--spacing-xs);padding-bottom:var(--spacing-m);justify-content:safe center;align-items:center}
 .code-recipient{
   display:flex;flex-direction:column;align-items:center;gap:var(--spacing-min);
   width:100%;overflow-wrap:anywhere;text-align:center;
@@ -236,6 +237,9 @@
 .code-form .resend-button:disabled:not([aria-busy=true]){color:var(--muted);background:var(--surface)}
 
 /* Общий инпут главной и следующих шагов создания. */
+.create-morph{width:100%;min-width:0;display:flex;justify-content:center}
+.create-morph>.primary-pill,.create-morph .quick-title{pointer-events:auto;white-space:nowrap}
+.create-morph .quick-title{margin-inline:auto}
 .quick-entry{position:relative;min-width:0;width:100%;margin:0;padding:0}
 .quick-row{display:flex;align-items:center;min-width:0}
 .quick-row button:not(.send-title){
@@ -250,7 +254,6 @@
 }
 .quick-photo>button{top:calc(-1 * var(--spacing-min))}
 .quick-photo img{--remove-y:calc(var(--hole) - var(--spacing-min));display:block;width:100%;height:100%;object-fit:cover;border-radius:var(--rounding-l)}
-#dock:has(.quick-entry){width:calc(var(--column,100%) - 2 * var(--inset));max-width:calc(100% - 2 * var(--inset))}
 #form fieldset,.draft-conflict{
   width:100%;min-width:0;padding:0;margin:0;border:0;
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);
@@ -306,7 +309,6 @@
 .category-choices{display:flex;flex-wrap:wrap;gap:var(--gap);justify-content:center}
 @media(max-width:1023px){
   .sheet-body:has(.emoji-picker){padding:var(--spacing-m) var(--inset) var(--bottom)}
-  #dock:has(.quick-entry){bottom:max(var(--bottom),var(--creation-bottom,0px) + var(--spacing-2xs))}
 }
 @media(max-width:380px){
   .schedule-chip{padding-inline:var(--gap);font-size:var(--type-body-m-font-size)}

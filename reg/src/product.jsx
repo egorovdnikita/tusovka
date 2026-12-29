@@ -40,22 +40,28 @@ export function ContextMenu({label,items,triggerClass='profile-options',disabled
   useLayoutEffect(()=>{
     if(!open)return;
     const links=()=>[...menu.current.querySelectorAll('[role=menuitem]:not(:disabled)')];
-    links()[0]?.focus({preventScroll:true});
-    function outside(e){if(!root.current?.contains(e.target))dismiss(false);}
+    // При касании не переносим фокус с триггера на первую строку.
+    if(document.documentElement.hasAttribute('data-keyboard'))links()[0]?.focus({preventScroll:true});
+    function outside(e){
+      if(!e.composedPath().includes(root.current))dismiss(false);
+    }
     function key(e){
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss(true);return;}
       const list=links(),i=list.indexOf(document.activeElement);
-      const at=menuIndex(e.key,i,list.length);
+      const at=i<0&&e.key==='ArrowUp'?list.length-1:menuIndex(e.key,i,list.length);
       if(at===undefined)return;
       e.preventDefault();
-      list[at]?.focus();
+      list[at]?.focus({preventScroll:true});
     }
     document.addEventListener('pointerdown',outside,true);
-    document.addEventListener('focusin',outside,true);
+    function tabOutside(e){
+      if(document.documentElement.hasAttribute('data-keyboard'))outside(e);
+    }
+    document.addEventListener('focusin',tabOutside,true);
     document.addEventListener('keydown',key,true);
     return ()=>{
       document.removeEventListener('pointerdown',outside,true);
-      document.removeEventListener('focusin',outside,true);
+      document.removeEventListener('focusin',tabOutside,true);
       document.removeEventListener('keydown',key,true);
     };
   },[open]);
@@ -69,11 +75,13 @@ export function ContextMenu({label,items,triggerClass='profile-options',disabled
   </div>;
 }
 function MenuItem({item,select}){
-  const Tag=item.href?'a':'button';
-  return <Tag role="menuitem" className="menu-item" data-danger={item.danger||undefined}
-    href={item.href} type={item.href?undefined:'button'} disabled={item.disabled} onClick={e=>{select();item.onClick?.(e);}}>
-    {item.icon&&<Glyph name={item.icon} size={24}/>}{item.label}
-  </Tag>;
+  const icon=item.icon&&<Glyph name={item.icon} size={24}/>;
+  // Ссылка остаётся в DOM до штатного перехода, включая открытие в новой вкладке.
+  if(item.href)return <a role="menuitem" className="menu-item" href={item.href}>{icon}{item.label}</a>;
+  return <button role="menuitem" className="menu-item" data-danger={item.danger||undefined}
+    type="button" disabled={item.disabled} onClick={e=>{item.onClick?.(e);select();}}>
+    {icon}{item.label}
+  </button>;
 }
 
 const symbols={'Создано':'✅','Показ прекращён':'✅','Профиль обновлён':'✅','Профиль создан':'👋',

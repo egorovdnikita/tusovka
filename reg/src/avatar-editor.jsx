@@ -62,7 +62,7 @@ function EmojiSheet({emoji,select,close}){
   }</BottomSheet>;
 }
 
-export function AvatarEditor({emoji,photo,busy,setEmoji,setPhoto,choose}){
+export function AvatarEditor({emoji,photo,busy,setEmoji,removePhoto,choose}){
   const [open,setOpen]=useState(false);
   const file=useRef(),strip=useRef(),trigger=useRef(),opener=useRef();
   function show(event){
@@ -70,11 +70,11 @@ export function AvatarEditor({emoji,photo,busy,setEmoji,setPhoto,choose}){
     setOpen(true);
   }
   useLayoutEffect(()=>{
-    if(!open&&opener.current){
+    if(!open&&!busy&&opener.current){
       opener.current.focus({preventScroll:true});
       opener.current=null;
     }
-  },[open]);
+  },[open,busy]);
   // В макете последний выбранный вариант полностью виден у правой границы.
   useLayoutEffect(()=>{
     const row=strip.current,choice=row.querySelector('[aria-pressed=true]');
@@ -100,11 +100,11 @@ export function AvatarEditor({emoji,photo,busy,setEmoji,setPhoto,choose}){
         <Avatar person={{emoji,photo}} large/>
       </button>
       {photo&&<button type="button" className="avatar-remove" aria-label="Убрать фото" disabled={busy}
-        onClick={()=>{setPhoto('');trigger.current.focus();}}><Glyph name="close" size={16}/></button>}
+        onClick={()=>{removePhoto();trigger.current.focus({preventScroll:true});}}><Glyph name="close" size={16}/></button>}
     </div>
-    <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
+    <input ref={file} type="file" hidden disabled={busy} onCancel={()=>{opener.current=null;}} accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
     <Button size="xs" className="soft-pill avatar-action" data-has-photo={!!photo} family="neutral" type="button" disabled={busy} startIcon={<Glyph name={photo?'pen':'add'} size={20}/>}
-      onClick={()=>file.current.click()}>{photo?'Изменить фото':'Добавить фото'}</Button>
+      onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Изменить фото':'Добавить фото'}</Button>
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}
