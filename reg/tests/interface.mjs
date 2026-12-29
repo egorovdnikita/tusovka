@@ -31,6 +31,12 @@ for(const [message,emoji,expected] of [
 ])assert.equal(noticeTone(message,emoji),expected,message);
 const read=path=>readFileSync('reg/'+path,'utf8');
 const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
+const participants=read('src/participants.jsx');
+const row=participants.slice(participants.indexOf('function ParticipantRow('),participants.indexOf('export function ParticipantList('));
+assert.match(row,/<li className="participant-row"/);
+assert.doesNotMatch(row,/<(?:a|button)\b|\bonClick\b|\btabIndex\b|\brole=|data-box-control|#(?:mine|person-)/);
+assert.doesNotMatch(css,/\.participant-row:(?:active|hover)/);
+assert.match(read('src/app.jsx'),/className="person-title".*onClick=\{\(\)=>go\(toProfile\)\}/);
 const vars=css+['primitives','theme','adaptive','controls'].map(name=>read('foundation/'+name+'.css')).join('\n');
 const declared=new Set([...vars.matchAll(/(--[\w-]+)\s*:/g)].map(m=>m[1]));
 for(const [,name] of css.matchAll(/var\((--[\w-]+)\)/g))assert.ok(declared.has(name),'Не найден токен '+name);

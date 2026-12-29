@@ -7,16 +7,13 @@ import {Loader} from './ui.jsx';
 import {mergeMembers} from './event-model.mjs';
 import {ended} from './experience.mjs';
 
-function ParticipantRow({person,go}){
-  return <li data-self={person.mine||undefined}>
-    <button type="button" className="participant-row" data-box-control="" data-appearance="ghost"
-      onClick={()=>go(person.mine?'#mine':'#person-'+person.publicId)}>
-      <Avatar person={person}/><Author person={person}/>
-    </button>
+function ParticipantRow({person}){
+  return <li className="participant-row" data-self={person.mine||undefined}>
+    <Avatar person={person}/><Author person={person}/>
   </li>;
 }
 
-export function ParticipantList({item,go,user,reload}){
+export function ParticipantList({item,user,reload}){
   const [view,setView]=useState();
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const controller=useRef(),current=useRef();
@@ -77,7 +74,7 @@ export function ParticipantList({item,go,user,reload}){
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>
     <h3 id="member-title">Участники</h3>
     {page?.members.length>0&&<ul>{page.members.map(person=>
-      <ParticipantRow key={person.publicId} {...{person,go}}/>)}</ul>}
+      <ParticipantRow key={person.publicId} person={person}/>)}</ul>}
     {!page&&!error&&<span className="spinner" role="status" aria-label="Загружаем участников"/>}
     {page?.interest===0&&<p>Пока никого</p>}
     {page?.anonymous>0&&<p>Без публичного профиля · {page.anonymous}</p>}
@@ -88,7 +85,7 @@ export function ParticipantList({item,go,user,reload}){
 }
 
 // Только доступные на сервере публичные поля и активные карточки.
-// Для своего профиля участник переходит в обычный раздел «Профиль».
+// Переход к автору доступен из шапки его встречи.
 export function PublicProfile({profileKey,items=[],go,now,user}){
   const [state,setState]=useState({});
   const [attempt,retry]=useState(0);

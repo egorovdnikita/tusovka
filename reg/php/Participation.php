@@ -34,8 +34,10 @@ trait Participation {
         return $this->get($viewer,$meeting);
     }
 
-    private function publicPerson(array $row,string $viewer):array {
-        $person=['publicId'=>$this->accounts->publicId($row['id']),'name'=>$row['name'],
+    private function publicPerson(array $row,string $viewer,?string $authorKey=null):array {
+        // Прежний клиент объединяет страницы по publicId. В списке этот ключ
+        // различает строки только внутри встречи и не подходит для открытия профиля.
+        $person=['publicId'=>$authorKey??'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         if (!empty($row['avatar_meeting'])) $person['avatarMeeting']=$row['avatar_meeting'];
         return $person;
@@ -81,26 +83,14 @@ trait Participation {
         $key=$a['publicId']??null;
         if (!is_string($key)||!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new ApiError(400,'fields');
         $cutoff=time()-1800;
-        $member=null;
-        if ($this->hasTable('tvs_board_participants')) {
-            $member=$this->query('SELECT p.member_id FROM tvs_board_participants p
-                JOIN tvs_board_meetings m ON m.id=p.meeting_id WHERE p.public_id=? AND m.starts>? LIMIT 1',
-                $key,$cutoff)->fetchColumn();
+        // Даже по старой ссылке доступен только автор действующей открытой встречи.
+        $authors=$this->query('SELECT DISTINCT owner_id FROM tvs_board_meetings WHERE starts>?',$cutoff);
+        while (($id=$authors->fetchColumn())!==false) {
+            if ($this->accounts->publicId($id)!==$key) continue;
+            $row=$this->query('SELECT '.self::PUBLIC_PERSON.' FROM tvs_email_users u WHERE u.id=?',$cutoff,$id)
+                ->fetch(PDO::FETCH_ASSOC);
+            if ($row) return $this->publicPerson($row,$viewer,$key);
         }
-        // Даже у прежних публикаций есть ссылка на автора. Не создаём каталог всех пользователей.
-        if (!$member) {
-            $authors=$this->query('SELECT DISTINCT owner_id FROM tvs_board_meetings WHERE starts>?',$cutoff);
-            while (($id=$authors->fetchColumn())!==false) {
-                if ($this->accounts->publicId($id)===$key) {
-                    $member=$id;
-                    break;
-                }
-            }
-        }
-        if (!$member) throw new ApiError(404,'missing');
-        $row=$this->query('SELECT '.self::PUBLIC_PERSON.' FROM tvs_email_users u WHERE u.id=?',$cutoff,$member)
-            ->fetch(PDO::FETCH_ASSOC);
-        if (!$row) throw new ApiError(404,'missing');
-        return $this->publicPerson($row,$viewer);
+        throw new ApiError(404,'missing');
     }
 }

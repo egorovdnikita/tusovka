@@ -55,10 +55,8 @@
 .participant-list li[data-self]:not(:last-child) {margin-bottom:var(--gap)}
 .participant-row .face-fallback {font-size:var(--font-size-32)}
 .participant-row {
-  --control-neutral-fill:var(--control-appearance-neutral-fill-default);
   display:flex;align-items:center;gap:var(--spacing-2xs);width:100%;min-height:var(--size-64);
-  padding-block:var(--gap);border-radius:var(--rounding-s);background:var(--control-neutral-fill);
-  text-align:left;font:var(--label);
+  padding-block:var(--gap);text-align:left;font:var(--label);
   scroll-margin-bottom:calc(var(--control-height) + var(--gap) + var(--spacing-s));
 }
 .participant-row .author strong,.public-profile h3 .author strong {
@@ -155,10 +153,10 @@
   .event-actions .count>span,.report-reason input:checked+span svg {
     animation:event-value 190ms ease-out;
   }
-  .event-info>button,.participant-row,.event-actions .product-button,.story-tools .product-button {
+  .event-info>button,.event-actions .product-button,.story-tools .product-button {
     transition:scale 130ms ease-out,background-color 150ms,color 150ms;
   }
-  .event-info>button:active,.participant-row:active,
+  .event-info>button:active,
   .event-actions .product-button:enabled:active,.story-tools .product-button:enabled:active {
     scale:.985;
   }

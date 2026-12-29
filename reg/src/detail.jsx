@@ -61,7 +61,7 @@ function EventActions({item,user,past,like,onLogin,share}){
   </ActionBar>;
 }
 
-export function Detail({item,user,like,go,onLogin,notify,now,reload}){
+export function Detail({item,user,like,onLogin,notify,now,reload}){
   const [sheet,setSheet]=useState('');
   const past=ended(item,now);
   useEffect(()=>{
@@ -76,7 +76,7 @@ export function Detail({item,user,like,go,onLogin,notify,now,reload}){
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo item={item} now={now} onCopy={copy}/>
-      {item.listed&&<ParticipantList {...{item,user,go,reload}}/>}
+      {item.listed&&<ParticipantList {...{item,user,reload}}/>}
     </div>
     {item.listed&&<EventActions {...{item,user,past,like,onLogin}} share={()=>setSheet('story')}/>}
     {sheet==='story'&&item.listed&&<Story item={item} close={()=>setSheet('')}/>}

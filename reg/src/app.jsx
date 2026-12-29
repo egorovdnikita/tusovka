@@ -458,7 +458,7 @@ function App() {
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
         <ActionBar><Button fullWidth family="neutral" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Button></ActionBar>
       </Fragment>:<Loader/>)}
-      {active&&<Detail key={active.id} item={active} user={account.user} onLogin={()=>go('#mine')} {...{go,notify,like,now,reload}}/>}
+      {active&&<Detail key={active.id} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
     </aside>;
   }
   if(showLoader)return <Loader/>;

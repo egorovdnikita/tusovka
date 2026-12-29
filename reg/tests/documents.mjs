@@ -76,6 +76,8 @@ assert.match(publish,/session\.boardReady/);
 assert.match(page,/«Прекратить показ»/);
 assert.match(page,/зарубежная почтовая служба/);
 assert.match(page,/список участников доступен без входа/);
+assert.match(page,/В списке нет ссылок на профили и контактных данных/);
+assert.doesNotMatch(page,/ссылка на открытый профиль/);
 assert.match(page,/При отмене участия строка исчезает из списка/);
 assert.match(page,/Старые анонимные отклики/);
 assert.doesNotMatch(page,/без списка имён|до перезагрузки страницы или возврата скрытых/);
