@@ -65,7 +65,7 @@ trait RequestLimits {
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
             'interest'=>60, 'directions'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
             'queue'=>60, 'decide'=>30,
-            'telegramDelivery'=>30,'telegramStatus'=>5,'telegramStart'=>3,'telegramCancel'=>10,'telegramCheck'=>10,'contacts'=>20,'revokeContacts'=>10,'blockContacts'=>15,'rendezvous'=>30,'arrival'=>12,'feedback'=>10,
+            'telegramDelivery'=>30,'telegramStatus'=>5,'telegramStart'=>3,'telegramCancel'=>10,'telegramCheck'=>10,'contacts'=>20,'revokeContacts'=>10,'blockContacts'=>15,'rendezvous'=>30,'arrival'=>12,
             'notices'=>30,'readNotices'=>15,'subscribe'=>5,'unsubscribe'=>10,
             default=>0
         };

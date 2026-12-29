@@ -51,7 +51,7 @@ final class ReleaseAssets {
             self::requireValid(hash('sha256',trim($normalized))===self::SOURCE);
             $new=strtr(gzdecode(base64_decode(self::PAGE,true),524288),$owner);
             self::requireValid(Accounts::documentsMatch($new,true)&&Accounts::operator($new,$pin)!=='');
-            $backup=$base.'/requisites-v9.html';
+            $backup=$base.'/requisites-v10.html';
             $saved=self::read($backup);
             if ($saved===null) self::write($base,$backup,$old,0600,null);
             self::requireValid(self::read($backup)===$old&&(fileperms($backup)&0777)===0600);

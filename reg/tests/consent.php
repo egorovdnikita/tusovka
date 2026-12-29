@@ -145,6 +145,11 @@ $next=new Accounts($db,str_repeat('test-only',4),20,static function($addr,$value
 $nextChallenge=$start('edition-8');
 ensure($next->ownerSession('',[],null)['contactsEnabled']===true&&!isset($a->ownerSession('',[],null)['contactsEnabled']));
 needConsent(fn()=>$next->verify($nextChallenge+$details+$both,''));
+$previous=new Accounts($db,str_repeat('test-only',4),20,static function(){},'',true,null,true);
+$previousVersion=['agreement'=>$previous->agreementVersion(),'privacy'=>$previous->privacyVersion()];
+ensure($previousVersion['agreement']===$next->agreementVersion()&&$previousVersion['privacy']!==$next->privacyVersion());
+ensure($previous->ownerSession('',[],null)['previousPolicy']===true);
+needConsent(fn()=>$next->verify($nextChallenge+$details+$previousVersion,''));
 $current=['agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
 $new=$next->verify($nextChallenge+$details+$current,'');
 ensure($new['created']&&$current['agreement']!==Accounts::AGREEMENT&&$current['privacy']!==Accounts::PRIVACY);

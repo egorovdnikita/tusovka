@@ -26,7 +26,7 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($previous) $versions=['agreement'=>'__V9_AGREEMENT__','privacy'=>'__V9_PRIVACY__','contacts'=>self::V9_CONTACTS];
+        if ($contacts && $previous) $versions['privacy']='__V10_PRIVACY__';
         foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -46,7 +46,8 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        public readonly bool $contactsEnabled=false,private ?TelegramBot $bot=null
+        public readonly bool $contactsEnabled=false,private ?TelegramBot $bot=null,
+        private bool $previousPolicy=false
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }

@@ -302,7 +302,7 @@ final class Board {
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
         try {
@@ -358,7 +358,7 @@ final class Board {
             return ['pixels'=>base64_encode($bytes)];
         }
         if (!$viewer) throw new ApiError(401,'profile');
-        if (in_array($op,['rendezvous','arrival','feedback'],true)) return $this->rendezvous($a,$viewer,$id);
+        if (in_array($op,['rendezvous','arrival'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
         if ($op==='blockContacts') return $this->blockContacts($a,$viewer,$id);
         if ($op==='contacts') return $this->contacts($a,$viewer,$id,$receipt);

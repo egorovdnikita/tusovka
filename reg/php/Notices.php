@@ -35,15 +35,14 @@ trait Notices {
         $latest=$hasMembers?'(SELECT max(confirmed_at) FROM tvs_board_participants p WHERE p.meeting_id=m.id AND p.member_id<>m.owner_id)':'NULL';
         $here=$this->hasTable('tvs_board_arrivals')?'(SELECT arrived FROM tvs_board_arrivals a WHERE a.meeting_id=m.id AND a.member_id=m.owner_id)':'NULL';
         $stop=$this->hasTable('tvs_board_stops')?'(SELECT stopped FROM tvs_board_stops s WHERE s.meeting_id=m.id)':'NULL';
-        $answered=$this->hasTable('tvs_board_feedback')?'EXISTS(SELECT 1 FROM tvs_board_feedback f WHERE f.meeting_id=m.id AND f.member_id=:me)':'0';
         $exclude=' AND NOT EXISTS(SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id AND r.member_id=:me)';
         if ($this->hasTable('tvs_board_hidden')) $exclude.=' AND NOT EXISTS(SELECT 1 FROM tvs_board_hidden h WHERE h.meeting_id=m.id AND h.member_id=:me)';
         if ($this->hasTable('tvs_contact_blocks')) $exclude.=' AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=m.owner_id AND b.member_id=:me)';
         $q=$this->db->prepare("SELECT m.id,m.title,m.starts,m.owner_id=:me AS mine,$member AS joined,
-            $latest AS latest,$here AS arrived,$stop AS stopped,$answered AS answered FROM tvs_board_meetings m
+            $latest AS latest,$here AS arrived,$stop AS stopped FROM tvs_board_meetings m
             WHERE (m.starts>:since OR (m.starts=0 AND $stop>:yesterday))
             AND (m.owner_id=:me OR $member IS NOT NULL) $exclude ORDER BY m.starts DESC");
-        $q->execute(['me'=>$viewer,'since'=>$now-88200,'yesterday'=>$now-86400]);
+        $q->execute(['me'=>$viewer,'since'=>$now-1800,'yesterday'=>$now-86400]);
         $out=[];
         foreach ($q as $r) {
             $start=(int)$r['starts'];$mine=(bool)$r['mine'];
@@ -52,8 +51,6 @@ trait Notices {
             };
             if (!$start) {
                 if (!$mine&&$r['stopped']) $add('cancelled',(int)$r['stopped']);
-            } elseif ($now>=$start+1800) {
-                if (!$r['answered']) $add('feedback',$start+1800);
             } else {
                 if ($mine&&$r['latest']&&$r['latest']>$now-86400) $add('joined',(int)$r['latest']);
                 if ($now>=$start-900&&$now<$start) $add('soon',$start-900);

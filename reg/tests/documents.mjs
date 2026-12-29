@@ -2,6 +2,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mailDomains} from '../src/email-address.js';
+import {participationDocuments} from '../participation-documents.mjs';
 import {telegramDocuments} from '../telegram-documents.mjs';
 
 const read=file=>readFileSync(file,'utf8');
@@ -100,9 +101,22 @@ assert.match(page,/«Прекратить показ»/);
 const previous=read('.data/reg/requisites-v9.html');
 assert.match(previous,/№ 9/);
 assert.match(previous,/скопировать мой номер WhatsApp/);
-assert.match(launch,/№ 10/);
-assert.equal(telegramDocuments(previous),launch,'Преобразование должно сохранять реквизиты и оформление');
-assert.throws(()=>telegramDocuments(launch),/исходную редакцию/);
+const edition10=read('.data/reg/requisites-v10.html');
+assert.match(edition10,/№ 10/);
+assert.equal(telegramDocuments(previous),edition10);
+assert.match(launch,/№ 11/);
+assert.equal(participationDocuments(edition10),launch,'Преобразование должно сохранять реквизиты и оформление');
+assert.throws(()=>telegramDocuments(edition10),/исходную редакцию/);
+assert.throws(()=>participationDocuments(launch),/исходную редакцию/);
+for(const id of ['agreement','contacts','avatar']){
+  const pattern=new RegExp('<section id="'+id+'"[^]*?</section>');
+  assert.equal(edition10.match(pattern)[0],launch.match(pattern)[0],id);
+}
+assert.doesNotMatch(launch,/ответе на опрос|желании встретиться вновь|Контакты, участие и отзывы/);
+assert.match(launch,/Ранее оставленные ответы.*Новые ответы не собираем/);
+const ui=['api.mjs','rendezvous.jsx','notifications.jsx','push-consent.mjs'].map(file=>read('reg/src/'+file)).join('\n');
+assert.doesNotMatch(ui,/MeetingFeedback|feedbackSaved|['"]feedback['"]|опросе|Встретились бы ещё раз/);
+assert.doesNotMatch(read('reg/rendezvous.css'),/meeting-feedback|feedback-again/);
 assert.doesNotMatch(launch,/WhatsApp|Сайт не открывает мессенджер и не передаёт ему контакт/);
 assert.equal(launch.split('id="telegram-check"').length,2);
 for(const clause of [

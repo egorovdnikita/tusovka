@@ -45,7 +45,6 @@ $run=static fn(array $who,string $op='rendezvous',array $extra=[])=>$board->hand
     $extra+['op'=>$op,'id'=>$id,'profileId'=>$who['id']],$who['token']);
 $arrive=static fn(array $who,bool $here=true)=>$run($who,'arrival',['here'=>$here]);
 $join=static fn(array $who,bool $on=true,bool $public=true)=>$run($who,'interest',['liked'=>$on,'participate'=>$public]);
-$survey=static fn(array $who,string $outcome='met',bool $again=true)=>$run($who,'feedback',['outcome'=>$outcome,'again'=>$again]);
 $public=static function()use($id,$board,$host):void {
     foreach (['',$host['token']] as $token) {
         foreach ([['op'=>'list'],['op'=>'get','id'=>$id],['op'=>'participants','id'=>$id]] as $params) {
@@ -106,33 +105,48 @@ denied(403,fn()=>$arrive($other));
 check($run($host)['othersHere']===1&&$run($member)['othersHere']===0);
 $when(-1780);
 check($run($host)['sign']===$first['sign']);
-denied(404,fn()=>$survey($member));
 $when(-1800);
 denied(404,fn()=>$run($member));
 denied(404,fn()=>$arrive($host));
-denied(403,fn()=>$survey($outsider));
-denied(400,fn()=>$survey($host,'noHost'));
-denied(400,fn()=>$survey($member,'rating'));
-denied(400,fn()=>$run($member,'feedback',['outcome'=>'met','again'=>'yes']));
-denied(400,fn()=>$run($member,'feedback',['outcome'=>'met','again'=>false,'rating'=>3]));
-check($survey($member,'missed',false)===['saved'=>true]);
-check((int)$db->query('SELECT COUNT(*) FROM tvs_board_arrivals')->fetchColumn()===0);
-check($survey($member,'missed',false)===['saved'=>true]);
-denied(409,fn()=>$survey($member));
-check($survey($host,'absent')===['saved'=>true]);
-check($survey($other,'noHost',false)===['saved'=>true]);
-check((int)$db->query('SELECT COUNT(*) FROM tvs_board_feedback')->fetchColumn()===3);
-$when(-88200);
-denied(404,fn()=>$survey($member,'missed',false));
+
+// Даже старый клиент с действующим сеансом не может отправить ответ после встречи.
+$oldRequest=static fn($who)=>$run($who,'feedback',['outcome'=>'met','again'=>true]);
+denied(400,fn()=>$oldRequest($host));
+denied(400,fn()=>$oldRequest($member));
+check(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_feedback'")->fetchColumn());
+
+// Имитируем базу до отключения опроса. Старые записи доступны только в своей выгрузке.
+$db->exec("CREATE TABLE tvs_board_feedback (
+    meeting_id TEXT NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+    member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+    outcome TEXT NOT NULL CHECK(outcome IN ('met','missed','noHost','absent')),
+    again INTEGER NOT NULL CHECK(again IN (0,1)), submitted INTEGER NOT NULL,
+    PRIMARY KEY(meeting_id,member_id)
+)");
+$submitted=time();
+$db->prepare('INSERT INTO tvs_board_feedback VALUES (?,?,?,?,?)')->execute([$id,$member['id'],'missed',0,$submitted]);
+$expected=[['meeting_id'=>$id,'outcome'=>'missed','again'=>0,'submitted'=>$submitted]];
+$export=static fn($who)=>$board->handle(['op'=>'export','profileId'=>$who['id']],$who['token'])['profile']['feedback'];
+denied(400,fn()=>$oldRequest($member));
+denied(400,fn()=>$oldRequest($host));
+check($export($member)===$expected&&$export($host)===[]&&$export($outsider)===[]);
+
+// Проверяем локальный снимок без подключения к облаку.
+$copy=$dir.'/copy.sqlite';
+(new ReflectionMethod(Backup::class,'snapshot'))->invoke(null,$dir,$copy);
+$snapshot=new PDO('sqlite:'.$copy);
+check($snapshot->query('SELECT meeting_id,outcome,again,submitted FROM tvs_board_feedback')->fetchAll(PDO::FETCH_ASSOC)===$expected);
+check(!$snapshot->query('SELECT 1 FROM tvs_board_arrivals')->fetchColumn());
+$snapshot=null;
 $when(60);
 $arrive($host);
 $public();
 $run($host,'stop');
 denied(404,fn()=>$run($host));
 denied(404,fn()=>$arrive($member));
-denied(404,fn()=>$survey($member));
+check($export($member)===$expected);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_board_arrivals')->fetchColumn()===0);
 $db->prepare('DELETE FROM tvs_email_users WHERE id=?')->execute([$member['id']]);
-check((int)$db->query('SELECT COUNT(*) FROM tvs_board_feedback')->fetchColumn()===2);
+check((int)$db->query('SELECT COUNT(*) FROM tvs_board_feedback')->fetchColumn()===0);
 check($db->query('PRAGMA foreign_key_check')->fetch()===false);
-echo "Знак, присутствие участников, отзыв доступа и личный опрос проверены.\n";
+echo "Знак, присутствие, отзыв доступа, отключение опроса и сохранность прежних ответов проверены.\n";

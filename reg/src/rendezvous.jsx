@@ -3,7 +3,7 @@ import {startsAt} from './promotion.mjs';
 import {api} from './api.mjs';
 import {watchRefresh} from './refresh.mjs';
 import {BottomSheet} from './sheets.jsx';
-import {Button,InlineAlert,RadioOption} from './product.jsx';
+import {Button,InlineAlert} from './product.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {compact} from './ui.jsx';
 
@@ -125,54 +125,4 @@ function Arrival({id,profileId,mine}){
     </section>
     {show&&<MeetingSign sign={state.sign} panel={panel} close={()=>setShow(false)}/>}
   </Fragment>;
-}
-
-const outcomes=[
-  ['met','Да'],['missed','Не нашли друг друга'],['noHost','Организатор не пришёл'],['absent','Я не пришёл']
-];
-
-export function MeetingFeedback(props){
-  return <Feedback key={props.profileId+':'+props.id} {...props}/>;
-}
-
-function Feedback({id,profileId,title,mine=false,close,done}){
-  const [outcome,choose]=useState('');
-  const [again,setAgain]=useState(null);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const pending=useRef(false);
-  async function submit(exit){
-    if(pending.current||!outcome||again===null)return;
-    pending.current=true;
-    setBusy(true);setError('');
-    try{
-      await api.feedback(id,profileId,outcome,again);
-      exit(done);
-    }catch(e){
-      if(e.code==='feedbackSaved'){exit(done);return;}
-      pending.current=false;
-      setBusy(false);
-      setError([403,404].includes(e.status)?'Опрос больше недоступен.':e.message);
-    }
-  }
-  return <BottomSheet label="Получилось встретиться?" close={close} centered={!compact.matches} busy={busy}>
-    {(hide,exit)=><section className="action-sheet meeting-feedback">
-      <div className="illustration"><FluentEmoji symbol="💌"/></div>
-      <h2>Получилось встретиться?</h2>
-      <p>{title}</p>
-      <fieldset aria-label="Получилось встретиться?">
-        {outcomes.filter(([value])=>!mine||value!=='noHost').map(([value,label])=>
-          <RadioOption key={value} name="meeting-outcome" busy={busy} selected={outcome===value}
-            choose={()=>choose(value)}>{label}</RadioOption>)}
-      </fieldset>
-      <h3>Встретились бы ещё раз?</h3>
-      <fieldset className="feedback-again" aria-label="Встретились бы ещё раз?">
-        {[true,false].map(value=><RadioOption key={String(value)} name="meet-again" busy={busy}
-          selected={again===value} choose={()=>setAgain(value)}>{value?'Да':'Нет'}</RadioOption>)}
-      </fieldset>
-      <p>Твои ответы не увидят другие пользователи.</p>
-      <InlineAlert>{error}</InlineAlert>
-      <Button fullWidth loading={busy} disabled={!outcome||again===null} onClick={()=>submit(exit)}>Отправить</Button>
-    </section>}
-  </BottomSheet>;
 }

@@ -8,12 +8,11 @@ import {BottomSheet} from './sheets.jsx';
 import {compact} from './ui.jsx';
 import {Glyph} from './person.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
-import {MeetingFeedback} from './rendezvous.jsx';
 import {InstallButton,registerAppWorker} from './install.jsx';
 
 const kinds={
   joined:['Новый участник','👋'], soon:['Скоро встреча','⏱️'], here:['Организатор на месте','📍'],
-  cancelled:['Встреча отменена','🏁'], feedback:['Получилось встретиться?','💌']
+  cancelled:['Встреча отменена','🏁']
 };
 const clock=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Yakutsk',hour:'2-digit',minute:'2-digit'});
 const version='__PUSH_CONSENT__';
@@ -71,7 +70,7 @@ function Delivery({push,profileId,refresh}){
 
 export function Notifications({profileId,go,onLaunch}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[open,show]=useState(onLaunch);
-  const [feedback,ask]=useState(null),[epoch,update]=useState(0);
+  const [epoch,update]=useState(0);
   const refresh=()=>update(v=>v+1);
   const seen=useRef(0);
   useEffect(()=>{if(onLaunch)show(true);},[onLaunch]);
@@ -100,11 +99,11 @@ export function Notifications({profileId,go,onLaunch}){
       }catch(e){
         if(task.signal.aborted)return;
         setData(null);setError(e.message||'Не удалось обновить уведомления.');
-        if([401,409].includes(e.status)){ask(null);show(false);}
+        if([401,409].includes(e.status))show(false);
       }
     }
     function visibility(){
-      if(document.hidden){controller?.abort();setData(null);ask(null);}
+      if(document.hidden){controller?.abort();setData(null);}
       else sync();
     }
     sync();const timer=setInterval(sync,30000);
@@ -121,21 +120,21 @@ export function Notifications({profileId,go,onLaunch}){
       onClick={()=>show(true)} aria-haspopup="dialog" aria-label={unread?'Уведомления, есть новые':'Уведомления'}>
       <Glyph name="bell" size={24}/>
     </button>
-    {open&&!feedback&&<BottomSheet label="Уведомления" close={close} centered={!compact.matches}>
+    {open&&<BottomSheet label="Уведомления" close={close} centered={!compact.matches}>
       {(hide,exit)=><section className="action-sheet notices">
         <h2>Уведомления</h2>
         {!data&&!error&&<span className="spinner" aria-label="Загрузка" role="status"/>}
         {data&&<Fragment>
           {!data.items.length&&<Fragment><div className="illustration"><FluentEmoji symbol="📥"/></div><p>Пока нет уведомлений</p></Fragment>}
           <div className="notice-list">{data.items.map(row=>{
+            if(!Object.hasOwn(kinds,row.kind))return null;
             const [label,icon]=kinds[row.kind];
             const info=<Fragment><FluentEmoji symbol={icon}/><span><strong>{label}</strong>
               {row.title&&<span>{row.title}</span>}</span><time>{clock.format(row.at*1000)}</time></Fragment>;
             const key=row.id+row.kind;
             return row.kind==='cancelled'?<div key={key}>{info}</div>:
               <button type="button" key={key} onClick={()=>exit(()=>{
-                if(row.kind==='feedback')ask(row);
-                else {show(false);go('#meeting-'+row.id);}
+                show(false);go('#meeting-'+row.id);
               })}>{info}</button>;
           })}</div>
           <Delivery key={data.push?.consent||'off'} {...{profileId,refresh}} push={data.push}/>
@@ -143,6 +142,5 @@ export function Notifications({profileId,go,onLaunch}){
         {error&&<Fragment><InlineAlert>{error}</InlineAlert><Button onClick={refresh}>Повторить</Button></Fragment>}
       </section>}
     </BottomSheet>}
-    {feedback&&<MeetingFeedback {...feedback} profileId={profileId} close={()=>ask(null)} done={()=>{ask(null);refresh();}}/>}
   </Fragment>;
 }

@@ -2,6 +2,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {mailDomains} from './src/email-address.js';
 import {fluentStyles} from './fluent.mjs';
+import {participationDocuments} from './participation-documents.mjs';
 import {telegramDocuments} from './telegram-documents.mjs';
 import {copyDocuments} from './copy-documents.mjs';
 import {contactDocuments} from './contact-documents.mjs';
@@ -28,7 +29,8 @@ const sha=value=>createHash('sha256').update(value).digest('hex');
 const template=readFileSync('reg/documents.html','utf8');
 const edition8=contactDocuments(template);
 const previous=copyDocuments(edition8);
-const connected=telegramDocuments(previous);
+const edition10=telegramDocuments(previous);
+const connected=participationDocuments(edition10);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -45,8 +47,7 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V9_AGREEMENT__',version('agreement',previous))
-  .replaceAll('__V9_PRIVACY__',version('privacy',previous))
+  .replaceAll('__V10_PRIVACY__',version('privacy',edition10))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
   .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
@@ -98,7 +99,9 @@ writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html'))
 const previousPage=contactDocuments(read('reg/documents.html'));
 writeFileSync(out+'/requisites-v8.html',renderDocuments(previousPage));
 writeFileSync(out+'/requisites-v9.html',renderDocuments(copyDocuments(previousPage)));
-writeFileSync(out+'/requisites-contacts.html',renderDocuments(telegramDocuments(copyDocuments(previousPage))));
+const previousContacts=telegramDocuments(copyDocuments(previousPage));
+writeFileSync(out+'/requisites-v10.html',renderDocuments(previousContacts));
+writeFileSync(out+'/requisites-contacts.html',renderDocuments(participationDocuments(previousContacts)));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -114,7 +117,7 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
   return code.slice(header.length);
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
-  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v9.html','utf8').replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v10.html','utf8').replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

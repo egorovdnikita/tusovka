@@ -82,6 +82,12 @@ $post=static function(string $url,string $header)use(&$sent,&$status):int {
 };
 $due=new ReflectionMethod(WebPush::class,'dispatchDue');
 $run=static fn($p,$sign=null)=>$due->invoke($p,$db,time(),$sign??$issue,$post);
+// Завершение встречи больше не создаёт повода для отправки push.
+$starts=$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?');
+$starts->execute([$now-1810,'meeting']);
+$ready();$run($push);
+check(!$issued&&!$sent);
+$starts->execute([$now+600,'meeting']);
 $ready();$run($push);$run($push);
 check($sent===[[$apple,'fixture-header-1']]&&count($issued)===1&&$row()['sent']===$now-300);
 $cache=$base.'/push-auth-apple.cache';

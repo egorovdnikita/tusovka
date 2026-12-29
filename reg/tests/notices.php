@@ -45,7 +45,6 @@ $run=static fn(array $who,string $op='rendezvous',array $extra=[])=>$board->hand
     $extra+['op'=>$op,'id'=>$id,'profileId'=>$who['id']],$who['token']);
 $arrive=static fn(array $who,bool $here=true)=>$run($who,'arrival',['here'=>$here]);
 $join=static fn(array $who,bool $on=true,bool $public=true)=>$run($who,'interest',['liked'=>$on,'participate'=>$public]);
-$survey=static fn(array $who,string $outcome='met',bool $again=true)=>$run($who,'feedback',['outcome'=>$outcome,'again'=>$again]);
 
 $notices=static fn($who)=>$board->handle(['op'=>'notices','profileId'=>$who['id']],$who['token']);
 $kinds=static fn($who)=>array_column($notices($who)['items'],'kind');
@@ -68,11 +67,9 @@ denied(400,fn()=>$read($seen+300));
 $join($member,false);
 check(!$kinds($member));
 $join($member);
-$when(-1810);
-check($kinds($member)===['feedback']&&!$kinds($outsider));
-$survey($member);
-check(!$kinds($member));
-check($kinds($host)===['feedback']);
+// По истечении 30 минут не предлагаем опрос и не оставляем прежние события встречи.
+$when(-1800);
+check(!$kinds($member)&&!$kinds($host)&&!$kinds($outsider));
 $when(-90000);
 check(!$kinds($host));
 $when(720);
@@ -88,4 +85,4 @@ if ($delivery) {
 check(WebPush::host('https://fcm.googleapis.com/fcm/send/fixture-only-subscription')==='fcm.googleapis.com');
 foreach (['http://example.com','https://example.com/endpoint','https://fcm.googleapis.com/other/fake-subscription',null] as $url)
     denied(400,fn()=>WebPush::host($url));
-echo "Уведомления, доступ после отказа, отмена, опрос, отключённый push и разрешённые службы проверены\n";
+echo "Уведомления, доступ после отказа, отмена, отсутствие опроса, отключённый push и разрешённые службы проверены\n";
