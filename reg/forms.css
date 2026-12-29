@@ -215,7 +215,7 @@
   --field-height:var(--control-height);
   --auth-top:calc(var(--size-80) + var(--size-6));
   display:grid;grid-template-columns:minmax(0,1fr);
-  grid-template-rows:minmax(min-content,var(--auth-top)) var(--control-height) minmax(min-content,1fr);
+  grid-template-rows:minmax(min-content,var(--auth-top)) var(--control-height) minmax(var(--size-40),1fr);
   gap:var(--spacing-xs);padding-bottom:var(--spacing-m);place-items:start center;
 }
 @media(min-width:1024px){
@@ -223,7 +223,12 @@
 }
 .profile-fields[data-login] .email-field{width:100%}
 .login-illustration,.code-recipient{align-self:end}
-.login-illustration{font-size:var(--size-80);line-height:1}
+/* В низком окне сжимаем иллюстрацию и оставляем место для повторного запроса кода. */
+.login-illustration{
+  contain:size;width:var(--size-80);height:100%;min-height:var(--size-40);max-height:var(--size-80);
+  font-size:var(--size-80);line-height:1;
+}
+.login-illustration .fluent-emoji{height:100%}
 
 /* Код заполняется одним нативным полем без ограничения на формат вставки. */
 .code-recipient{
