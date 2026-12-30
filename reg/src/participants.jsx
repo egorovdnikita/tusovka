@@ -27,7 +27,7 @@ export function ParticipantList({item,user,reload,past}){
   const ownerKey=[item.id,user?.id].join(':');
   const organizer=!!(user?.id&&item.mine&&!item.hidden);
   const manage=organizer&&item.canRevokeContacts;
-  const eligible=!!user?.id&&!past&&!item.hidden&&(organizer||(item.liked&&item.participating===true));
+  const eligible=!!user?.id&&!past&&!item.hidden&&(organizer||(item.liked&&item.participating===true&&!!item.author?.publicId));
   const key=[ownerKey,item.interest,item.liked,manage,eligible].join(':');
   const page=view?.key===key?view:null;
   const error=failed===key;
@@ -52,7 +52,8 @@ export function ParticipantList({item,user,reload,past}){
       const cursor=more?page?.next:null;
       const data=await api.participants(item.id,cursor??undefined,task.signal);
       if(task.signal.aborted)return;
-      if(data.interest!==item.interest||data.liked!==item.liked)reload?.();
+      if(data.interest!==item.interest||data.liked!==item.liked||
+        (item.interest>0&&eligible!==(data.participantPhotos===true)))reload?.();
       let result=participantPage(cursor==null?null:page,data);
       // Обновляем и уже пролистанные страницы, чтобы не оставлять заменённые фото.
       const depth=more?0:(current.current?.members.length||0);
@@ -114,7 +115,7 @@ export function ParticipantList({item,user,reload,past}){
     <div className="contact-controls">
       <h3 id="member-title">{participantTitle(page,error)}</h3>
     </div>
-    {page?.members.length>0&&<ul>{page.members.map(person=>
+    {eligible&&page?.photos&&page.members.length>0&&<ul>{page.members.map(person=>
       <ParticipantRow key={person.publicId} person={person} photoMeeting={eligible&&page.photos?item.id:null}>
         {organizer&&!past&&person.blockId&&(person.blocked?
           <Button size="xs" family="neutral" appearance="ghost" className="contact-restore"
@@ -123,7 +124,7 @@ export function ParticipantList({item,user,reload,past}){
           icon={<Glyph name="trash" size={24}/>} aria-haspopup="dialog" aria-label={'Закрыть доступ · '+person.name}
           onClick={()=>select({key,member:person.blockId})}/>)}
       </ParticipantRow>)}</ul>}
-    {page?.anonymous>0&&<p>Без публичного профиля · {page.anonymous}</p>}
+    {eligible&&page?.photos&&page.anonymous>0&&<p>Анонимные отклики · {page.anonymous}</p>}
     {status&&<p className="participant-status" role={error?'alert':'status'}>
       <FluentEmoji symbol={error?'📡':page?'👋':'⏳'}/>{status}
     </p>}
@@ -135,7 +136,7 @@ export function ParticipantList({item,user,reload,past}){
   </section>;
 }
 
-// Только доступные на сервере публичные поля и активные карточки.
+// Только общие активные встречи. При потере доступа сбрасываем данные автора.
 // Переход к автору доступен из шапки его встречи.
 export function PublicProfile({profileKey,items=[],go,now,user}){
   const [state,setState]=useState({});
@@ -145,16 +146,16 @@ export function PublicProfile({profileKey,items=[],go,now,user}){
     const controller=new AbortController();
     const {signal}=controller;
     setState({});
-    let fetching=false;
+    let request=0;
     async function load(){
-      if(fetching||document.hidden)return;
-      fetching=true;
+      const turn=++request;
+      if(document.hidden){setState({});return;}
       try{
         const person=await api.publicProfile(profileKey,signal);
-        if(!signal.aborted)setState({person});
+        if(!signal.aborted&&turn===request)setState({person});
       }catch(e){
-        if(!signal.aborted)setState({error:true,missing:e.status===404});
-      }finally{fetching=false;}
+        if(!signal.aborted&&turn===request)setState({error:true,missing:e.status===404});
+      }
     }
     load();
     document.addEventListener('visibilitychange',load);
@@ -165,12 +166,12 @@ export function PublicProfile({profileKey,items=[],go,now,user}){
       controller.abort();
     };
   },[profileKey,user?.id,attempt]);
-  if(state.error)return <section className="profile-body pending-profile">
-    <EmptyState title={state.missing?'Профиль недоступен':'Нет ответа от сервера'} emoji={state.missing?'👤':'📡'}/>
-    {!state.missing&&<ActionBar><Button family="neutral" fullWidth onClick={()=>retry(n=>n+1)}>Повторить</Button></ActionBar>}
+  const events=items.filter(m=>m.author?.publicId===profileKey&&m.listed&&!m.hidden&&!ended(m,now));
+  if(state.error||(state.person&&!events.length))return <section className="profile-body pending-profile">
+    <EmptyState title={state.missing||!events.length?'Профиль недоступен':'Нет ответа от сервера'} emoji={state.missing?'👤':'📡'}/>
+    {state.error&&!state.missing&&<ActionBar><Button family="neutral" fullWidth onClick={()=>retry(n=>n+1)}>Повторить</Button></ActionBar>}
   </section>;
   if(state.person?.publicId!==profileKey)return <Loader/>;
-  const events=items.filter(m=>m.author?.publicId===profileKey&&m.listed&&!m.hidden&&!ended(m,now));
   return <section className="profile-body public-profile">
     <div className="profile-content form-scroll">
       <div className="profile-summary">

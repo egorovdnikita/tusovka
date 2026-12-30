@@ -66,7 +66,7 @@ $draft=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','profileI
     'avatar'=>base64_encode(str_repeat('b',96*96*3))];
 denied(401,fn()=>$call('/board.php',$draft,$other['token']));
 $m=$call('/board.php',$draft,$token);
-check($m['mine']&&$m['photo']&&$m['hasAvatar']);
+check($m['mine']&&$m['photo']&&!$m['hasAvatar']);
 check($call('/board.php',$draft,$token)['id']===$m['id']);
 foreach([['op'=>'interest','liked'=>true],['op'=>'report','reason'=>'Другое']] as $op){
     $payload=$op+['id'=>$m['id'],'profileId'=>$uid];

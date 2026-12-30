@@ -17,16 +17,14 @@ export async function meetingPNG(item,canvas,signal){
   const url=meetingLink(item,location.href);
   const css=getComputedStyle(document.documentElement);
   const rounded=css.getPropertyValue('--rounded').trim()||'system-ui';
-  const verified=css.getPropertyValue('--verified').trim()||'#4e93f8';
   const letter=new Image();
   letter.src=loveLetter;
-  const [cover,avatar]=await Promise.all([
+  const [cover]=await Promise.all([
     item.photo?api.cover(item,signal).then(decode):null,
-    item.hasAvatar?api.avatar(item,signal).then(decode):null,
     letter.decode(),document.fonts.load('700 24px '+rounded,item.title+item.place)
   ]);
   signal.throwIfAborted();
-  drawInvitation(canvas,item,url,{cover,avatar,letter,rounded,verified,tint:emojiTint(item.author.emoji)});
+  drawInvitation(canvas,item,url,{cover,letter,rounded,tint:emojiTint('🎉')});
   const blob=await new Promise((resolve,reject)=>canvas.toBlob(
     png=>png?resolve(png):reject(Error('PNG')),'image/png'));
   signal.throwIfAborted();

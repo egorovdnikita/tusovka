@@ -22,7 +22,7 @@ trait MeetingContacts {
             WHERE meeting_id=? AND owner_id=?',$meeting,$owner)->fetch(PDO::FETCH_ASSOC):null;
         $grant=$this->contactGrant($owner,$data);
         if (!$row||!$grant) return !$row&&!$grant;
-        return $row['consent']===Accounts::CONTACTS&&$this->accounts->readSharedContacts($row)===$grant['fields'];
+        return in_array($row['consent'],[Accounts::CONTACTS,Accounts::PRIOR_CONTACTS],true)&&$this->accounts->readSharedContacts($row)===$grant['fields'];
     }
 
     // В ленту и карточку попадает только признак доступа. Скрытие и жалоба
@@ -30,21 +30,20 @@ trait MeetingContacts {
     private function contactAccess(string $viewer,array &$args):string {
         if (!$viewer||!$this->accounts->telegramAvailable()||!$this->hasTable('tvs_telegram_links')||!$this->hasTable('tvs_meeting_contacts')||
             !$this->hasTable('tvs_board_participants')) return '0';
-        $args[]=$viewer;
-        // Ручные контакты и согласия прежних редакций не дают доступа.
-        $args[]=Accounts::CONTACTS;
+        // Сохраняем только проверенные привязки с прежней и текущей версией условий.
+        array_push($args,Accounts::CONTACTS,Accounts::PRIOR_CONTACTS,$viewer,Accounts::CONTACTS,Accounts::PRIOR_CONTACTS);
         return 'EXISTS(SELECT 1 FROM tvs_meeting_contacts c
-            JOIN tvs_telegram_links l ON l.user_id=c.owner_id AND l.identity=c.tg_tag AND l.consent=c.consent
+            JOIN tvs_telegram_links l ON l.user_id=c.owner_id AND l.identity=c.tg_tag AND l.consent IN (?,?)
             JOIN tvs_board_participants p ON p.meeting_id=c.meeting_id
             JOIN tvs_board_reactions r ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
             WHERE c.meeting_id=m.id AND c.owner_id=m.owner_id AND p.member_id=? AND p.member_id<>m.owner_id
-            AND c.consent=? AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
+            AND c.consent IN (?,?) AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b
                 WHERE b.owner_id=m.owner_id AND b.member_id=p.member_id)
             AND NOT EXISTS(SELECT 1 FROM tvs_board_reports t WHERE t.meeting_id=m.id AND t.member_id=p.member_id))';
     }
     private function canRevokeContacts(string $viewer,string $meeting):bool {
         return $this->hasTable('tvs_meeting_contacts')&&(bool)$this->query(
-            'SELECT 1 FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent=?',$meeting,$viewer,Accounts::CONTACTS)->fetchColumn();
+            'SELECT 1 FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent IN (?,?)',$meeting,$viewer,Accounts::CONTACTS,Accounts::PRIOR_CONTACTS)->fetchColumn();
     }
     private function purgeClosedContacts():void {
         $this->accounts->cleanContacts(time());
@@ -68,8 +67,8 @@ trait MeetingContacts {
         if (empty($item['canContact'])) throw new ApiError(403,'forbidden');
         $now=time();
         $row=$this->query('SELECT c.*,m.starts FROM tvs_meeting_contacts c JOIN tvs_board_meetings m
-            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent=?',
-            $id,$now-1800,Accounts::CONTACTS)->fetch(PDO::FETCH_ASSOC);
+            ON m.id=c.meeting_id AND m.owner_id=c.owner_id WHERE m.id=? AND m.starts>? AND c.consent IN (?,?)',
+            $id,$now-1800,Accounts::CONTACTS,Accounts::PRIOR_CONTACTS)->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new ApiError(404,'missing');
         return $row;
     }
@@ -103,7 +102,7 @@ trait MeetingContacts {
         if (!$grant) throw new ApiError(422,'consent');
         // Без действующего согласия прежние ручные записи не используются.
         if ($this->hasTable('tvs_meeting_contacts'))
-            $this->query('DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent<>?',$id,$viewer,Accounts::CONTACTS);
+            $this->query('DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent NOT IN (?,?)',$id,$viewer,Accounts::CONTACTS,Accounts::PRIOR_CONTACTS);
         $this->storeContactGrant($viewer,$id,$grant,time(),$token);
         return ['shared'=>true];
     }
@@ -126,8 +125,7 @@ trait MeetingContacts {
         if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][0-9a-f]{64}$/D',$key,$m))
             throw new ApiError(400,'fields');
         $restore=$data['op']==='unblockContacts';
-        if (!$this->accounts->contactsEnabled||!$this->hasTable('tvs_board_participants')||
-            (!$restore&&!$this->canRevokeContacts($viewer,$id)&&$this->storedDirections($id)===self::EMPTY_DIRECTIONS))
+        if (!$this->accounts->contactsEnabled||!$this->hasTable('tvs_board_participants'))
             throw new ApiError(404,'missing');
         $member=$this->query('SELECT p.member_id FROM tvs_board_participants p JOIN tvs_board_meetings m
             ON m.id=p.meeting_id WHERE p.meeting_id=? AND p.position=? AND m.starts>?',$id,$m[1],time()-1800)->fetchColumn();

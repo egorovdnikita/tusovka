@@ -54,7 +54,10 @@ $join=['op'=>'interest','id'=>$id,'liked'=>true,'profileId'=>$guestId,'participa
 $leave=['liked'=>false]+$join;
 $public=fn($key)=>$board->handle(['op'=>'publicProfile','publicId'=>$key],'');
 $guestKey=$accounts->publicId($guestId);
-$organizer=$public($card['author']['publicId']);
+$getAuthor=fn($key,$who)=>$board->handle(['op'=>'publicProfile','publicId'=>$key],$who['token']);
+denied(404,fn()=>$public($card['author']['publicId']));
+denied(404,fn()=>$getAuthor($card['author']['publicId'],$guest));
+$organizer=$getAuthor($card['author']['publicId'],$host);
 check($organizer['name']==='Организатор'&&$organizer['publicId']===$accounts->publicId($hostId));
 check($card['theme']===null&&$board->handle($members,'')['participants']===[]);
 denied(400,fn()=>$public($hostId));
@@ -73,7 +76,7 @@ $legacy=$join;
 unset($legacy['participate']);
 $board->handle($legacy,$guest['token']);
 $page=$board->handle($members,$guest['token']);
-check($page['liked']&&$page['interest']===1&&$page['anonymous']===1&&!$page['participants']);
+check($page['liked']&&$page['interest']===1&&$page['anonymous']===0&&!$page['participants']);
 denied(404,fn()=>$public($guestKey));
 denied(403,fn()=>$board->handle($read,$guest['token']));
 // Публичное участие по явному действию не удваивает старую запись.
@@ -84,7 +87,13 @@ foreach ([$join,$join] as $request) {
 }
 denied(403,fn()=>$board->handle(['profileId'=>$otherId]+$read,$other['token']));
 denied(403,fn()=>$board->handle(['id'=>$m['id']]+$read,$guest['token']));
-$page=$board->handle($members,'');
+foreach (['',$other['token']] as $outside) {
+    $summary=$board->handle($members,$outside);
+    check($summary['interest']===1&&$summary['participants']===[]&&$summary['next']===null);
+    check($board->handle($detail,$outside)['author']===['name'=>'Организатор','emoji'=>'📋']);
+}
+check($getAuthor($organizer['publicId'],$guest)['name']==='Организатор');
+$page=$board->handle($members,$host['token']);
 check($page['interest']===1&&!$page['liked']&&!$page['anonymous']&&count($page['participants'])===1);
 $person=$page['participants'][0];
 check($person===['publicId'=>'row-1','name'=>str_repeat('Я',40),'emoji'=>'📋','mine'=>false]);
@@ -95,7 +104,7 @@ denied(404,fn()=>$public($guestKey));
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
 confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
     'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0],$box);
-$private=$board->handle($members,'')['participants'][0];
+$private=$board->handle($members,$host['token'])['participants'][0];
 check($private['name']==='Новое имя'&&!isset($private['avatarMeeting']));
 foreach ([$card,$organizer,$board->handle($members,''),$board->handle(['op'=>'list'],''),
     $board->handle($detail,$host['token']),$board->handle($detail,$guest['token']),$board->handle($detail,'')] as $payload) {
@@ -125,22 +134,47 @@ denied(404,fn()=>$board->handle($hostPhoto,$second['token']));
 denied(400,fn()=>$board->handle(['photoKey'=>$guestKey]+$hostPhoto,$host['token']));
 foreach(['',$other['token']] as $token){
     $anonymousPage=$board->handle($members,$token);
-    check(!isset($anonymousPage['participantPhotos'])&&$anonymousPage['participants']===[$private]);
+    check(!isset($anonymousPage['participantPhotos'])&&$anonymousPage['participants']===[]);
 }
+// Имя и фото организатора также принадлежат только общей встрече.
+$hostChange=['school'=>'svfu','name'=>'Только для встречи','syncPhoto'=>true,'profilePhoto'=>$picture,
+    'photoPrivacy'=>Accounts::PRIVACY,'avatarConsent'=>Accounts::AVATAR];
+confirmedEdit($accounts,$db,$host,mailbox('host'),['photoRevision'=>0]+$hostChange,$box);
+$inside=$board->handle($detail,$guest['token']);
+check($inside['author']['name']==='Только для встречи'&&$inside['hasAvatar']);
+$hostKey=$inside['author']['publicId'];
+$portrait=$photoRequest($inside['author']['photoKey']);
+check($board->handle($portrait,$guest['token'])===$expectedPhoto);
+check($getAuthor($hostKey,$guest)['photoKey']===$portrait['photoKey']);
+foreach (['',$other['token'],$guest['token']] as $outside) {
+    $separate=$board->handle(['id'=>$m['id']]+$detail,$outside);
+    check(!$separate['hasAvatar']&&$separate['author']===['name'=>'Организатор','emoji'=>'📋']);
+    denied(404,fn()=>$board->handle(['op'=>'avatar','id'=>$id],$outside));
+}
+denied(401,fn()=>$board->handle($portrait,''));
+denied(403,fn()=>$board->handle($portrait,$other['token']));
+denied(403,fn()=>$board->handle(['id'=>$m['id']]+$portrait,$guest['token']));
+denied(404,fn()=>$public($hostKey));
+denied(404,fn()=>$getAuthor($hostKey,$other));
 $otherJoin=['profileId'=>$otherId]+$join;
 $otherLeave=['liked'=>false]+$otherJoin;
 $board->handle(['profileId'=>$otherId]+$legacy,$other['token']);
-check($board->handle($members,$other['token'])['participants']===[$private]);
+check($board->handle($members,$other['token'])['participants']===[]);
 denied(403,fn()=>$board->handle($hostPhoto,$other['token']));
 $board->handle($otherJoin,$other['token']);
 $otherPage=$board->handle($members,$other['token']);
 check($otherPage['participantPhotos']&&!isset($otherPage['participants'][1]['avatarMeeting']));
 $otherPhoto=$photoRequest($otherPage['participants'][1]['photoKey']);
 check(dispatch($accounts,$board,'/board.php',$otherPhoto,$other['token'],'192.0.2.2')===$expectedPhoto);
+$otherPortrait=$photoRequest($board->handle($detail,$other['token'])['author']['photoKey']);
+check($board->handle($otherPortrait,$other['token'])===$expectedPhoto);
+denied(404,fn()=>$board->handle($portrait,$other['token']));
 $accounts->prepareContactBlocks();
 $db->prepare('INSERT INTO tvs_contact_blocks VALUES (?,?,?)')->execute([$hostId,$otherId,time()]);
-check(!isset($board->handle($members,$other['token'])['participantPhotos']));
+check($board->handle($members,$other['token'])['participants']===[]);
 denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
+denied(403,fn()=>$board->handle($otherPortrait,$other['token']));
+denied(404,fn()=>$getAuthor($hostKey,$other));
 $db->prepare('DELETE FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?')->execute([$hostId,$otherId]);
 $db->prepare('UPDATE tvs_age_access SET confirmed_at=NULL WHERE user_id=?')->execute([$otherId]);
 check(!isset($board->handle($members,$other['token'])['participantPhotos']));
@@ -149,14 +183,23 @@ $accounts->confirmAge($other['token'],['profileId'=>$otherId,'adult'=>true,'agre
 check($board->handle($otherPhoto,$other['token'])===$expectedPhoto);
 denied(403,fn()=>$board->handle(['id'=>$m['id']]+$otherPhoto,$other['token']));
 $board->handle($otherLeave,$other['token']);
+denied(404,fn()=>$getAuthor($hostKey,$other));
+denied(403,fn()=>$board->handle($otherPortrait,$other['token']));
+confirmedEdit($accounts,$db,$host,mailbox('host'),['photoRevision'=>1]+$hostChange,$box);
+denied(404,fn()=>$board->handle($portrait,$guest['token']));
+$freshPortrait=$photoRequest($board->handle($detail,$guest['token'])['author']['photoKey']);
+check($freshPortrait!==$portrait);
+confirmedEdit($accounts,$db,$host,mailbox('host'),['school'=>'svfu','name'=>'Только для встречи','syncPhoto'=>false,'photoRevision'=>2],$box);
+denied(404,fn()=>$board->handle($freshPortrait,$guest['token']));
+check(!$board->handle($detail,$guest['token'])['hasAvatar']);
 denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
-check($board->handle($members,$other['token'])['participants']===[$private]);
+check($board->handle($members,$other['token'])['participants']===[]);
 $board->handle(['id'=>$m['id']]+$otherJoin,$other['token']);
 $board->handle($otherJoin,$other['token']);
 $visible=$board->handle(['profileId'=>$guestId,'avatar'=>base64_encode(str_repeat('a',96*96*3))]+$save,$second['token']);
 // Карточка организатора открыта, связь участника с этой карточкой не выдаётся.
 check($visible['author']['publicId']===$guestKey);
-check($public($guestKey)===(['publicId'=>$guestKey]+$private+['avatarMeeting'=>$visible['id']]));
+denied(404,fn()=>$public($guestKey));
 check($board->handle($hostPhoto,$host['token'])===$expectedPhoto);
 $board->handle(['id'=>$visible['id'],'replaceId'=>$id]+$otherJoin,$other['token']);
 denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
@@ -176,7 +219,7 @@ $reschedule->execute([$starts,$id]);
 $reschedule->execute([time()-1800,$visible['id']]);
 check($board->handle($hostPhoto,$host['token'])===$expectedPhoto);
 denied(404,fn()=>$public($guestKey));
-check($board->handle($members,'')['participants'][0]===$private);
+check($board->handle($members,'')['participants']===[]);
 $reschedule->execute([$starts,$visible['id']]);
 // Новая версия фото закрывает старую ссылку, даже если файл выбран повторно.
 confirmedEdit($accounts,$db,$guest,mailbox('member'),['photoRevision'=>2]+$change,$box);
@@ -195,9 +238,9 @@ confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'
     'syncPhoto'=>false,'photoRevision'=>3],$box);
 denied(404,fn()=>$board->handle($newPhoto,$host['token']));
 check($board->handle($members,$host['token'])['participants']===[$private]);
-check($public($guestKey)['avatarMeeting']===$visible['id']);
+denied(404,fn()=>$public($guestKey));
 $board->handle(['op'=>'stop','id'=>$visible['id'],'profileId'=>$guestId],$second['token']);
-check($board->handle($members,'')['participants'][0]===$private);
+check($board->handle($members,'')['participants']===[]);
 denied(404,fn()=>$public($guestKey));
 foreach ([$leave,$leave] as $request) check(!$board->handle($request,$second['token'])['interest']);
 check(!$board->handle($detail,$guest['token'])['liked']);
@@ -236,11 +279,12 @@ if (function_exists('pcntl_fork')&&function_exists('pcntl_waitpid')) {
     $connection=openLive($dir,false);
     (new Board($connection,new Accounts($connection,$key,80,$sender)))->handle($join,$guest['token']);
 }
-check(count($board->handle($members,'')['participants'])===1);
+check(count($board->handle($members,$host['token'])['participants'])===1);
 check($board->handle($read,$guest['token'])===$where);
 $report=['op'=>'report','id'=>$id,'reason'=>'Другое','profileId'=>$guestId];
 $receipt=$board->handle($report,$guest['token']);
 check($receipt['hidden']===true);
+denied(404,fn()=>$getAuthor($hostKey,$guest));
 check(!isset($board->handle($members,$guest['token'])['participantPhotos']));
 check($board->handle($detail,$second['token'])['hidden']&&!$board->handle($detail,$other['token'])['hidden']);
 check($board->handle($detail,'')['interest']===1);
@@ -265,10 +309,11 @@ $withSelf=$board->handle($members,$token);
 check(count($withSelf['participants'])===30&&$withSelf['participants'][0]['mine']);
 $selfNext=$board->handle(['cursor'=>$withSelf['next']]+$members,$token);
 check(count($selfNext['participants'])===5&&!in_array(true,array_column($selfNext['participants'],'mine'),true));
-$first=$board->handle($members,'');
+check($board->handle(['cursor'=>30]+$members,'')['participants']===[]);
+$first=$board->handle($members,$host['token']);
 check($first['interest']===35&&count($first['participants'])===30&&$first['next']===30);
 $board->handle($leave,$guest['token']);
-$last=$board->handle(['cursor'=>$first['next']]+$members,'');
+$last=$board->handle(['cursor'=>$first['next']]+$members,$host['token']);
 check($last['interest']===34&&count($last['participants'])===5&&$last['next']===null);
 check(array_column(array_merge($first['participants'],$last['participants']),'publicId')===
     array_map(fn($position)=>'row-'.$position,range(1,35)));
@@ -282,7 +327,8 @@ denied(404,fn()=>$public($accounts->publicId($who)));
 // Ранее существовавший механизм удаления профиля очищает и новые связи.
 $board->handle(['id'=>$m['id']]+$join,$second['token']);
 $board->handle(['id'=>$m['id']]+$report,$second['token']);
-check($board->handle(['id'=>$m['id']]+$members,'')['participants'][0]===$private);
+check($board->handle(['id'=>$m['id']]+$members,'')['participants']===[]);
+check($board->handle(['id'=>$m['id']]+$members,$host['token'])['participants'][0]===$private);
 denied(404,fn()=>$public($guestKey));
 $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
 $remove=$accounts->requestRemoval(['email'=>mailbox('member'),'profileId'=>$guestId],

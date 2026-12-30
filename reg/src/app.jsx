@@ -63,7 +63,7 @@ function MeetingApp({account}) {
       window.removeEventListener('pointerdown',markPointer,true);
     };
   },[]);
-  const {created,loading,status,reload,accept,updateDetail,forget,revision}=useMeetings();
+  const {created,loading,status,reload,resetViewer,accept,updateDetail,forget,revision}=useMeetings();
   const [prefs,setPrefs]=useState({likes:{},views:{}});
   const viewer=useRef();
   const [requestedStep,setStep]=useState('view');
@@ -103,7 +103,7 @@ function MeetingApp({account}) {
       // В том же кадре может завершиться регистрация. Очистить сообщения
       // прежнего сеанса, сохранив результат для нового владельца.
       setToast(current=>current?.audience===owner?current:null);
-      reload();
+      resetViewer();
       setReports({});
       setReceipt(null);
       if(previous===null&&owner&&account.signedInHere&&intent.current){
@@ -255,7 +255,7 @@ function MeetingApp({account}) {
       verify(null);
       explain('');
     };
-  },[detailId]);
+  },[detailId,owner]);
   const checking=detailId&&verified!==detailId;
   const active=checking?null:selected;
   const author=active&&meetingAuthor(active,account.user);
@@ -518,7 +518,7 @@ function MeetingApp({account}) {
       </PageHeader>
       {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
         {...{account,items,step,setStep,go,newDraft,notify,now,status}}/>}
-      {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
+      {profileKey&&<PublicProfile key={profileKey+':'+owner} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
       {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}

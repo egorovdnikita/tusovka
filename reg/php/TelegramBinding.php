@@ -36,9 +36,10 @@ trait TelegramBinding {
             $this->telegramBadges=[];
             if ($this->telegramExists()) {
                 $rows=$this->query('SELECT user_id,saved,meeting_id FROM tvs_telegram_links l
-                    LEFT JOIN tvs_meeting_contacts c ON l.saved=0 AND c.owner_id=l.user_id AND c.tg_tag=l.identity AND c.consent=l.consent
+                    LEFT JOIN tvs_meeting_contacts c ON l.saved=0 AND c.owner_id=l.user_id AND c.tg_tag=l.identity AND c.consent IN (?,?)
                     LEFT JOIN tvs_board_meetings m ON m.id=c.meeting_id
-                    WHERE l.consent=? AND (l.saved=1 OR m.starts>?)',self::CONTACTS,time()-1800);
+                    WHERE l.consent IN (?,?) AND (l.saved=1 OR m.starts>?)',
+                    self::CONTACTS,self::PRIOR_CONTACTS,self::CONTACTS,self::PRIOR_CONTACTS,time()-1800);
                 foreach ($rows as $row) $this->telegramBadges[$row['user_id']][$row['saved']?'profile':$row['meeting_id']]=true;
             }
         }
@@ -167,8 +168,8 @@ trait TelegramBinding {
         if ($this->bot->pilot) {
             if (!$this->telegramExists()) return;
             $link=$this->query('SELECT l.user_id,l.sealed FROM tvs_telegram_links l
-                JOIN tvs_email_users u ON u.id=l.user_id WHERE l.saved=1 AND l.consent=? AND u.email_hash=?',
-                self::CONTACTS,$this->digest('email',$this->operator))->fetch(PDO::FETCH_ASSOC);
+                JOIN tvs_email_users u ON u.id=l.user_id WHERE l.saved=1 AND l.consent IN (?,?) AND u.email_hash=?',
+                self::CONTACTS,self::PRIOR_CONTACTS,$this->digest('email',$this->operator))->fetch(PDO::FETCH_ASSOC);
             if (!$link) return;
             $chat=$this->openTelegram($link['sealed'],'telegram:'.$link['user_id'])['chat'];
         }
@@ -215,8 +216,8 @@ trait TelegramBinding {
         if (!is_int($id)||$id<0||!is_int($date)||$date<=$now-300||$date>$now+30) return;
         if ($this->bot->pilot&&($this->operator===''||!$this->telegramExists()||
             !$this->query('SELECT 1 FROM tvs_telegram_links l JOIN tvs_email_users u ON u.id=l.user_id
-                WHERE l.identity=? AND l.saved=1 AND l.consent=? AND u.email_hash=?',
-                $this->digest('telegram-id',(string)$chat),self::CONTACTS,$this->digest('email',$this->operator))->fetchColumn())) return;
+                WHERE l.identity=? AND l.saved=1 AND l.consent IN (?,?) AND u.email_hash=?',
+                $this->digest('telegram-id',(string)$chat),self::CONTACTS,self::PRIOR_CONTACTS,$this->digest('email',$this->operator))->fetchColumn())) return;
         try {
             // Ответ не создаёт попытку привязки. Сетевой повтор одной команды не отправляет её второй раз.
             $this->takeLimit($this->digest('telegram-guide-update',(string)$id),1,360);
@@ -240,7 +241,7 @@ trait TelegramBinding {
     }
     private function telegramLink(string $owner):?array {
         if (!$this->telegramExists()) return null;
-        return $this->query('SELECT * FROM tvs_telegram_links WHERE user_id=? AND consent=?',$owner,self::CONTACTS)->fetch(PDO::FETCH_ASSOC)?:null;
+        return $this->query('SELECT * FROM tvs_telegram_links WHERE user_id=? AND consent IN (?,?)',$owner,self::CONTACTS,self::PRIOR_CONTACTS)->fetch(PDO::FETCH_ASSOC)?:null;
     }
     // Только в памяти до конца транзакции. В ответ сайта и в БД адрес доставки не добавляется.
     private ?array $telegramReceipt=null;
@@ -263,7 +264,7 @@ trait TelegramBinding {
         [$tag,$handle]=$this->telegramUnique($owner,$who);
         if ($link&&($link['identity']!==$tag||$link['handle']!==$handle)) {
             if (!$editing) throw new ApiError(409,'contactsChanged');
-            $this->query('DELETE FROM tvs_meeting_contacts WHERE owner_id=? AND consent=?',$owner,self::CONTACTS);
+            $this->query('DELETE FROM tvs_meeting_contacts WHERE owner_id=? AND consent IN (?,?)',$owner,self::CONTACTS,self::PRIOR_CONTACTS);
         }
         $this->query('DELETE FROM tvs_telegram_challenges WHERE challenge=?',$row['challenge']);
         $saved=$save||!empty($link['saved']);
@@ -278,7 +279,7 @@ trait TelegramBinding {
     }
     private function unlinkTelegram(string $owner):void {
         if (!$this->telegramExists()) return;
-        $this->query('DELETE FROM tvs_meeting_contacts WHERE owner_id=? AND consent=?',$owner,self::CONTACTS);
+        $this->query('DELETE FROM tvs_meeting_contacts WHERE owner_id=? AND consent IN (?,?)',$owner,self::CONTACTS,self::PRIOR_CONTACTS);
         $this->query('DELETE FROM tvs_telegram_links WHERE user_id=?',$owner);
         $this->query('DELETE FROM tvs_telegram_challenges WHERE owner_id=?',$owner);
         $this->telegramBadges=null;

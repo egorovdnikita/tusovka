@@ -71,7 +71,7 @@ trait Moderation {
         }
         $order=$ascending?'ASC':'DESC';
         $rows=$this->query("SELECT r.id,r.reason,r.created,r.meeting_id,m.starts,m.title,m.place,
-            m.cover IS NOT NULL AS photo,m.avatar IS NOT NULL AS avatar,u.name,u.emoji,d.verdict,d.decided
+            m.cover IS NOT NULL AS photo,u.name,u.emoji,d.verdict,d.decided
             FROM tvs_board_reports r JOIN tvs_board_meetings m ON m.id=r.meeting_id
             LEFT JOIN tvs_email_users u ON u.id=m.owner_id
             LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
@@ -85,7 +85,7 @@ trait Moderation {
             if ($active) {
                 $row['title']=$r['title'];
                 if (!$history) $row+=['place'=>$r['place'],'starts'=>$r['starts'],'photo'=>(bool)$r['photo'],
-                    'avatar'=>(bool)$r['avatar'],'author'=>['name'=>$r['name'],'emoji'=>$r['emoji']]];
+                    'author'=>['name'=>$r['name'],'emoji'=>$r['emoji']]];
             }
             if (!$history) $row['meeting']=$r['meeting_id'];
             $items[]=$row;

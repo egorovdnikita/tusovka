@@ -43,7 +43,7 @@ function Report({row,choose}){
     <div className="case-meta"><span>Жалоба №{row.id}</span><time>{stamp(row.created)}</time></div>
     <h3>{row.reason}</h3>
     {row.author&&<div className="case-author">
-      <Avatar person={{...row.author,avatarMeeting:row.avatar?row.meeting:null,version:1}}/>
+      <Avatar person={row.author}/>
       <span>{row.author.name}</span>
     </div>}
     {row.photo&&<Cover item={item}/>}

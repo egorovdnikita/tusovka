@@ -227,9 +227,8 @@ function ContactFields({account,owner,draft,saved,change,form,meeting,disabled,a
     {form.consent&&checked&&<TelegramConsent name={meeting?'meeting-contacts':'profile-contacts'}
       title={meeting?'Показать Telegram участникам':'Сохранить Telegram в профиле'}
       checked={!!draft.confirmed} disabled={disabled} required onChange={event=>change({confirmed:event.target.checked})}>
-      {!meeting?'Галочка будет видна в профиле и на встречах.':
-        fromProfile||draft.saveTelegram?'До конца встречи. Галочка будет видна всем.':
-          'До конца встречи. Галочка видна только в этой встрече.'}
+      {!meeting?'Галочка видна в профиле и внутри общих встреч.':
+        'До конца встречи. Галочка видна внутри встречи.'}
     </TelegramConsent>}
   </div>;
 }

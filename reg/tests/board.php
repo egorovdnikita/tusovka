@@ -78,8 +78,7 @@ $exported=$b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['mee
 check($exported['district']===null&&$exported['point']===null);
 $id=$m['id'];
 foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'agatu'],['district'=>'center'],['point'=>$pin],
-    ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))],
-    ['avatar'=>base64_encode(str_repeat('a',96*96*3))]] as $change) {
+    ['date'=>gmdate('Y-m-d',$now+2*86400)],['pixels'=>base64_encode(str_repeat('p',256*256*3))]] as $change) {
     $conflict=$b->handle($change+$draft,$token);
     check($conflict===($m+['draftConflict'=>true]));
 }
@@ -95,8 +94,8 @@ foreach([true,true,false] as $want){
 check((int)$b->handle(['op'=>'report','id'=>$id,'reason'=>'Другое','profileId'=>$r['user']['id']],$token)['id']===1);
 $p=base64_encode(str_repeat("a",256*256*3));$f=base64_encode(str_repeat("b",96*96*3));
 $m2=$b->handle(['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','pixels'=>$p,'avatar'=>$f]+$draft,$token);
-check($m2['photo']&&$m2['hasAvatar']&&$b->handle(['op'=>'cover','id'=>$m2['id']],'')['pixels']===$p);
-check($b->handle(['op'=>'avatar','id'=>$m2['id']],'')['pixels']===$f);
+check($m2['photo']&&!$m2['hasAvatar']&&$b->handle(['op'=>'cover','id'=>$m2['id']],'')['pixels']===$p);
+deny(404,fn()=>$b->handle(['op'=>'avatar','id'=>$m2['id']],''));
 $store->exec('UPDATE tvs_board_meetings SET starts='.(time()-1770));
 check(count($b->handle(['op'=>'list'],''))===2);
 $store->exec('UPDATE tvs_board_meetings SET starts='.(time()-1800));

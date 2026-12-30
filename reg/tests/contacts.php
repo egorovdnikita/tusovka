@@ -118,6 +118,15 @@ $leave($visitor,$private);
 $join($visitor,$private);
 denied(403,fn()=>$directions($visitor,$private));
 $leave($visitor,$private);
+// Защита профилей работает и без адресных уточнений и привязки Telegram.
+$plain=$save($host,94,['room'=>'']);
+$join($viewer,$plain);
+check(!$plain['hasDirections']&&!$plain['canRevokeContacts']&&isset($get($viewer,$plain)['author']['publicId']));
+$limit=['op'=>'blockContacts','id'=>$plain['id'],'member'=>$people($host,$plain)[0]['blockId']];
+check($operation($host,$limit)['blocked']&&$people($viewer,$plain)===[]&&!isset($get($viewer,$plain)['author']['publicId']));
+check($operation($host,['op'=>'unblockContacts','member'=>$people($host,$plain)[0]['blockId']]+$limit)['unblocked']);
+check(count($people($viewer,$plain))===1&&isset($get($viewer,$plain)['author']['publicId']));
+$leave($viewer,$plain);
 $viewerEdit=$edit($viewer,'viewer',$proof($viewer,'test_contact_viewer'));
 check($viewerEdit['user']['telegramVerified']===true);
 absent($viewerEdit['user']);
@@ -187,7 +196,7 @@ check($current['telegram']===$tg&&is_string($current['revision']));
 check($card['author']['telegramVerified']===true&&$accounts->current($host['token'])['user']['telegramVerified']===true);
 check($save($host,5,$grant)===$card&&$own($host)===$current);
 // Галочка профиля не даёт разрешения на раскрытие контакта в другой встрече.
-check($get([],$private)['author']['telegramVerified']===true&&!$get($host,$private)['canRevokeContacts']);
+check(!isset($get([],$private)['author']['telegramVerified'])&&!$get($host,$private)['canRevokeContacts']);
 $saved=$values($tg,$current['revision']);
 $another=$save($host,6,$saved);
 check($own($host)===$current);
@@ -209,8 +218,22 @@ check($own($prior)===$blank&&$own($other)===$blank);
 // Разовая привязка не даёт отметки в профиле или на других встречах автора.
 check($second['author']['telegramVerified']===true&&!isset($get([],$old)['author']['telegramVerified']));
 check(!isset($accounts->current($prior['token'])['user']['telegramVerified']));
-$profile=static fn($card)=>$board->handle(['op'=>'publicProfile','publicId'=>$card['author']['publicId']],'');
-check($profile($card)['telegramVerified']===true&&!isset($profile($second)['telegramVerified']));
+$profile=static fn($card,$session=[])=>$board->handle(['op'=>'publicProfile','publicId'=>$card['author']['publicId']],$session['token']??'');
+denied(404,fn()=>$profile($card));
+denied(404,fn()=>$profile($second));
+check(!isset($profile($second,$prior)['telegramVerified']));
+// Моделируем реально сохранённую привязку и разрешение по предыдущей редакции.
+$legacyOwner=$host['user']['id'];
+$seal=new ReflectionMethod($accounts,'sealContacts');
+$priorConsent=Accounts::PRIOR_CONTACTS;
+check($priorConsent!==Accounts::CONTACTS);
+$db->prepare('UPDATE tvs_private_contacts SET sealed=?,consent=? WHERE user_id=?')->execute([
+    $seal->invoke($accounts,['telegram'=>$tg],'profile:'.$legacyOwner.':'.$current['revision'].':'.$priorConsent),$priorConsent,$legacyOwner]);
+$db->prepare('UPDATE tvs_telegram_links SET consent=? WHERE user_id=?')->execute([$priorConsent,$legacyOwner]);
+$db->prepare('UPDATE tvs_meeting_contacts SET sealed=?,consent=? WHERE meeting_id=?')->execute([
+    $seal->invoke($accounts,['telegram'=>$tg],'meeting:'.$legacyOwner.':'.$card['id'].':'.$priorConsent),$priorConsent,$card['id']]);
+$accounts->resetTelegramBadges();
+check($own($host)===$current&&$profile($card,$host)['telegramVerified']);
 $export=static fn($who)=>$board->handle(['op'=>'export','profileId'=>$who['user']['id']],$who['token'])['profile'];
 $copies=$export($host);
 check($copies['contacts']===$current&&count($copies['shared'])===2);
@@ -239,9 +262,10 @@ $joined=$join($member,$card);
 $midnight=static fn()=>(new DateTimeImmutable('today',new DateTimeZone('Asia/Yakutsk')))->getTimestamp();
 $readDay=$midnight();
 $access($device,$card,$tg);
+check($profile($card,$device)['telegramVerified']);
 denied(409,fn()=>$operation($other,['op'=>'contacts','id'=>$card['id'],'profileId'=>$member['user']['id']]));
 denied(403,fn()=>$oldBoard->handle(['op'=>'contacts','id'=>$card['id'],'profileId'=>$member['user']['id']],$member['token']));
-foreach ([$joined,$card,$another,$profile($card)] as $result)
+foreach ([$joined,$card,$another,$profile($card,$host)] as $result)
     absent($result);
 foreach ([[],$member,$host] as $who) {
     absent($get($who,$card));
@@ -299,7 +323,7 @@ denied(403,fn()=>$directions($member,$third));
 $join($viewer,$card);
 $rows=$people($host,$card);
 check(count($rows)===1&&isset($rows[0]['blockId'])&&!$rows[0]['blocked']);
-check($rows[0]['telegramVerified']===true&&$people([],$card)[0]['telegramVerified']===true);
+check($rows[0]['telegramVerified']===true&&$people([],$card)===[]);
 absent($rows);
 check(!isset($people([],$card)[0]['blockId'])&&!isset($people($viewer,$card)[0]['blockId']));
 $block=['op'=>'blockContacts','id'=>$card['id'],'member'=>$rows[0]['blockId']];
@@ -388,7 +412,7 @@ $join($viewer,$revised);
 $access($viewer,$revised,$alternate);
 $cleared=$edit($host,'host',['contactTelegram'=>'','contactRevision'=>$changed['contacts']['revision']]);
 check($cleared['contacts']['telegram']===''&&!isset($cleared['user']['telegramVerified']));
-check(!isset($get([],$revised)['author']['telegramVerified'])&&!isset($profile($card)['telegramVerified']));
+check(!isset($get([],$revised)['author']['telegramVerified'])&&!isset($profile($card,$host)['telegramVerified']));
 $noAccess($viewer,$revised);
 denied(409,fn()=>$save($host,10,$values($tg)));
 $leave($viewer,$card);
@@ -442,7 +466,7 @@ foreach ([8=>Accounts::V8_CONTACTS,9=>Accounts::V9_CONTACTS] as $version=>$conse
     $db->prepare('INSERT INTO tvs_meeting_contacts(meeting_id,owner_id,sealed,consent,accepted) VALUES(?,?,?,?,?)')
         ->execute([$oldMeeting['id'],$owner,$sealOld('meeting:'.$owner.':'.$oldMeeting['id']),$consent,time()]);
     check($own($organizer)===$blank&&!isset($get([],$oldMeeting)['author']['telegramVerified']));
-    check(!isset($profile($oldMeeting)['telegramVerified']));
+    denied(404,fn()=>$profile($oldMeeting));
     $archive=$export($organizer);
     check($archive['contacts']===$blank&&$archive['previousContacts']===$oldFields);
     check(count($archive['shared'])===1&&$archive['shared'][0]['consent']===$consent);

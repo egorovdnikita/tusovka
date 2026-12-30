@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 // Контакты для связи не подтверждают личность. Вход по-прежнему только по почте.
 trait PhoneBinding {
+    // Редакция 17 сужает аудиторию галочки. Ручные контакты версий 8 и 9 не открываем.
+    public const PRIOR_CONTACTS='__V16_CONTACTS__';
     public const CONTACTS='__CONTACTS_VERSION__';
     public const V8_CONTACTS='__V8_CONTACTS__';
     public const V9_CONTACTS='__V9_CONTACTS__';
@@ -83,13 +85,13 @@ trait PhoneBinding {
     }
     public function ownContacts(string $owner):array {
         $row=$this->privateContactRow($owner);
-        if (!empty($row['sealed'])&&$row['consent']!==self::CONTACTS) return self::NO_CONTACTS+['revision'=>null];
+        if (!empty($row['sealed'])&&!in_array($row['consent'],[self::CONTACTS,self::PRIOR_CONTACTS],true)) return self::NO_CONTACTS+['revision'=>null];
         $fields=!empty($row['sealed'])?$this->openContacts($row['sealed'],'profile:'.$owner.':'.$row['revision'].':'.$row['consent']):self::NO_CONTACTS;
         return ['telegram'=>$fields['telegram'],'revision'=>$row['revision']??null];
     }
     public function exportPreviousContact(string $owner):?array {
         $row=$this->privateContactRow($owner);
-        if (empty($row['sealed'])||$row['consent']===self::CONTACTS) return null;
+        if (empty($row['sealed'])||in_array($row['consent'],[self::CONTACTS,self::PRIOR_CONTACTS],true)) return null;
         return $this->openContacts($row['sealed'],'profile:'.$owner.':'.$row['revision'].':'.$row['consent']);
     }
     private function withContacts(array $result):array {

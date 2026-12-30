@@ -31,14 +31,14 @@ export function ParticipantPhoto({id,photoKey,face}){
 }
 
 function PublishedAvatar({person,face,large}){
-  const {root,source,failed}=useBoardImage({id:person.avatarMeeting,version:person.version},'avatar');
+  const {root,source,failed}=useBoardImage({id:person.avatarMeeting,photoKey:person.photoKey},'participantAvatar');
   return <AvatarFrame root={root} face={face} large={large} photo={source} onError={failed}/>;
 }
 
 export function Avatar({person,large=false}){
   const [broken,setBroken]=useState(null);
   const face=person?.emoji||guestEmoji();
-  if(person?.avatarMeeting)return <PublishedAvatar key={person.avatarMeeting+':'+person.version}
+  if(person?.avatarMeeting&&person.photoKey)return <PublishedAvatar key={person.avatarMeeting+':'+person.photoKey}
     person={person} face={face} large={large}/>;
   const photo=typeof person?.photo==='string'&&person.photo.startsWith('data:image/jpeg;')?person.photo:'';
   return <AvatarFrame face={face} large={large}

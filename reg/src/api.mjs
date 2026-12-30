@@ -1,6 +1,6 @@
 import {telegramErrors} from './contact-fields.mjs';
 import {watchRefresh} from './refresh.mjs';
-import {thumbnail,avatarPixels,decodePixels} from './thumbnail.mjs';
+import {thumbnail,decodePixels} from './thumbnail.mjs';
 import {detectTheme} from './meetings.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
@@ -86,7 +86,6 @@ export const api={
   publicProfile:(publicId,signal)=>call('publicProfile',{publicId},signal),
   watch:options=>watch(null,options),watchDetail:watch,
   cover:(item,signal)=>picture('cover',256,item,signal),
-  avatar:(item,signal)=>picture('avatar',96,item,signal),
   async participantAvatar({id,photoKey},signal){
     const {jpeg}=await call('participantAvatar',{id,photoKey},signal);
     if(typeof jpeg!=='string'||jpeg.length>180000||!jpeg.startsWith('/9j/'))throw Error('Фото недоступно');
@@ -113,10 +112,7 @@ export const api={
       if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
       data.pixels=image.slice('data:image/bmp;base64,'.length+72);
     }
-    if(author?.photo){
-      data.avatar=await avatarPixels(author.photo);
-      data.avatarRevision=author.photoRevision;
-    }
+    if(author?.photoRevision)data.avatarRevision=author.photoRevision;
     return enrich(await call('save',data));
   },
   interest:async({id},liked,profileId,replaceId)=>{

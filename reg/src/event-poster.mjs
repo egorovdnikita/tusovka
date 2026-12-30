@@ -1,6 +1,5 @@
 import {codeFor,qrBounds,wrapText} from './story.mjs';
 import {themes,when} from './meetings.mjs';
-import {checkPaths} from './symbols.js';
 
 // StoryInvitation в Figma масштабирован до 42% от исходной сетки 558 × 992.
 // В PNG прямые границы модулей QR остаются на целых физических пикселях.
@@ -42,7 +41,7 @@ function wrapHeadline(text,width,measure){
   return rows;
 }
 
-export function drawInvitation(canvas,item,url,{cover,avatar,letter,tint,rounded,verified}){
+export function drawInvitation(canvas,item,url,{cover,letter,tint,rounded}){
   canvas.width=1080;
   canvas.height=1920;
   const ctx=canvas.getContext('2d');
@@ -80,27 +79,11 @@ export function drawInvitation(canvas,item,url,{cover,avatar,letter,tint,rounded
     crop(ctx,cover,0,0,width,height);
     box(0,0,width,height,0,'#0000008f');
   }
-  const {name,emoji}=item.author;
+  // Экспорт доступен вне сайта и не наследует права того, кто скачал картинку.
   box(34,38,66,66,33,tint);
-  if(avatar){
-    ctx.save();
-    ctx.clip();
-    crop(ctx,avatar,34,38,66,66);
-    ctx.restore();
-  }else text(emoji,67,71,39,400,'#000','center');
-  // Место для галочки оставляем только при подтверждении Telegram.
-  const withBadge=item.author.telegramVerified===true;
-  const nameWidth=withBadge?356:404;
-  const identity=fit(name,nameWidth,66,38,20/16,600);
-  render(identity,120,71-identity.rows.length*identity.step/2,nameWidth);
-  if(withBadge){
-    ctx.save();
-    ctx.translate(129+Math.min(nameWidth,identity.width),52);
-    ctx.scale(38/16,38/16);
-    ctx.fillStyle=verified;
-    ctx.fill(new Path2D(checkPaths.verified),'evenodd');
-    ctx.restore();
-  }
+  text('🎉',67,71,39,400,'#000','center');
+  const identity=fit('Тусовка',404,66,38,20/16,600);
+  render(identity,120,71-identity.rows.length*identity.step/2,404);
 
   const place=fit(item.place,200,188,26,34/26);
   const time=fit(when(item).replace(', ', ',\n'),200,188,26,34/26);

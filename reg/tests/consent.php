@@ -111,12 +111,14 @@ $post=$board->handle($draft+['profileId'=>$author['id'],'avatar'=>$thumbnail,
     'avatarRevision'=>$author['photoRevision']],$two['token']);
 $guest=$board->handle(['op'=>'list'],'');
 ensure(count($guest)===1&&$guest[0]['id']===$post['id']&&!$guest[0]['mine']);
-ensure($guest[0]['hasAvatar']&&!$guest[0]['photo']&&$guest[0]['author']['emoji']===$author['emoji']);
-ensure($board->handle(['op'=>'avatar','id'=>$post['id']],'')['pixels']===$thumbnail);
+ensure(!$guest[0]['hasAvatar']&&!$guest[0]['photo']&&$guest[0]['author']['emoji']===$author['emoji']);
+ensure(!isset($guest[0]['author']['publicId'])&&$guest[0]['author']['name']==='Организатор');
+try { $board->handle(['op'=>'avatar','id'=>$post['id']],''); ensure(false); }
+catch(ApiError $e){ensure($e->getCode()===404);}
 ensure(!str_contains(json_encode($guest,JSON_UNESCAPED_SLASHES),$picture));
 $privatePost=$board->handle($draft+['profileId'=>$one['user']['id']],$one['token']);
 ensure(!$privatePost['hasAvatar']&&!$privatePost['photo']);
-echo "Первую встречу видно гостю с публичным аватаром, личное фото осталось закрытым\n";
+echo "Гость видит встречу без аватара и ссылки на автора\n";
 foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
     $saved=confirmedEdit($a,$db,$two,mailbox('later'),['emoji'=>$face]+$details,$code);
     ensure($saved['user']['emoji']===$face);

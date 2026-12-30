@@ -102,7 +102,7 @@ check($private['photoRevision']===4&&empty($private['publicPhoto']));
 check(!isset($private['avatarConsent'])&&!isset($private['avatarAcceptedAt'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 check($call($draft,$x)['id']===$first);
-check($call(['op'=>'avatar','id'=>$first],null)['pixels']===$save['avatar']);
+denied(404,fn()=>$call(['op'=>'avatar','id'=>$first],null));
 $next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0']+$draft;
 denied(409,fn()=>$call($next,$x));
 denied(409,fn()=>$call(['avatarRevision'=>4]+$next,$x));

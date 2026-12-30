@@ -371,12 +371,13 @@ try{
     assert.equal(image,letter);
     assert.ok(w>0&&w===h&&x>232&&x+w<=558&&y+h<740);
     assert.deepEqual([canvas.width,canvas.height],[1080,1920]);
-    assert.equal(badges.length,data.author.telegramVerified===true?1:0);
+    assert.equal(badges.length,0);
     assert.ok(cells.length>200&&cells.every(rect=>rect.every(Number.isInteger)));
     assert.ok(labels.every(label=>label.y>0&&label.y<992));
     const rendered=labels.map(label=>label.text).join('').replaceAll(' ','');
-    for(const text of [data.title,data.place,data.author.name,'Тусовка','Открыть встречу по QR-коду',data.time])
+    for(const text of [data.title,data.place,'Тусовка','Открыть встречу по QR-коду',data.time])
       assert.ok(rendered.includes(text.replaceAll(' ','')));
+    assert.ok(!rendered.includes(data.author.name)&&!rendered.includes(data.author.emoji));
     assert.ok(!rendered.includes(id)&&!rendered.includes(publicId));
     assert.ok(!/door-only|floor-only|room-only/.test(rendered));
   }

@@ -96,7 +96,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const registration=step==='intro',login=step==='email';
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
-  // Только новый выбор файла делает аватар публичным после сохранения.
+  // Только новый выбор файла разрешает показ фото внутри встречи.
   const [{photo,photoSelected},setAvatar]=useState(()=>({photo:initial?.photo||'',photoSelected:false}));
   const [busy,setBusy]=useState(false);
   const [storageNotice,showStorageNotice]=useState('');

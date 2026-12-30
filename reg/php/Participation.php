@@ -117,20 +117,25 @@ trait Participation {
         return $result;
     }
 
-    private function publicPerson(array $row,string $viewer,?string $authorKey=null):array {
-        // Прежний клиент объединяет страницы по publicId. В списке этот ключ
-        // различает строки только внутри встречи и не подходит для открытия профиля.
-        $person=['publicId'=>$authorKey??'row-'.$row['position'],'name'=>$row['name'],
-            'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
-        if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
-        if (!empty($row['avatar_meeting'])) $person['avatarMeeting']=$row['avatar_meeting'];
-        return $person;
+    // Данные об авторе и подписанный ключ фотографии выдаём только внутри общей встречи.
+    private function viewerAllowed(string $viewer):bool {
+        if ($viewer==='') return false;
+        $age=$this->accounts->ageRecord($viewer);
+        return isset($age['confirmed_at'])&&!isset($age['restricted_at']);
     }
 
-    // Для аватара доступна лишь картинка, которую человек сам добавил в открытую встречу.
-    private const PUBLIC_PERSON='u.id,u.name,u.emoji,
-        (SELECT m.id FROM tvs_board_meetings m WHERE m.owner_id=u.id AND m.starts>?
-            AND m.avatar IS NOT NULL ORDER BY m.created DESC,m.id DESC LIMIT 1) AS avatar_meeting';
+    private function authorPhoto(string $meeting,string $viewer,bool $bytes=false):array {
+        if (!$this->participantPhotoTables()) return [];
+        $row=$this->query('SELECT m.owner_id AS id,0 AS position,c.photo_revision'.($bytes?',f.jpeg':'').'
+            FROM tvs_board_meetings m JOIN tvs_profile_photos f ON f.user_id=m.owner_id
+            JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
+            WHERE m.id=? AND f.jpeg IS NOT NULL AND (c.avatar_version=? OR
+                (c.avatar_version=? AND m.created>=c.accepted_at))',
+            $meeting,Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR)->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return [];
+        return ['photoKey'=>$this->participantPhotoKey($row,$viewer,$meeting),'avatarMeeting'=>$meeting]+
+            ($bytes?['jpeg'=>$row['jpeg']]:[]);
+    }
 
     // Одна проверка для уточнений адреса и аватаров. Один старый отклик права не даёт.
     private function meetingMember(string $id,string $viewer,string $owner):bool {
@@ -155,7 +160,7 @@ trait Participation {
     // Личные фото и согласия на показ лишь из публикации здесь не подходят.
     private const PHOTO_JOIN=' LEFT JOIN tvs_profile_photos f ON f.user_id=p.member_id
         LEFT JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
-        AND c.avatar_version=? AND f.jpeg IS NOT NULL';
+        AND c.avatar_version IN (?,?) AND f.jpeg IS NOT NULL';
 
     private function participantPhotoTables():bool {
         return $this->hasTable('tvs_profile_photos')&&$this->hasTable('tvs_avatar_consents');
@@ -169,7 +174,9 @@ trait Participation {
 
     private function participantRow(array $row,string $viewer,string $meeting):array {
         $key=$this->participantPhotoKey($row,$viewer,$meeting);
-        $person=$this->publicPerson($row,$viewer);
+        $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
+            'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
+        if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
         if ($key!=='') $person['photoKey']=$key;
         return $person;
     }
@@ -178,13 +185,18 @@ trait Participation {
         if (!$viewer) throw new ApiError(401,'profile');
         $this->fields($a,['op','id','photoKey']);
         $key=$a['photoKey']??null;
-        if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][a-f0-9]{32}$/D',$key,$match))
+        if (!is_string($key)||!preg_match('/^(0|[1-9][0-9]{0,17})[.][a-f0-9]{32}$/D',$key,$match))
             throw new ApiError(400,'fields');
         if (!$this->photoAccess($meeting,$viewer,time()-1800)) throw new ApiError(403,'forbidden');
+        if ($match[1]==='0') {
+            $photo=$this->authorPhoto($meeting,$viewer,true);
+            if (!$photo||!hash_equals($photo['photoKey'],$key)) throw new ApiError(404,'missing');
+            return ['jpeg'=>base64_encode($photo['jpeg'])];
+        }
         if (!$this->hasTable('tvs_board_participants')||!$this->participantPhotoTables()) throw new ApiError(404,'missing');
         $row=$this->query('SELECT p.member_id AS id,p.position,c.photo_revision,f.jpeg FROM tvs_board_participants p'.
             self::PHOTO_JOIN.' WHERE p.meeting_id=? AND p.position=? AND c.user_id IS NOT NULL',
-            Accounts::AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
+            Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
         if (!$row||!hash_equals($this->participantPhotoKey($row,$viewer,$meeting),$key))
             throw new ApiError(404,'missing');
         return ['jpeg'=>base64_encode($row['jpeg'])];
@@ -197,24 +209,27 @@ trait Participation {
         $item=$this->get($viewer,$meeting);
         $out=['participants'=>[],'interest'=>$item['interest'],'liked'=>$item['liked'],
             'anonymous'=>$item['interest'],'next'=>null];
+        if (!$adult||!$this->photoAccess($meeting,$viewer,time()-1800)) {
+            // Даже курсор, число старых откликов и отметки профилей не выдаём.
+            $out['anonymous']=0;
+            return $out;
+        }
         if (!$item['interest']||!$this->hasTable('tvs_board_participants')) return $out;
         $out['anonymous']-=(int)$this->query('SELECT COUNT(*) FROM tvs_board_participants WHERE meeting_id=?',
             $meeting)->fetchColumn();
-        $manage=$item['mine']&&$this->accounts->contactsEnabled&&($item['hasDirections']||$item['canRevokeContacts']);
+        $manage=$item['mine']&&$this->accounts->contactsEnabled;
         // До первой блокировки или привязки Telegram таблица может отсутствовать.
-        $withBlocks=$item['mine']&&$this->accounts->contactsEnabled&&$this->hasTable('tvs_contact_blocks');
+        $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',(SELECT b.blocked FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
-        $cutoff=time()-1800;
-        $photos=$adult&&$this->photoAccess($meeting,$viewer,$cutoff);
-        if ($photos) $out['participantPhotos']=true;
-        $withPhotos=$photos&&$this->participantPhotoTables();
+        $out['participantPhotos']=true;
+        $withPhotos=$this->participantPhotoTables();
         $revision=$withPhotos?',c.photo_revision':'';
         $people='SELECT u.id,u.name,u.emoji,p.position'.$revision.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id'.
             ($withPhotos?self::PHOTO_JOIN:'').' WHERE p.meeting_id=?';
         $args=[];
         if ($withBlocks) $args[]=$viewer;
-        if ($withPhotos) $args[]=Accounts::AVATAR;
+        if ($withPhotos) array_push($args,Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR);
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);
@@ -228,7 +243,7 @@ trait Participation {
                 break;
             }
             $person=$this->participantRow($row,$viewer,$meeting);
-            if ($manage||!empty($row['blocked'])) {
+            if ($manage) {
                 $person['blockId']=$this->accounts->contactBlockId($meeting,$row['id'],(int)$row['position'],(int)($row['blocked']??0));
                 $person['blocked']=!empty($row['blocked']);
             }
@@ -242,14 +257,17 @@ trait Participation {
         $this->fields($a,['op','publicId']);
         $key=$a['publicId']??null;
         if (!is_string($key)||!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new ApiError(400,'fields');
-        $cutoff=time()-1800;
-        // Даже по старой ссылке доступен только автор действующей открытой встречи.
-        $authors=$this->query('SELECT DISTINCT owner_id FROM tvs_board_meetings WHERE starts>?',$cutoff);
-        while (($id=$authors->fetchColumn())!==false) {
-            if ($this->accounts->publicId($id)!==$key) continue;
-            $row=$this->query('SELECT '.self::PUBLIC_PERSON.' FROM tvs_email_users u WHERE u.id=?',$cutoff,$id)
-                ->fetch(PDO::FETCH_ASSOC);
-            if ($row) return $this->publicPerson($row,$viewer,$key);
+        if (!$this->viewerAllowed($viewer)) throw new ApiError(404,'missing');
+        // Старый publicId сам по себе больше не открывает ни автора, ни его другие встречи.
+        foreach ($this->get($viewer) as $item) {
+            if (($item['author']['publicId']??null)!==$key) continue;
+            $person=$item['author'];
+            // Отметка за разовое подтверждение относится только к карточке встречи.
+            if (isset($person['telegramVerified'])) {
+                $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=?',$item['id'])->fetchColumn();
+                if (!$owner||!$this->accounts->telegramVerified($owner)) unset($person['telegramVerified']);
+            }
+            return $person+['mine'=>$item['mine']];
         }
         throw new ApiError(404,'missing');
     }

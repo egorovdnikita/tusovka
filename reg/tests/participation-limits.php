@@ -50,7 +50,7 @@ $request=static fn($who,$id)=>['op'=>'interest','profileId'=>$who['id'],'id'=>$i
 $join=fn($who,$id)=>$board->handle($request($who,$id),$who['token']);
 $leave=fn($who,$id)=>$board->handle(['liked'=>false]+$request($who,$id),$who['token']);
 $read=fn($who,$id)=>$board->handle(['op'=>'directions','profileId'=>$who['id'],'id'=>$id],$who['token']);
-$members=fn($id)=>$board->handle(['op'=>'participants','id'=>$id],'');
+$members=fn($id)=>$board->handle(['op'=>'participants','id'=>$id],$host['token']);
 $get=fn($who,$id)=>$board->handle(['op'=>'get','id'=>$id],$who['token']);
 $active=function($who)use($board):array {
     $rows=$board->handle(['op'=>'list'],$who['token']);

@@ -27,6 +27,14 @@ export function useMeetings(){
     });
     return ()=>watcher.current.stop();
   },[]);
+  // Смена аккаунта закрывает прежние карточки даже при медленном ответе новой ленты.
+  function resetViewer(){
+    watcher.current?.invalidate();
+    generation.current++;
+    setCreated([]);
+    setStatus(null);
+    reload();
+  }
   function accept(item,started){
     if(started!==generation.current)return reload();
     if(!watcher.current?.canShow())return;
@@ -44,5 +52,5 @@ export function useMeetings(){
     watcher.current?.invalidate();
     setCreated(list=>list.filter(item=>item.id!==id));
   }
-  return {created,loading:status===null,status:status??'',reload,accept,updateDetail,forget,revision:()=>generation.current};
+  return {created,loading:status===null,status:status??'',reload,resetViewer,accept,updateDetail,forget,revision:()=>generation.current};
 }

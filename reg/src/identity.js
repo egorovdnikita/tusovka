@@ -32,7 +32,7 @@ export function meetingAuthor(item,localProfile){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
       ...(item.author.telegramVerified===true?{telegramVerified:true}:{}),
-      ...(item.hasAvatar?{avatarMeeting:item.id,version:item.version}:{})};
+      ...(item.author.photoKey?{avatarMeeting:item.id,photoKey:item.author.photoKey}:{})};
   }
   if(item.mine&&localProfile&&!item.host)return localProfile;
   return {host:item.host,emoji:item.emoji};
@@ -42,7 +42,7 @@ export function publicationAuthor(user){
   if(!user)return;
   const {name,emoji}=user;
   const approved=user.syncedPhoto&&user.publicPhoto&&user.photo&&user.photoRevision>0;
-  return {name,emoji,...(approved?{photo:user.photo,photoRevision:user.photoRevision}:{})};
+  return {name,emoji,...(approved?{photoRevision:user.photoRevision}:{})};
 }
 const key='tusovki.profile.v1';
 export function identity(value){
