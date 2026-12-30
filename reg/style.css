@@ -448,7 +448,8 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
 .case-tools {padding-bottom:4px}
 .case-tools button {border:0;border-radius:24px;min-height:44px;padding:0 16px;font:600 15px/18px var(--rounded);background:var(--surface);color:var(--main)}
 .case-tools button[aria-pressed=true] {color:var(--contrast);background:var(--main)}
-.case-tools button:last-child {margin-left:auto}
+.case-tools:not(.incident-tabs) button:last-child {margin-left:auto}
+.case-list>.case-tools:first-child button {padding-inline:12px}
 .case-card {padding:20px;border-radius:28px;background:var(--surface)}
 .case-meta {justify-content:space-between;font-size:14px;line-height:18px;color:var(--muted)}
 .case-meta b,.case-list a {color:var(--main)}
@@ -513,3 +514,10 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
 .case-dialog .case-field,.case-dialog button{margin-top:4px}
 .case-step{padding:12px 0;border-bottom:1px solid var(--page)}
 .case-list .stop-dialog>p{margin-top:12px}
+
+.incident-check{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
+.incident-check input{width:22px;height:22px;flex:none;accent-color:var(--main)}
+.case-card summary{cursor:pointer;padding:8px 0}
+.case-list>.case-error{font-size:16px;line-height:20px}
+.case-list>h3{margin:12px 0 0;font:700 20px/28px var(--rounded)}
+.case-card details .case-step{gap:4px}

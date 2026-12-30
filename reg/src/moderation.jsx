@@ -5,6 +5,7 @@ import {Button} from './product.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef} from '../vendor/ui.js';
 import {Cover} from './cards.jsx';
 import {Deadline,Basis,basisLabel,CaseCard,CaseDialog} from './casework.jsx';
+import {Incidents,IncidentDialog} from './incidents.jsx';
 import {Avatar} from './person.jsx';
 
 const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
@@ -73,6 +74,8 @@ function Cases({user}){
     return ()=>clearTimeout(timer);
   },[notice]);
   const [view,setView]=useState('reports'),[pages,setPages]=useState([0]);
+  const [archive,setArchive]=useState(false),[signalOffset,setSignalOffset]=useState(0);
+  const safety=view==='incidents';
   const history=view==='history',journal=view==='requests'||view==='reviews';
   const [result,setResult]=useState(null),[error,fail]=useState(''),[saving,setSaving]=useState(false);
   const [choice,choose]=useState(null),[version,refresh]=useState(0);
@@ -84,9 +87,11 @@ function Cases({user}){
     setResult(null);fail('');choose(null);
     async function read(){
       try{
-        const data=journal?await api.caseList(user.id,view,pages.at(-1),controller.signal):await api.reports(user.id,history,pages.at(-1),controller.signal);
+        const data=safety?await api.incidents(user.id,archive,pages.at(-1),signalOffset,controller.signal):
+          journal?await api.caseList(user.id,view,pages.at(-1),controller.signal):await api.reports(user.id,history,pages.at(-1),controller.signal);
         if(controller.signal.aborted||document.hidden)return;
         if(!data.items.length&&pages.length>1){setPages(p=>p.slice(0,-1));return;}
+        if(safety&&signalOffset>0&&!data.signals.length){setSignalOffset(n=>n-10);return;}
         setResult(data);
       }catch(e){
         if(!controller.signal.aborted)fail(e.status?e.message:'Не удалось загрузить список.');
@@ -105,7 +110,7 @@ function Cases({user}){
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pagehide',hide);
     };
-  },[pages,view,version,user.id]);
+  },[pages,view,version,user.id,archive,signalOffset]);
   useEffect(()=>{
     if(!result||choice||saving)return;
     const timer=setTimeout(reload,60000);
@@ -113,7 +118,7 @@ function Cases({user}){
   },[result,choice,saving]);
   function change(next){
     setResult(null);choose(null);
-    setView(next);
+    setView(next);setSignalOffset(0);setArchive(false);
     setPages([0]);
     topOfQueue();
   }
@@ -143,9 +148,9 @@ function Cases({user}){
     locked.current=true;
     setSaving(true);
     try{
-      const receipt=await api.caseAction(user.id,fields);
+      const receipt=await (safety?api.incidentAction:api.caseAction)(user.id,fields);
       if(current.current){
-        notify(fields.action==='register'?'Обращение №'+receipt.id+' зарегистрировано':'Решение записано');
+        notify(safety?(fields.action==='register'?'Инцидент №'+receipt.id+' зарегистрирован':'Действие записано'):fields.action==='register'?'Обращение №'+receipt.id+' зарегистрировано':'Решение записано');
         choose(null);reload();
       }
     }finally{
@@ -155,18 +160,24 @@ function Cases({user}){
   }
   return <section className="case-list">
     <div className="case-tools">
-      {Object.entries({reports:'Жалобы',requests:'Обращения',reviews:'Хранение',history:'История'}).map(([value,label])=>
+      {Object.entries({reports:'Жалобы',requests:'Обращения',reviews:'Хранение',history:'История',incidents:'Инциденты'}).map(([value,label])=>
         <button key={value} type="button" aria-pressed={view===value} disabled={saving} onClick={()=>change(value)}>
           {label}{result?.late?.[value]>0&&<span aria-label={'Просрочено: '+result.late[value]}> · {result.late[value]}</span>}
         </button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
     </div>
+    {result?.security?.paused&&<strong className="case-error" role="status">Выдача фото и контактов приостановлена на всём сайте</strong>}
+    {!safety&&result?.security&&(result.security.signals>0||result.security.open>0)&&
+      <Button family="neutral" size="s" disabled={saving} onClick={()=>change('incidents')}>
+        Инциденты · {result.security.open}　Сигналы · {result.security.signals}
+      </Button>}
     <div className="case-intro">
       <p>{{reports:'На проверку жалобы отводим 24 часа. Срочные обращения проверяй сразу.',
         requests:'Вноси обращения из почты вручную. Ответ отправляй в исходной переписке.',
         reviews:'Проверяй основания хранения после решения и далее каждые 30 дней или раньше. Просрочка не запускает удаление.',
+        incidents:'Только внутренний учёт. Уведомления в Роскомнадзор подаются отдельно. Сроки отсчитываются с момента выявления.',
         history:'Решения по жалобам. Последующие действия смотри в разделе «Хранение».'}[view]}</p>
-      <small>Время Якутска. Числа на вкладках показывают просроченные дела.</small>
+      <small>Время Якутска.{!safety&&' Числа на вкладках показывают просроченные дела.'}</small>
       {view==='requests'&&result&&<Button family="neutral" disabled={saving} onClick={()=>choose({decision:'register'})}>Добавить обращение</Button>}
     </div>
     {history&&result?.restrictions?.map(row=><article key={row.id} className="case-card">
@@ -175,6 +186,8 @@ function Cases({user}){
       <Button family="neutral" disabled={saving} onClick={()=>choose({row,decision:'restoreAge'})}>Снять ограничение</Button>
     </article>)}
     {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
+      safety?<Incidents data={result} {...{archive,signalOffset,choose,saving}} move={setSignalOffset}
+        toggle={v=>{setResult(null);setArchive(v);setPages([0]);setSignalOffset(0);}}/>:
       !result.items.length?<p role="status">{{history:'Решений пока нет',requests:'Нет открытых обращений',reviews:'Нет материалов для пересмотра',reports:'Нет открытых жалоб'}[view]}</p>:
       journal?result.items.map(row=><CaseCard key={row.source+row.id} row={row} now={result.now} choose={choose} saving={saving}/>):
       result.items.map(row=><Report key={row.id} now={result.now} row={row} choose={history||saving?null:choose}/>)}
@@ -184,7 +197,8 @@ function Cases({user}){
     </div>}
     {notice&&<div id="toast" role="status">{notice}</div>}
     {choice&&journal&&<CaseDialog {...choice} now={result.now} user={user} busy={saving} cancel={()=>choose(null)} save={saveCase}/>}
-    {choice&&!journal&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
+    {choice&&safety&&<IncidentDialog {...choice} now={result.now} busy={saving} cancel={()=>choose(null)} save={saveCase}/>}
+    {choice&&!journal&&!safety&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
   </section>;
 }
 

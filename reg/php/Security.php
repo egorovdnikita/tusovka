@@ -53,7 +53,7 @@ function parseRequest(string $route,string $raw):array {
 }
 
 trait RequestLimits {
-    // Отдельная транзакция учитывает и неуспешные попытки. Чтение ленты и фото не пишет в БД.
+    // Отдельная транзакция учитывает и неуспешные попытки. Сводка обращений к фото не хранит источник запроса.
     public function limitRequests(string $route,array $data,string $token,string $ip):void {
         $action=$route==='/board.php'?($data['op']??null):$route;
         if ($route==='/board.php'&&(!is_string($action)||str_starts_with($action,'/'))) throw new ApiError(400,'fields');
@@ -64,7 +64,7 @@ trait RequestLimits {
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
             'confirmAge'=>6, 'interest'=>60, 'directions'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
-            'queue','caseList','caseHistory'=>60, 'decide','caseAction'=>30,
+            'queue','caseList','caseHistory','incidents'=>60, 'decide','caseAction','incidentAction'=>30,
             'telegramDelivery'=>30,'telegramStatus'=>5,'telegramStart'=>3,'telegramCancel'=>10,'telegramCheck'=>10,'contacts'=>20,'revokeContacts'=>10,'blockContacts'=>15,'unblockContacts'=>15,'showContacts'=>10,'rendezvous'=>30,'arrival'=>12,
             'notices'=>30,'readNotices'=>15,'subscribe'=>5,'unsubscribe'=>10,
             default=>0
@@ -78,6 +78,10 @@ trait RequestLimits {
             if (!$source) throw new ApiError(401,'profile');
         }
         $this->takeLimit($this->digest('rate:'.$action,$source),$max);
+    }
+    public function observeRequest(string $op,int $status):void {
+        try { SafetySignals::record($this->db,$op,$status,time()); }
+        catch (Throwable) { error_log('Safety counters unavailable'); }
     }
     private function takeLimit(string $key,int $max,int $seconds=60):void {
         $this->atomic(function()use($key,$max,$seconds){

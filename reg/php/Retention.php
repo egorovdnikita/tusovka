@@ -27,6 +27,10 @@ final class Retention {
             $tables=array_flip($db->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN));
             $today=intdiv($now+32400,self::DAY)*self::DAY-32400;
             $accounts->cleanup($now);
+            if (isset($tables['tvs_safety_signals']))
+                $db->exec('DELETE FROM tvs_safety_signals WHERE slot+300<='.($now-30*self::DAY));
+            if (isset($tables['tvs_incidents'])&&!$archive)
+                $db->exec('DELETE FROM tvs_incidents WHERE frozen=0 AND closed<='.($now-30*self::DAY));
             if (isset($tables['tvs_request_limits'])) $db->exec("DELETE FROM tvs_request_limits WHERE expires<=$now");
             if (isset($tables['tvs_board_join_days'])) $db->exec("DELETE FROM tvs_board_join_days WHERE day<$today");
             $closed=$now-1800;

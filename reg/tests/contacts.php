@@ -262,6 +262,12 @@ $joined=$join($member,$card);
 $midnight=static fn()=>(new DateTimeImmutable('today',new DateTimeZone('Asia/Yakutsk')))->getTimestamp();
 $readDay=$midnight();
 $access($device,$card,$tg);
+require_once __DIR__.'/incident-fixture.php';
+withPause($db,$key,$host,static function()use($device,$card,$read,$get){
+    check(!$get($device,$card)['canContact']);
+    check(denied(503,fn()=>$read($device,$card))->getMessage()==='safetyPause');
+});
+check($get($device,$card)['canContact']);
 check($profile($card,$device)['telegramVerified']);
 denied(409,fn()=>$operation($other,['op'=>'contacts','id'=>$card['id'],'profileId'=>$member['user']['id']]));
 denied(403,fn()=>$oldBoard->handle(['op'=>'contacts','id'=>$card['id'],'profileId'=>$member['user']['id']],$member['token']));

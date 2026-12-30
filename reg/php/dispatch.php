@@ -50,6 +50,19 @@ function deliver(string $mode,string $address,string $code,bool $deleting=false,
     sendDirect($message."\n".str_replace("\r\n","\n",$body));
 }
 function dispatch(Accounts $a,Board $board,string $route,array $data,string $token,string $ip,mixed $ownerCookie=null):array {
+    $op=$route==='/board.php'?($data['op']??''):$route;
+    if (!is_string($op)) throw new ApiError(400,'fields');
+    try {
+        $out=dispatchChecked($a,$board,$route,$data,$token,$ip,$ownerCookie);
+    } catch (ApiError $e) {
+        $a->observeRequest($op,$e->getCode());
+        throw $e;
+    }
+    $a->observeRequest($op,200);
+    return $out;
+}
+
+function dispatchChecked(Accounts $a,Board $board,string $route,array $data,string $token,string $ip,mixed $ownerCookie):array {
     $a->limitRequests($route,$data,$token,$ip);
     if ($route==='/auth-api/verify'&&array_key_exists('editProfileId',$data))
         $a->limitRequests('/auth-api/profile',$data,$token,$ip);

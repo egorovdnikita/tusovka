@@ -77,6 +77,7 @@ trait Moderation {
             LEFT JOIN tvs_email_users u ON u.id=m.owner_id
             LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
             WHERE $where ORDER BY r.id $order LIMIT 21",...$args)->fetchAll(PDO::FETCH_ASSOC);
+        $paused=$this->safetyPause();
         $items=[];
         foreach (array_slice($rows,0,20) as $r) {
             $active=$r['starts']>time()-1800 && $r['name']!==null;
@@ -87,7 +88,7 @@ trait Moderation {
             // Не показываем снятые материалы даже в истории решений.
             if ($active) {
                 $row['title']=$r['title'];
-                if (!$history) $row+=['place'=>$r['place'],'starts'=>$r['starts'],'photo'=>(bool)$r['photo'],
+                if (!$history) $row+=['place'=>$r['place'],'starts'=>$r['starts'],'photo'=>!$paused&&(bool)$r['photo'],
                     'author'=>['name'=>$r['name'],'emoji'=>$r['emoji']]];
             }
             if (!$history) $row['meeting']=$r['meeting_id'];

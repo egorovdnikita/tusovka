@@ -15,6 +15,7 @@ const messages={
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
+  safetyPause:'Выдача временно приостановлена для защиты данных.',
   caseChanged:'Запись уже изменилась. Закрой окно и обнови список.',
   caseFields:'Проверь даты, основание и выбранное действие.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
@@ -65,6 +66,8 @@ export const noticeApi={
 export const api={
   board:true,thumbnail,moderation:false,
   confirmAge:(profileId,data)=>call('confirmAge',{profileId,...data}),
+  incidents:(profileId,archive,offset,signalOffset,signal)=>call('incidents',{profileId,archive,offset,signalOffset},signal),
+  incidentAction:(profileId,fields)=>call('incidentAction',{...fields,profileId}),
   caseList:(profileId,view,offset,signal)=>call('caseList',{profileId,view,offset},signal),
   caseHistory:(profileId,fields,signal)=>call('caseHistory',{...fields,profileId},signal),
   caseAction:(profileId,fields)=>call('caseAction',{...fields,profileId}),

@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/moderation-setup.php';
+$db->exec('PRAGMA secure_delete=ON');
+$now=time();
+$profile=['profileId'=>$mod['user']['id']];
+$list=fn($archive=false)=>$call(['op'=>'incidents','archive'=>$archive]+$profile,$mod);
+$run=fn($params)=>$call(['op'=>'incidentAction']+$profile+$params,$mod);
+$row=fn($id)=>array_column($list()['items'],null,'id')[$id];
+$act=fn($r,$action,$extra=[])=>$run(['id'=>$r['id'],'version'=>$r['version'],'action'=>$action]+$extra);
+foreach(['incidents','incidentAction'] as $op) {
+    denied(401,fn()=>$call(['op'=>$op]+$profile,null));
+    denied(403,fn()=>$call(['op'=>$op]+$profile,$one));
+    denied(409,fn()=>$call(['op'=>$op,'profileId'=>$owner['user']['id']],$mod));
+}
+check($list()['items']===[]&&!$list()['security']['paused']);
+$m=$create(1);
+$cover=['op'=>'cover','id'=>$m];
+check(isset($call($cover,null)['pixels']));
+for($i=0;$i<5;$i++)denied(403,fn()=>$call(['op'=>'directions','id'=>$m,'profileId'=>$one['user']['id']],$one));
+for($i=0;$i<120;$i++)SafetySignals::record($db,'participantAvatar',200,$now-900);
+$signal=array_column($list()['signals'],null,'kind')['images'];
+check($signal['hits']===120&&$signal['threshold']===120);
+check((int)$db->query("SELECT sum(hits) FROM tvs_safety_signals WHERE kind='denied'")->fetchColumn()===5);
+check(!preg_match('/email|profileId|nonce|token|192\.0|'.$m.'/',json_encode($list())));
+$review=['action'=>'review','kind'=>'images','slot'=>$signal['slot'],'hits'=>120];
+denied(409,fn()=>$run(['hits'=>119]+$review));
+check($run($review)['reviewed']&&count($list(true)['signals'])===1);
+denied(409,fn()=>$run($review));
+$open=['action'=>'register','kind'=>'contacts','nonce'=>str_repeat('a',32),'freeze'=>false,'detected'=>$now-270000];
+foreach([['detected'=>$now+600],['kind'=>'x'],['freeze'=>1],['comment'=>'unwanted'],['nonce'=>'bad']] as $bad)
+    denied(400,fn()=>$run($bad+$open));
+$id=$run($open)['id'];
+check($run($open)['id']===$id);
+denied(409,fn()=>$run(['freeze'=>true]+$open));
+$first=$row($id);
+check($first['stage']==='check'&&$first['detected']===$open['detected']&&!$first['frozen']);
+$act($first,'freeze');
+denied(409,fn()=>$act($first,'resume'));
+$other=$run(['freeze'=>true,'nonce'=>str_repeat('c',32)]+$open)['id'];
+$end=['cause'=>'config','measure'=>'fixed'];
+denied(409,fn()=>$act($row($other),'dismiss',$end));
+$act($row($id),'resume');
+check($list()['security']['paused']);
+denied(503,fn()=>$call($cover,null));
+check(!$call(['op'=>'get','id'=>$m],$one)['photo']);
+$act($row($other),'resume');
+check(!$list()['security']['paused']&&isset($call($cover,null)['pixels']));
+denied(400,fn()=>$act($row($other),'dismiss',['cause'=>'text']+$end));
+$act($row($other),'dismiss',$end);
+$act($row($id),'confirm');
+denied(409,fn()=>$act($row($id),'close',$end));
+denied(409,fn()=>$act($row($id),'final',['sent'=>$now]));
+denied(400,fn()=>$act($row($id),'initial',['sent'=>$now+600]));
+$act($row($id),'initial',['sent'=>$now-100]);
+denied(400,fn()=>$act($row($id),'final',['sent'=>$now-101]));
+$act($row($id),'final',['sent'=>$now]);
+$act($row($id),'close',$end);
+check(!$list()['items']&&count($list(true)['items'])===2);
+$r=array_column($list(true)['items'],null,'id')[$id];
+check($r['first_sent']===$now-100&&$r['final_sent']===$now&&count($r['steps'])===7);
+$db->exec("CREATE TRIGGER abort_step BEFORE INSERT ON tvs_incident_steps BEGIN SELECT RAISE(ABORT,'abort_step'); END");
+$new=['nonce'=>str_repeat('d',32),'freeze'=>true]+$open;
+try{$run($new);check(false);}catch(PDOException $e){check(str_contains($e->getMessage(),'abort_step'));}
+check(!$list()['security']['paused']);
+$db->exec('DROP TRIGGER abort_step');
+$run($new);
+Retention::run($db,$a,time()+31*86400);
+// Через месяц истёк и исходный сеанс. Проверяем оставшиеся записи непосредственно в одноразовой базе.
+check((int)$db->query('SELECT count(*) FROM tvs_incidents')->fetchColumn()===1);
+check((int)$db->query('SELECT frozen FROM tvs_incidents WHERE closed IS NULL')->fetchColumn()===1);
+check(!(int)$db->query('SELECT count(*) FROM tvs_safety_signals')->fetchColumn());
+check((int)$db->query('SELECT count(*) FROM tvs_incident_steps')->fetchColumn()===1);
+denied(401,fn()=>$list());
+check($db->query('SELECT kind,hits FROM tvs_safety_signals')->fetch(PDO::FETCH_ASSOC)===['kind'=>'moderation','hits'=>1]);
+echo "Учения: сводные сигналы, права, две паузы, этапы подачи, откат и сроки очистки проверены без отправки\n";

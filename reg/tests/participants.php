@@ -145,6 +145,13 @@ check($inside['author']['name']==='Только для встречи'&&$inside[
 $hostKey=$inside['author']['publicId'];
 $portrait=$photoRequest($inside['author']['photoKey']);
 check($board->handle($portrait,$guest['token'])===$expectedPhoto);
+require_once __DIR__.'/incident-fixture.php';
+withPause($db,$key,$host,static function()use($board,$guest,$host,$hostPhoto,$portrait,$getAuthor,$hostKey,$members){
+    denied(503,fn()=>$board->handle($hostPhoto,$host['token']));
+    denied(503,fn()=>$board->handle($portrait,$guest['token']));
+    check(!isset($getAuthor($hostKey,$guest)['photoKey']));
+    check(!str_contains(json_encode($board->handle($members,$host['token'])),'photoKey'));
+});
 check($getAuthor($hostKey,$guest)['photoKey']===$portrait['photoKey']);
 foreach (['',$other['token'],$guest['token']] as $outside) {
     $separate=$board->handle(['id'=>$m['id']]+$detail,$outside);

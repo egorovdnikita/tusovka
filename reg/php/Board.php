@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Имя и эмодзи берутся из профиля.
 final class Board {
-    use Casework, Moderation, Participation, MeetingContacts, Rendezvous, Notices;
+    use Incidents, Casework, Moderation, Participation, MeetingContacts, Rendezvous, Notices;
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
     public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null,
         private bool $meetingNotifications=false) {}
@@ -88,7 +88,8 @@ final class Board {
             $hidden='EXISTS(SELECT 1 FROM tvs_board_hidden h WHERE h.meeting_id=m.id AND h.member_id=?)';
             $args[]=$viewer;
         }
-        $canContact=$this->contactAccess($viewer,$args);
+        $paused=$this->safetyPause();
+        $canContact=$paused?'0':$this->contactAccess($viewer,$args);
         // Старый анонимный отклик учитывается в общем счётчике, но не подтверждает участие.
         $participating='0';
         if ($viewer!==''&&$this->hasTable('tvs_board_participants')) {
@@ -123,7 +124,7 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             if ($inside) {
                 if ($this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
-                $author+=$this->authorPhoto($r['id'],$viewer);
+                if (!$paused) $author+=$this->authorPhoto($r['id'],$viewer);
             } else {
                 $author=['name'=>'Организатор','emoji'=>$author['emoji']];
             }
@@ -138,7 +139,7 @@ final class Board {
                 ...($viewer!==''&&$r['owner_id']===$viewer&&$this->accounts->contactsEnabled?['visibilityVersion'=>$this->visibilityVersion($r['id'])]:[]),
                 'canRevokeContacts'=>$r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id']),
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
-                'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>isset($author['photoKey']),
+                'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>!$paused&&(bool)$r['photo'],'hasAvatar'=>isset($author['photoKey']),
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'description'=>'','group'=>'',
                 'author'=>$author];
@@ -323,12 +324,13 @@ final class Board {
             if (!is_string($id)||!preg_match('/^[0-9a-f]{32}$/D',$id)) throw new ApiError(400,'fields');
             // Запрос Telegram не удерживает блокировку БД. Повторно проверим все права после ответа.
             $this->accounts->requireAdult($who);
+            if ($this->safetyPause()) throw new ApiError(503,'safetyPause');
             $row=$this->accessRow($a,$who,$id);
             $this->checkContactLimit($who,$row['owner_id'],time(),record:false);
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','caseList','caseHistory','caseAction','contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
@@ -341,19 +343,24 @@ final class Board {
         if (isset($user['ageStatus'])&&!in_array($op,['list','get','avatar','cover','publicProfile','participants',
             'export','stop','stopAll','revokeContacts','blockContacts','unsubscribe','report'],true)
             && !($op==='interest'&&($a['liked']??null)===false)) throw new ApiError(403,'adultRequired');
-        if (in_array($op,['queue','decide','caseList','caseHistory','caseAction'],true)) {
+        if (in_array($op,self::REVIEW_OPS,true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            if ($op==='incidents'||$op==='incidentAction') {
+                $this->incidentSchema();
+                return $op==='incidents'?$this->incidents($a):$this->incidentAction($a);
+            }
             $this->reviewSchema();
             $this->caseSchema();
-            return match($op) {
+            $result=match($op) {
                 'caseList'=>$this->caseList($a),
                 'caseHistory'=>$this->caseHistory($a),
                 'caseAction'=>$this->caseAction($a,$viewer),
                 'decide'=>$this->decide($a,$viewer),
                 default=>$this->reports($a)
             };
+            return in_array($op,['queue','caseList'],true)?$result+['security'=>$this->securitySummary()]:$result;
         }
         if (in_array($op,['notices','readNotices','subscribe','unsubscribe'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
@@ -361,6 +368,9 @@ final class Board {
             if ($op!=='unsubscribe'&&(!$this->meetingNotifications||!$this->accounts->contactsEnabled)) throw new ApiError(503,'paused');
             return $this->notices($a,$viewer,$token);
         }
+        // Повторная проверка после сетевого вызова Telegram внутри транзакции выдачи.
+        if (in_array($op,['cover','participantAvatar','contacts'],true)&&$this->safetyPause())
+            throw new ApiError(503,'safetyPause');
         if ($op==='publicProfile') return $this->publicProfile($a,$viewer);
         if ($op==='restoreHidden') {
             if (!$viewer) throw new ApiError(401,'profile');

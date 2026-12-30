@@ -222,7 +222,7 @@ trait Participation {
         $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',(SELECT b.blocked FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
         $out['participantPhotos']=true;
-        $withPhotos=$this->participantPhotoTables();
+        $withPhotos=!$this->safetyPause()&&$this->participantPhotoTables();
         $revision=$withPhotos?',c.photo_revision':'';
         $people='SELECT u.id,u.name,u.emoji,p.position'.$revision.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id'.
