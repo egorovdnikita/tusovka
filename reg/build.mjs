@@ -117,7 +117,7 @@ const header='<?php\ndeclare(strict_types=1);';
 const ids=schools.map(s=>s.id);
 if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(id)||id==='all'))
   throw Error('Проверьте коды учебных заведений');
-const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','manifest.webmanifest','app-sw.js'];
+const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
 const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{

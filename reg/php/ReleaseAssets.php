@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Дополнительные файлы уже находятся в проверенном выпуске. Доступ только из CLI.
 // Команда не принимает путей, адресов или содержимого из пользовательских запросов.
 final class ReleaseAssets {
-    private const APP=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','manifest.webmanifest','app-sw.js'];
+    private const APP=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
     private const BUNDLE='__PWA_PACK__';
     private const ICON_LINKS='__APP_ICONS__';
     private const BEFORE_ICONS='__BEFORE_ICONS__';

@@ -44,6 +44,8 @@ foreach(glob(__DIR__.'/../pwa/*') as $source) {
     $content=str_replace('__FAVICON_SVG__',base64_encode(file_get_contents($web.'/favicon.svg')),file_get_contents($source));
     ensure(file_get_contents($web.'/'.basename($source))===$content);
 }
+[$width,$height,$type]=getimagesize($web.'/social-v1.jpg');
+ensure($width===900&&$height===600&&$type===IMAGETYPE_JPEG);
 // Уже установленная редакция 11 отличается только значком в head.
 $previous=preg_replace('~<link rel="icon" href="/favicon[.]ico[^>]+>.*?<link rel="apple-touch-icon"[^>]+>~s',
     '<link rel="icon" href="data:,">',$expected,1,$replacements);
