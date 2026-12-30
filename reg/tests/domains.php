@@ -32,7 +32,7 @@ foreach(['maіl.ru','mail.ru.',"mail.ru\n",'mail.ru@example.com'] as $bad)
 check(!$letters);
 foreach(['tvs_email_sends','tvs_email_challenges','tvs_email_users'] as $table)
     check(!(int)$db->query("SELECT COUNT(*) FROM $table")->fetchColumn());
-$details=['name'=>'Тест','emoji'=>'🐱','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$details=['name'=>'Тест','emoji'=>'🐱','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 foreach(['mail.ru','bk.ru','inbox.ru','list.ru','internet.ru','ya.ru','yandex.ru','rambler.ru','ro.ru'] as $i=>$domain){
     $email=mailbox('valid',$domain);
     check(Accounts::codeAddress(' '.strtoupper($email).' ')===$email);

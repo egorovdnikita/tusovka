@@ -33,6 +33,17 @@ function privateStorage(string $home):array {
 function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
+        // Только локальный планировщик и активный выпуск. Обновление 11 → 12
+        // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
+        if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
+            &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
+            &&hash_file('sha256',__DIR__.'/index.html')==='__INDEX_SHA__') {
+            $page=__DIR__.'/requisites.html';
+            if (is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true,true)) {
+                ReleaseAssets::install(__DIR__,dirname(__DIR__,2).'/tusovka-live-v1','__MODERATOR_PIN__',true);
+                clearstatcache(true,$page);
+            }
+        }
         if (count($args)===2&&$args[1]==='monitor') {
             $path=__DIR__.'/requisites.html';
             $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
@@ -159,7 +170,7 @@ function runLive():void {
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
     $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','telegramCancel','contacts','subscribe','notices','readNotices','arrival','rendezvous'],true);
-    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||$boardOp==='save';
+    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge'],true);
     $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
@@ -170,7 +181,7 @@ function runLive():void {
         if ($requiresDocuments&&!$documentsReady) reject(503,'paused');
         if ($documentsReady) $operator=Accounts::operator($html,'__MODERATOR_PIN__');
         // Вход и изменение существующих профилей должны работать и во время замены документов.
-        if ($auth&&!$documentsReady) unset($data['agreement'],$data['privacy'],$data['photoPrivacy'],$data['avatarConsent']);
+        if ($auth&&!$documentsReady) unset($data['adult'],$data['agreement'],$data['privacy'],$data['photoPrivacy'],$data['avatarConsent']);
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);

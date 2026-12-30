@@ -6,6 +6,7 @@ import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
 import {telegramErrors} from './contact-fields.mjs';
 import {normalizeEmail,maskEmail,supportedEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
+import {api} from './api.mjs';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
@@ -20,6 +21,52 @@ import {Button,ContextMenu,InlineAlert,EmptyState,ActionBar,Notification} from '
 
 function DocumentLink({id,children}){
   return <a href={'/requisites.html#'+id} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
+function RegistrationChecks({adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}){
+  return <>
+    <Checkbox name="adult" required checked={adult} disabled={busy} onChange={e=>setAdult(e.target.checked)}>
+      Мне исполнилось 18 лет
+    </Checkbox>
+    <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
+      Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
+    </Checkbox>
+    <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}>
+      Ознакомлен с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
+    </Checkbox>
+  </>;
+}
+
+export function AdultAccess({account}){
+  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const restricted=account.user.ageStatus==='restricted';
+  const ready=adult&&agreement&&privacy&&!restricted;
+  async function proceed(exit){
+    if(busy||(!exit&&!ready))return;
+    setBusy(true);setError('');
+    try{
+      if(exit)await account.change('logout');
+      else{
+        await api.confirmAge(account.user.id,{adult,
+          agreement:account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__',
+          privacy:account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__'});
+        await account.refreshContacts();
+      }
+    }catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <main className="age-screen"><section aria-labelledby="age-title">
+    <h1 id="age-title">{restricted?'Доступ ограничен':'Тусовка — с 18 лет'}</h1>
+    <p>{restricted?'Профиль ограничен по возрасту. Если это ошибка, напиши нам.':
+      'Мы обновили условия. Чтобы продолжить, подтверди возраст и ознакомься с документами.'}</p>
+    {!restricted&&<RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>}
+    {error&&<p role="alert">{error}</p>}
+    {!restricted&&<Button fullWidth disabled={busy||!ready} onClick={()=>proceed(false)}>Продолжить</Button>}
+    <Button fullWidth family="neutral" disabled={busy} onClick={()=>proceed(true)}>Выйти из профиля</Button>
+    <footer><DocumentLink id="age">Правила 18+</DocumentLink><DocumentLink id="complaints">Написать нам</DocumentLink>
+      <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
+  </section></main>;
 }
 
 const alerts={address:'✉️',emailDomain:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
@@ -59,8 +106,8 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
-  const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  function clearConsent(){setAgreement(false);setPrivacy(false);contacts.revoke();}
+  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
+  function clearConsent(){setAdult(false);setAgreement(false);setPrivacy(false);contacts.revoke();}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
@@ -75,7 +122,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const missingConsent=registration&&(!agreement||!privacy)||!contacts.ready;
+  const missingConsent=registration&&(!adult||!agreement||!privacy)||!contacts.ready;
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
   useLayoutEffect(()=>{
@@ -183,6 +230,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
+        details.adult=adult;
         details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
@@ -232,16 +280,9 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         required={needsCode} maxLength={254} disabled={locked} value={displayAddress} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
-      {login&&<DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>}
+      {login&&<span className="login-age"><DocumentLink id="age">18+</DocumentLink> · <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink></span>}
       {contacts.fields}
-      {registration&&<>
-        <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
-          Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
-        </Checkbox>
-        <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}>
-          Ознакомлен с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
-        </Checkbox>
-      </>}
+      {registration&&<RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>}
     </div>
     <ActionBar className="form-actions">
       {storageNotice?<Fragment>

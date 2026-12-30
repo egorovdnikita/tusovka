@@ -43,7 +43,7 @@ $login=static function(string $address,string $old='',bool $pending=false)use($c
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
     [$challenge]=$call('/auth-api/start',['email'=>$address]);
     $body=['id'=>$challenge['id'],'code'=>end($sent)];
-    if (!$pending) $body+=['name'=>'Пример','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+    if (!$pending) $body+=['name'=>'Пример','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
     [$response,$cookies]=$call('/auth-api/verify',$body,$old);
     check(!isset($response['ownerEmail'])&&!isset($response['user']['ownerEmail']));
     check(count($cookies)===2&&$cookies[0][0]===SESSION_NAME&&strlen($cookies[0][1])===64);
@@ -118,7 +118,7 @@ foreach (['tvs_email_users','tvs_email_sessions','tvs_email_sends','tvs_request_
 check(!$pending['user']&&!isset($call($session,[],$shortToken,$cookie)[0]['ownerEmail']));
 check($call($session,[],$token,$cookie)===[['user'=>null],[]]);
 refused(401,'profile',fn()=>$call($session,$remember,$shortToken));
-[$created,$rotated]=$call('/auth-api/profile',['name'=>'Второй','school'=>'svfu','agreement'=>Accounts::AGREEMENT,
+[$created,$rotated]=$call('/auth-api/profile',['name'=>'Второй','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,
     'privacy'=>Accounts::PRIVACY],$shortToken,$cookie);
 check($rotated[0][0]===SESSION_NAME&&$rotated[0][1]!==$shortToken&&$rotated[1][1]==='');
 $newToken=$rotated[0][1];
@@ -163,7 +163,7 @@ refused(422,'consent',fn()=>$call('/auth-api/profile',['name'=>'Пример'],$
 [$secondAttempt,$parallel]=$call($verify,$begin());
 check($secondAttempt['pendingId']!==$short['pendingId']);
 $oldRow=$db->query('SELECT digest,email_hash,expires FROM tvs_email_sessions ORDER BY rowid DESC LIMIT 1')->fetch(PDO::FETCH_NUM);
-$details=['name'=>'Пример','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY,'pendingId'=>$short['pendingId']];
+$details=['name'=>'Пример','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY,'pendingId'=>$short['pendingId']];
 refused(409,'changed',fn()=>$call('/auth-api/profile',$details,$parallel[0][1],$parallel[1][1]));
 refused(409,'changed',fn()=>$call('/auth-api/profile',['pendingId'=>null]+$details,$pendingToken,$pendingCookie));
 [$completed,$full]=$call('/auth-api/profile',$details,$pendingToken,$pendingCookie);

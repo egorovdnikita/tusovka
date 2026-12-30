@@ -43,7 +43,7 @@ async function send(action,params){
   if(receipt.sha!==sha||receipt.action!==action||receipt.digest!==digest)throw Error('Выпуск не подтверждён сервером');
   return digest;
 }
-async function verify(){
+async function verify(attempt){
   for (const [name,bytes] of Object.entries(files)){
     if(name==='live.php')continue;
     const url=origin+'/'+(name==='index.html'?'':name)+'?release='+sha;
@@ -59,7 +59,13 @@ async function verify(){
       throw Error('Отсутствуют защитные заголовки API');
     return response.json();
   };
-  const session=await post('/auth-api/session',{checkBoard:true});
+  const checkSession=()=>post('/auth-api/session',{checkBoard:true});
+  let session=await checkSession();
+  // Редакцию 11 заменяет минутное задание CLI после установки активного выпуска.
+  if(attempt===0)for(let n=0;n<24&&session.revision===sha&&session.documentsReady===false;n++){
+    await delay(5000);
+    session=await checkSession();
+  }
   if(session.revision!==sha)throw Error('Другая версия PHP');
   if(session.documentsReady!==true)throw Error('Редакции документов на сайте не совпадают со сборкой');
   if(env.REG_MODERATOR_SHA256&&session.moderationReady!==true)throw Error('Не подтверждена настройка модератора');
@@ -80,7 +86,7 @@ if(!await current()){
   console.log('REG.RU подтвердил установку',sha);
   for(let attempt=0;attempt<3;attempt++){
     try{
-      await verify();
+      await verify(attempt);
       console.log('Содержимое сайта, вход, лента, адреса и карта проверены.');
       break;
     }catch(error){

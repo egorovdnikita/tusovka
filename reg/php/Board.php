@@ -247,6 +247,8 @@ final class Board {
             }
             unset($meeting);
             $personal=$this->contactExport($owner);
+            $age=$this->accounts->ageRecord($owner);
+            if ($age) $personal['age']=array_diff_key($age,['report_id'=>true]);
             foreach (['arrivals'=>'meeting_id,arrived','feedback'=>'meeting_id,outcome,again,submitted'] as $kind=>$columns) {
                 if ($this->hasTable('tvs_board_'.$kind))
                     $personal[$kind]=$this->query("SELECT $columns FROM tvs_board_$kind WHERE member_id=?",$owner)->fetchAll(PDO::FETCH_ASSOC);
@@ -306,6 +308,7 @@ final class Board {
             $id=$a['id']??null;
             if (!is_string($id)||!preg_match('/^[0-9a-f]{32}$/D',$id)) throw new ApiError(400,'fields');
             // Запрос Telegram не удерживает блокировку БД. Повторно проверим все права после ответа.
+            $this->accounts->requireAdult($who);
             $row=$this->accessRow($a,$who,$id);
             $this->checkContactLimit($who,$row['owner_id'],time(),record:false);
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
@@ -319,6 +322,11 @@ final class Board {
         $op=$a['op']??null;
         $user=$this->accounts->current($token,false)['user'];
         $viewer=$user['id']??'';
+        // Запрет проверяем в той же транзакции, что и действие. Владелец сохраняет
+        // право отказаться от участия, снять публикацию и получить свои данные.
+        if (isset($user['ageStatus'])&&!in_array($op,['list','get','avatar','cover','publicProfile','participants',
+            'export','stop','stopAll','revokeContacts','blockContacts','unsubscribe','report'],true)
+            && !($op==='interest'&&($a['liked']??null)===false)) throw new ApiError(403,'adultRequired');
         if (in_array($op,['queue','decide'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
@@ -369,7 +377,7 @@ final class Board {
         $this->fields($a,$op==='interest'?['op','id','profileId','liked','participate','replaceId']:['op','id','profileId','reason']);
         $item=$this->get($viewer,$id);
         if ($op==='interest') return $this->changeInterest($a,$id,$viewer,$item['liked']);
-        if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена','Другое'],true)) {
+        if ($op==='report' && in_array($a['reason']??null,['Спам или реклама','Подозрительная ссылка или обман','Чужие личные данные','Угрозы или травля','Встреча отменена',self::AGE_REASON,'Другое'],true)) {
             $receipt=$this->fileReport($id,$viewer,$a['reason']);
             $this->hideReported($id,$viewer);
             return $receipt+['hidden'=>true];

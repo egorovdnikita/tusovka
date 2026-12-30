@@ -22,7 +22,7 @@ $login=function($name)use($a,&$box,$ip){
     $id=$a->start(['email'=>mailbox($name)],$ip)['id'];
     [$code,$deleting]=end($box);
     check(!$deleting);
-    return $a->verify(compact('id','code','name')+['school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+    return $a->verify(compact('id','code','name')+['school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $x=$login('first');$y=$login('second');
 $call=fn($data,$user)=>dispatch($a,$b,'/board.php',

@@ -6,6 +6,7 @@ import {photoStorageFeedback} from './identity.js';
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
   ...telegramErrors,
+  adultRequired:'Подтверди возраст в профиле',
   paused:'Отправка кодов недоступна',
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',

@@ -21,7 +21,7 @@ $a=new Accounts($db,str_repeat('test-only',4),60,static function($address,$code)
 $b=new Board($db,$a);
 $login=function($name)use($a,&$letter){
     $id=$a->start(['email'=>mailbox($name)],'192.0.2.3')['id'];
-    return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+    return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('second');
 check($a->current($mod['token'])['user']['moderator']&&!isset($one['user']['moderator']));
@@ -65,6 +65,7 @@ denied(403,fn()=>$call($keep,$owner));
 denied(400,fn()=>$call(['decision'=>'delete']+$keep,$mod));
 denied(409,fn()=>$call(['meeting'=>$n]+$keep,$mod));
 denied(409,fn()=>$call(['decision'=>'closed']+$keep,$mod));
+denied(409,fn()=>$call(['decision'=>'underage']+$keep,$mod));
 check($call($keep,$mod)['count']===1);
 denied(409,fn()=>$call($keep,$mod));
 check($call($report,$one)['verdict']==='keep');
@@ -103,9 +104,36 @@ check($call(['id'=>$f]+$report,$two)['id']>$last);
 $db->exec('UPDATE tvs_board_meetings SET created=0');
 for($i=0;$i<20;$i++){
     $db->prepare('INSERT INTO tvs_board_reports(meeting_id,member_id,reason,created) VALUES(?,?,?,?)')
-        ->execute([$create(20+$i%10+100*intdiv($i,10)),$one['user']['id'],'Другое',time()]);
+        ->execute([$active=$create(20+$i%10+100*intdiv($i,10)),$one['user']['id'],'Другое',time()]);
 }
 denied(429,fn()=>$call(['id'=>$f]+$report,$one));
+// Указание возраста в жалобе без решения не ограничивает владельца.
+$ageReport=$call(['reason'=>'Пользователю нет 18 лет','id'=>$active]+$report,$two);
+$queue=$call($q,$mod);
+while($queue['next'])$queue=$call(['cursor'=>$queue['next']]+$q,$mod);
+$target=array_values(array_filter($queue['items'],fn($item)=>$item['id']===$ageReport['id']))[0];
+$limit=$decision($target,'underage');
+$confirm=['op'=>'confirmAge','profileId'=>$owner['user']['id'],'adult'=>true,
+    'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+denied(403,fn()=>$call($limit,$one));
+denied(409,fn()=>$call($confirm,$one));
+check(!isset($a->current($owner['token'])['user']['ageStatus']));
+check($call($limit,$mod)['restricted']);
+check($call(['op'=>'list'],null)===[]);
+check($a->current($owner['token'])['user']['ageStatus']==='restricted');
+denied(403,fn()=>$call($confirm,$owner));
+denied(403,fn()=>$create(401));
+denied(403,fn()=>$call(['op'=>'directions','id'=>$n,'profileId'=>$owner['user']['id']],$owner));
+check(!isset($a->current($one['token'])['user']['ageStatus']));
+$record=$call($history,$mod)['restrictions'][0];
+$restore=['decision'=>'restoreAge','created'=>$record['created']]+$limit;
+denied(403,fn()=>$call($restore,$two));
+denied(409,fn()=>$call(['created'=>0]+$restore,$mod));
+check($call($restore,$mod)['restored']);
+denied(409,fn()=>$call($restore,$mod));
+check($a->current($owner['token'])['user']['ageStatus']==='required');
+check($call($confirm,$owner)['confirmed']);
+check(!isset($a->current($owner['token'])['user']['ageStatus']));
 $a->logout($mod['token']);
 denied(401,fn()=>$call($q,$mod));
 check($db->query('PRAGMA foreign_key_check')->fetchAll()===[]);

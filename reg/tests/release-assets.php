@@ -9,7 +9,7 @@ $base=$root.'/private';
 ensure(mkdir($web,0700)&&mkdir($base,0700));
 $pin=hash('sha256','owner@example.com');
 $sub=['__NAME__'=>'Тестовый Автор','__EMAIL__'=>'owner@example.com','__INN__'=>str_repeat('0',12)];
-$old=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-v10.html'),$sub);
+$old=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-v11.html'),$sub);
 $expected=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-contacts.html'),$sub);
 ensure(Accounts::documentsMatch($old,true,true)&&!Accounts::documentsMatch($old,true));
 ensure(Accounts::documentsMatch($expected,true)&&!Accounts::documentsMatch($expected,true,true));
@@ -35,10 +35,17 @@ file_put_contents($web.'/icon-192.png','other');
 refuse($run);
 ensure(file_get_contents($docs)===$old&&file_get_contents($web.'/icon-192.png')==='other');
 unlink($web.'/icon-192.png');
+$upgrade=fn()=>ReleaseAssets::install($web,$base,$pin,true);
+file_put_contents($docs,$old.'<!-- local change -->');
+refuse($upgrade);
+file_put_contents($docs,$old);
+$upgrade();
+$upgrade();
+ensure(!is_file($web.'/app-sw.js'));
 $run();
 $run();
 ensure(file_get_contents($docs)===$expected&&(fileperms($docs)&0777)===0644);
-ensure(file_get_contents($base.'/requisites-v10.html')===$old&&(fileperms($base.'/requisites-v10.html')&0777)===0600);
+ensure(file_get_contents($base.'/requisites-v11.html')===$old&&(fileperms($base.'/requisites-v11.html')&0777)===0600);
 ensure(file_get_contents($base.'/requisites-v9.html')===$v9);
 foreach(glob(__DIR__.'/../pwa/*') as $source) {
     $content=str_replace('__FAVICON_SVG__',base64_encode(file_get_contents($web.'/favicon.svg')),file_get_contents($source));
@@ -46,7 +53,7 @@ foreach(glob(__DIR__.'/../pwa/*') as $source) {
 }
 [$width,$height,$type]=getimagesize($web.'/social-v1.jpg');
 ensure($width===900&&$height===600&&$type===IMAGETYPE_JPEG);
-// Уже установленная редакция 11 отличается только значком в head.
+// Уже установленная редакция 12 отличается только значком в head.
 $previous=preg_replace('~<link rel="icon" href="/favicon[.]ico[^>]+>.*?<link rel="apple-touch-icon"[^>]+>~s',
     '<link rel="icon" href="data:,">',$expected,1,$replacements);
 ensure($replacements===1&&Accounts::documentsMatch($previous,true));
@@ -56,9 +63,9 @@ ensure(file_get_contents($docs)===$previous.'<!-- extra -->');
 file_put_contents($docs,$previous);
 $run();
 $run();
-ensure(file_get_contents($docs)===$expected&&file_get_contents($base.'/requisites-v11-before-icons.html')===$previous);
-ensure((fileperms($base.'/requisites-v11-before-icons.html')&0777)===0600);
-ensure(file_get_contents($base.'/requisites-v10.html')===$old);
+ensure(file_get_contents($docs)===$expected&&file_get_contents($base.'/requisites-v12-before-icons.html')===$previous);
+ensure((fileperms($base.'/requisites-v12-before-icons.html')&0777)===0600);
+ensure(file_get_contents($base.'/requisites-v11.html')===$old);
 file_put_contents($web.'/favicon.svg','other');
 refuse($run);
 ensure(file_get_contents($web.'/favicon.svg')==='other');

@@ -9,7 +9,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use RequestLimits, ProfilePhotos, PhoneBinding, TelegramBinding;
+    use AdultAccess, RequestLimits, ProfilePhotos, PhoneBinding, TelegramBinding;
     // При изменении списка сбрасываем только одноразовые коды и незавершённую регистрацию.
     // Основные сессии и контрольные значения адресов сохраняют прежний формат.
     private const MAIL_DOMAINS = __MAIL_DOMAINS__;
@@ -26,7 +26,7 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions['privacy']='__V10_PRIVACY__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V11_AGREEMENT__','privacy'=>'__V11_PRIVACY__','contacts'=>self::CONTACTS];
         foreach ($versions+['avatar'=>self::AVATAR] as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -168,6 +168,7 @@ final class Accounts {
         if (!$session||$session['profile_id']===null) throw new ApiError(401,$editing?'expired':'profile');
         if (!is_string($owner)||$session['profile_id']!==$owner)
             throw new ApiError(409,$editing?'changed':'account');
+        if ($editing) $this->requireAdult($owner);
         return $session['email_hash'];
     }
 
@@ -246,6 +247,8 @@ final class Accounts {
     private function user(string $emailHash): ?array {
         $user=$this->query('SELECT id,name,emoji FROM tvs_email_users WHERE email_hash=?',$emailHash)->fetch(PDO::FETCH_ASSOC);
         if (!$user) return null;
+        $age=$this->ageState($user['id']);
+        if ($age!=='confirmed') $user['ageStatus']=$age;
         if ($this->telegramVerified($user['id'])) $user['telegramVerified']=true;
         $user['school']=null;
         if ($this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn()) {
@@ -275,6 +278,7 @@ final class Accounts {
         $this->saveSchool($id,$data);
         $this->query('INSERT INTO tvs_registration_consents (user_id,agreement_version,privacy_version,accepted_at)
             VALUES(?,?,?,?)',$id,$this->agreementVersion(),$this->privacyVersion(),time());
+        $this->recordAge($id,$data);
         $this->changePhoto($id,$data);
         $this->changeProfileContacts($id,$data);
         return $this->user($emailHash);
@@ -297,7 +301,7 @@ final class Accounts {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
             $fields=['id','code','name','emoji','school','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'];
-            if (array_diff(array_keys($data),$fields,self::CONTACT_FIELDS,$editing?['editProfileId']:['agreement','privacy'])) throw new ApiError(400,'format');
+            if (array_diff(array_keys($data),$fields,self::CONTACT_FIELDS,$editing?['editProfileId']:['agreement','privacy','adult'])) throw new ApiError(400,'format');
         }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing,$remember) {
@@ -403,7 +407,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data,mixed $ownerCookie=null): array {
-        if (array_diff(array_keys($data),self::CONTACT_FIELDS,['id','pendingId','name','emoji','school','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),self::CONTACT_FIELDS,['id','pendingId','name','emoji','school','adult','agreement','privacy','syncPhoto','profilePhoto','photoRevision','photoPrivacy','avatarConsent'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');

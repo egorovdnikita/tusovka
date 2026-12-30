@@ -3,6 +3,7 @@ import {schools} from './src/schools.mjs';
 import {mailDomains} from './src/email-address.js';
 import {fluentStyles} from './fluent.mjs';
 import {buildCodeMail} from './mail/build.mjs';
+import {adultDocuments} from './adult-documents.mjs';
 import {participationDocuments} from './participation-documents.mjs';
 import {telegramDocuments} from './telegram-documents.mjs';
 import {copyDocuments} from './copy-documents.mjs';
@@ -31,7 +32,8 @@ const template=readFileSync('reg/documents.html','utf8');
 const edition8=contactDocuments(template);
 const previous=copyDocuments(edition8);
 const edition10=telegramDocuments(previous);
-const connected=participationDocuments(edition10);
+const edition11=participationDocuments(edition10);
+const connected=adultDocuments(edition11);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -49,7 +51,8 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V10_PRIVACY__',version('privacy',edition10))
+  .replaceAll('__V11_AGREEMENT__',version('agreement',edition11))
+  .replaceAll('__V11_PRIVACY__',version('privacy',edition11))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
   .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
@@ -109,11 +112,13 @@ writeFileSync(out+'/requisites-v8.html',renderDocuments(previousPage));
 writeFileSync(out+'/requisites-v9.html',renderDocuments(copyDocuments(previousPage)));
 const previousContacts=telegramDocuments(copyDocuments(previousPage));
 writeFileSync(out+'/requisites-v10.html',renderDocuments(previousContacts));
-// У уже установленной редакции 11 меняется только прежняя пустая иконка в head.
+// На REG.RU редакция 11 уже содержит значки проекта.
 const beforeIcons=renderDocuments(participationDocuments(previousContacts));
 const emptyIcon='<link rel="icon" href="data:,">';
 if(beforeIcons.split(emptyIcon).length!==2)throw Error('Не найден значок документов');
-writeFileSync(out+'/requisites-contacts.html',beforeIcons.replace(emptyIcon,icons));
+const installed=beforeIcons.replace(emptyIcon,icons);
+writeFileSync(out+'/requisites-v11.html',installed);
+writeFileSync(out+'/requisites-contacts.html',adultDocuments(installed));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -124,7 +129,7 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   const source=code.slice(header.length);
@@ -132,8 +137,8 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(beforeIcons.replaceAll('\r\n','\n').trim()))
-  .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v10.html','utf8').replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(adultDocuments(beforeIcons).replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

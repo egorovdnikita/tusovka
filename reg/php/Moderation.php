@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 trait Moderation {
+    private const AGE_REASON='Пользователю нет 18 лет';
     // Дополняем прежнюю схему без переноса или изменения старых жалоб.
     private function reviewSchema():void {
         $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_decisions (
@@ -89,22 +90,51 @@ trait Moderation {
             if (!$history) $row['meeting']=$r['meeting_id'];
             $items[]=$row;
         }
-        return ['items'=>$items,'next'=>count($rows)>20?(int)$rows[19]['id']:null];
+        $page=['items'=>$items,'next'=>count($rows)>20?(int)$rows[19]['id']:null];
+        // Возможность пересмотра не зависит от удаления жалобы заявителем.
+        if ($history&&!$cursor&&$this->hasTable('tvs_age_access')) {
+            $limits=$this->query('SELECT report_id AS id,restricted_at AS created FROM tvs_age_access
+                WHERE restricted_at IS NOT NULL ORDER BY restricted_at DESC')->fetchAll(PDO::FETCH_ASSOC);
+            if ($limits) $page['restrictions']=$limits;
+        }
+        return $page;
     }
 
     private function decide(array $a,string $viewer):array {
         $this->fields($a,['op','profileId','reportId','meeting','decision','created']);
         $id=$a['reportId']??null;
         $decision=$a['decision']??null;
-        if (!is_int($id)||$id<1||!in_array($decision,['hide','keep','closed'],true))
+        if (!is_int($id)||$id<1||!in_array($decision,['hide','keep','closed','underage','restoreAge'],true))
             throw new ApiError(400,'fields');
-        $row=$this->query('SELECT r.meeting_id,r.created,m.starts,d.verdict FROM tvs_board_reports r
+        if ($decision==='restoreAge') {
+            if (!$this->hasTable('tvs_age_access')||!is_int($a['created']??null)) throw new ApiError(409,'stale');
+            $owner=$this->query('SELECT user_id FROM tvs_age_access WHERE report_id=? AND restricted_at=?',
+                $id,$a['created'])->fetchColumn();
+            if (!$owner) throw new ApiError(409,'stale');
+            $this->accounts->restrictAge($owner,$id,false);
+            return ['count'=>1,'restored'=>true];
+        }
+        $row=$this->query('SELECT r.meeting_id,r.created,r.reason,m.owner_id,m.starts,d.verdict FROM tvs_board_reports r
             JOIN tvs_board_meetings m ON m.id=r.meeting_id LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
             WHERE r.id=?',$id)->fetch(PDO::FETCH_ASSOC);
         if (!$row||$row['verdict']!==null||($a['meeting']??null)!==$row['meeting_id']||
             ($a['created']??null)!==(int)$row['created']) throw new ApiError(409,'stale');
         $meeting=$row['meeting_id'];
         $now=time();
+        if ($decision==='underage') {
+            $owner=$row['owner_id'];
+            if ($row['reason']!==self::AGE_REASON||$row['starts']<=$now-1800||!$owner||$owner===$viewer||
+                !$this->query('SELECT 1 FROM tvs_email_users WHERE id=?',$owner)->fetchColumn()||
+                isset($this->accounts->ageRecord($owner)['restricted_at'])) throw new ApiError(409,'stale');
+            $this->accounts->restrictAge($owner,$id,true);
+            $this->stops();
+            $this->stopShowing('owner_id=? AND starts>?',[$owner,$now-1800]);
+            $this->query('DELETE FROM tvs_board_reactions WHERE member_id=?
+                AND meeting_id IN (SELECT id FROM tvs_board_meetings WHERE starts>?)',$owner,$now-1800);
+            $this->query("INSERT INTO tvs_board_decisions(report_id,verdict,decided,reviewer) VALUES(?,'hide',?,?)",
+                $id,$now,$viewer);
+            return ['count'=>1,'hidden'=>true,'restricted'=>true];
+        }
         if (($row['starts']>$now-1800)===($decision==='closed')) throw new ApiError(409,'stale');
         if ($decision==='hide') {
             $this->stops();

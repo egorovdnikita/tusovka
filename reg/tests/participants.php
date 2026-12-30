@@ -27,7 +27,7 @@ $login=function(string $label,string $name)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
     $id=$accounts->start(['email'=>mailbox($label)],'192.0.2.1')['id'];
     return $accounts->verify(['id'=>$id,'code'=>$box,'name'=>$name,'emoji'=>'📋',
-        'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
+        'school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
 };
 $host=$login('host','Организатор');
 $guest=$login('member',str_repeat('Я',40));
@@ -187,6 +187,7 @@ for ($i=0;$i<34;$i++) {
     $digest=hash_hmac('sha256','session'.chr(0).$token,$key);
     $db->prepare('INSERT INTO tvs_email_users VALUES(?,?,?,?)')->execute([$who,$who,'Тест','😀']);
     $db->prepare('INSERT INTO tvs_email_sessions VALUES(?,?,?)')->execute([$digest,$who,time()+3600]);
+    $db->prepare('INSERT INTO tvs_age_access(user_id,confirmed_at) VALUES(?,?)')->execute([$who,time()]);
     $board->handle(['profileId'=>$who]+$join,$token);
 }
 $withSelf=$board->handle($members,$token);

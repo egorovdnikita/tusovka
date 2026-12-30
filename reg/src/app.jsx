@@ -5,7 +5,7 @@ import {useViewport} from './viewport.jsx';
 import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
 import {StopDialog} from './personal-data.jsx';
-import {Profile,ProfileMenu} from './profile.jsx';
+import {Profile,ProfileMenu,AdultAccess} from './profile.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
 import {profileStep} from './email-address.js';
@@ -40,7 +40,14 @@ function PageHeader({title,backLabel,back,children}){
   </div>;
 }
 
-function App() {
+function App(){
+  const account=useEmail();
+  if(account.checking)return <Loader/>;
+  if(account.user?.ageStatus)return <AdultAccess key={account.user.id} account={account}/>;
+  return <MeetingApp account={account}/>;
+}
+
+function MeetingApp({account}) {
   useViewport();
   useScrollEdges();
   useEffect(()=>{
@@ -58,7 +65,6 @@ function App() {
   },[]);
   const {created,loading,status,reload,accept,updateDetail,forget,revision}=useMeetings();
   const [prefs,setPrefs]=useState({likes:{},views:{}});
-  const account=useEmail();
   const viewer=useRef();
   const [requestedStep,setStep]=useState('view');
   const step=profileStep(requestedStep,account,emailEnabled);

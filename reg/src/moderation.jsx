@@ -9,8 +9,10 @@ import {Avatar} from './person.jsx';
 const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
 const stamp=value=>date.format(value*1000);
 const labels={keep:'Встречу оставили',hide:'Встречу сняли',closed:'Показ уже завершён'};
-const actions={keep:'Оставить',hide:'Снять с показа',closed:'Закрыть жалобу'};
+const actions={underage:'Ограничить профиль',restoreAge:'Снять ограничение',keep:'Оставить',hide:'Снять с показа',closed:'Закрыть жалобу'};
 const warnings={
+  underage:'Только если подтверждено, что организатору нет 18 лет. Все его активные встречи и записи на встречи будут сняты без возможности восстановления. Доступ к профилю можно вернуть в истории.',
+  restoreAge:'После подтверждения возраста пользователь сможет вернуться. Встречи и отклики не восстановятся.',
   keep:'Эта жалоба закроется. Встреча останется в ленте. Другие жалобы будут рассмотрены отдельно.',
   hide:'Встреча и её фото перестанут открываться у всех. Все открытые жалобы на встречу закроются. Вернуть её в ленту нельзя.',
   closed:'Все открытые жалобы на эту встречу закроются. Встреча уже недоступна.'
@@ -29,7 +31,7 @@ function Confirm({row,decision,cancel,save,busy}){
     {row.title&&<strong>{row.title}</strong>}
     <p>{warnings[decision]}</p>
     <Button family="neutral" className="soft-pill" disabled={busy} onClick={cancel}>Отмена</Button>
-    <Button family="neutral" className={'soft-pill'+(decision==='hide'?' caution':'')} disabled={busy} onClick={save}>
+    <Button family="neutral" className={'soft-pill'+(['hide','underage'].includes(decision)?' caution':'')} disabled={busy} onClick={save}>
       {busy?'Сохраняем…':actions[decision]}
     </Button>
   </dialog>;
@@ -48,8 +50,8 @@ function Report({row,choose}){
     {row.active?<strong>{row.title}</strong>:<p>Встреча больше не показывается</p>}
     {row.place&&<p>{row.place} · {stamp(row.starts)}</p>}
     {choose?<div className="case-actions">
-      {(row.active?['keep','hide']:['closed']).map(action=><Button key={action} family="neutral" size="s"
-        className={'soft-pill'+(action==='hide'?' caution':'')} onClick={()=>choose({row,decision:action})}>{actions[action]}</Button>)}
+      {[...(row.active?['keep','hide']:['closed']),...(row.reason==='Пользователю нет 18 лет'&&row.active?['underage']:[])].map(action=><Button key={action} family="neutral" size="s"
+        className={'soft-pill'+(['hide','underage'].includes(action)?' caution':'')} onClick={()=>choose({row,decision:action})}>{actions[action]}</Button>)}
     </div>:<div className="case-meta"><b>{labels[row.verdict]||'На рассмотрении'}</b>
       {row.decided&&<time>{stamp(row.decided)}</time>}</div>}
   </article>;
@@ -118,7 +120,7 @@ function Cases({user}){
     try{
       const receipt=await api.decide(user.id,row,decision);
       if(current.current){
-        notify(receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
+        notify(receipt.restored?'Ограничение снято':receipt.restricted?'Доступ ограничен':receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
         reload();
       }
     }catch(e){
@@ -137,6 +139,11 @@ function Cases({user}){
         disabled={saving} onClick={()=>change(value)}>{value?'История':'Открытые'}</button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
     </div>
+    {history&&result?.restrictions?.map(row=><article key={row.id} className="case-card">
+      <h3>Ограничение 18+ · жалоба №{row.id}</h3>
+      <time>{stamp(row.created)}</time>
+      <Button family="neutral" disabled={saving} onClick={()=>choose({row,decision:'restoreAge'})}>Снять ограничение</Button>
+    </article>)}
     {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
       !result.items.length?<p role="status">{history?'Решений пока нет':'Нет открытых жалоб'}</p>:
       result.items.map(row=><Report key={row.id} row={row} choose={history||saving?null:choose}/>)}
@@ -161,7 +168,7 @@ export function Admin(){
         {monitor.checked?' · '+new Date(monitor.checked*1000).toLocaleTimeString('ru-RU'):''}
         {monitor.mailFailed?' · Не удалось отправить уведомление':''}
       </p>}
-      {user?.moderator?<Cases key={user.id} user={user}/>:
+      {user?.ageStatus?<section className="admin-access"><a href="/">Проверить доступ 18+</a></section>:user?.moderator?<Cases key={user.id} user={user}/>:
         <section className="admin-access">
           {error?<><p role="alert">{error}</p><button type="button" onClick={()=>refresh()}>Повторить</button></>:
             user?<p>Нет доступа к модерации.</p>:

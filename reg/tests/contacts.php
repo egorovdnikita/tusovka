@@ -53,7 +53,7 @@ $identity=static function($name,$client=null)use($db,$accounts,$fields,&$code):a
     $state=$client->ownerSession($pending['token'],[],null);
     check(($state['contactsEnabled']??false)===$client->contactsEnabled);
     return $client->profile($pending['token'],$fields+['pendingId'=>$pending['pendingId'],
-        'agreement'=>$client->agreementVersion(),'privacy'=>$client->privacyVersion()]);
+        'adult'=>true,'agreement'=>$client->agreementVersion(),'privacy'=>$client->privacyVersion()]);
 };
 $own=static fn($who)=>$accounts->ownerSession($who['token'],[],null)['contacts'];
 $edit=static function($who,$name,$contacts)use($db,$accounts,$fields,&$code):array {

@@ -22,7 +22,7 @@ $id=$a->start($email,$ip)['id'];
 check(count($box)===1);
 deny(429,fn()=>$a->start(['email'=>mailbox('second')],$ip));
 deny(400,fn()=>$a->verify(['id'=>$id,'code'=>$box[0]==='000000'?'111111':'000000'],''));
-$verify=['id'=>$id,'code'=>$box[0],'name'=>'Тест','emoji'=>'🐙','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$verify=['id'=>$id,'code'=>$box[0],'name'=>'Тест','emoji'=>'🐙','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 $r=$a->verify($verify,'');
 check($r['created'] && $a->current($r['token'])['user']['name']==='Тест');
 deny(410,fn()=>$a->verify($verify,''));

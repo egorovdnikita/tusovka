@@ -146,7 +146,7 @@
 .round-check label{cursor:pointer}
 .round-check a{color:var(--main);text-decoration:none}
 .round-check a:hover{text-decoration:underline}
-.profile-fields>.round-check:has(#consent-agreement){margin-top:calc(var(--spacing-m) - var(--gap))}
+.profile-fields>.round-check:has(#consent-adult){margin-top:calc(var(--spacing-m) - var(--gap))}
 .profile-fields>.round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .profile-fields>.round-check{gap:var(--gap)}
 .round-check:has(input:disabled){color:var(--muted)}
@@ -257,14 +257,25 @@
 .profile-fields[data-login] .email-field{width:100%}
 .profile-form .email-field:has(input[aria-invalid=true]):not(:focus-within),
 :root:not([data-keyboard]) .profile-form .email-field:has(input[aria-invalid=true]){outline:none}
-.profile-fields[data-login]>a{
+.profile-fields[data-login]>.login-age{
   display:flex;align-items:center;justify-content:center;text-align:center;
   min-height:var(--size-40);margin-top:calc((var(--type-body-m-line-height) - var(--size-40)) / 2);
   padding-inline:var(--gap);border-radius:var(--rounding-full);
   color:var(--muted);font:var(--small);letter-spacing:var(--type-body-m-letter-spacing);
-  text-decoration:underline;text-underline-offset:var(--spacing-min);
+  gap:var(--spacing-4xs);
 }
-.profile-fields[data-login]>a:is(:hover,:focus-visible){color:var(--main)}
+.login-age a{color:inherit;text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.age-screen{
+  position:fixed;inset:0;overflow:auto;display:flex;background:var(--page);color:var(--main);
+  padding:calc(env(safe-area-inset-top) + var(--spacing-m)) var(--inset) calc(env(safe-area-inset-bottom) + var(--spacing-m));
+}
+.age-screen section{width:min(100%,400px);margin:auto;display:grid;gap:var(--gap);font:var(--body)}
+.age-screen h1{font:var(--headline);text-align:center}
+.age-screen p{font:var(--small);text-align:center;color:var(--muted);margin-bottom:var(--spacing-2xs)}
+.age-screen footer{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--gap);font:var(--small);margin-top:var(--gap)}
+.age-screen a{color:inherit;text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.age-screen .round-check+.product-button{margin-top:var(--spacing-2xs)}
+.login-age a:is(:hover,:focus-visible){color:var(--main)}
 .login-illustration,.code-recipient{align-self:end}
 .login-illustration{font-size:var(--size-80);line-height:1}
 @media(max-width:1023px){
@@ -272,7 +283,7 @@
 }
 /* При высокой клавиатуре уменьшаем отступы, оставляя кнопки и значок в полном размере. */
 @container auth (height < 390px){
-  .profile-fields[data-login]>a{margin-top:calc(-1 * var(--gap))}
+  .profile-fields[data-login]>.login-age{margin-top:calc(-1 * var(--gap))}
   .profile-fields[data-login],.verification-form{
     --auth-top:minmax(var(--size-80),max-content);
     gap:var(--gap);padding-bottom:var(--gap);

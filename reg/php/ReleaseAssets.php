@@ -35,7 +35,7 @@ final class ReleaseAssets {
             if (file_exists($path)) unlink($path);
         }
     }
-    public static function install(string $web,string $base,string $pin):void {
+    public static function install(string $web,string $base,string $pin,bool $documentsOnly=false):void {
         self::requireValid(PHP_SAPI==='cli'&&realpath($base)===$base&&realpath($web)===$web&&
             is_dir($base)&&is_dir($web)&&(fileperms($base)&0077)===0);
         umask(0077);
@@ -43,6 +43,7 @@ final class ReleaseAssets {
         $old=self::read($file);
         self::requireValid($old!==null&&Accounts::operator($old,$pin)!=='');
         $upgrade=!Accounts::documentsMatch($old,true);
+        if ($documentsOnly&&!$upgrade) return;
         $iconsOnly=!$upgrade&&str_contains($old,'<link rel="icon" href="data:,">');
         if ($upgrade||$iconsOnly) {
             self::requireValid(($iconsOnly||Accounts::documentsMatch($old,true,true))&&
@@ -59,10 +60,14 @@ final class ReleaseAssets {
                 $links=str_contains($old,"\r\n")?str_replace("\n","\r\n",self::ICON_LINKS):self::ICON_LINKS;
                 $new=str_replace('<link rel="icon" href="data:,">',$links,$old);
             }
-            $backup=$base.($iconsOnly?'/requisites-v11-before-icons.html':'/requisites-v10.html');
+            $backup=$base.($iconsOnly?'/requisites-v12-before-icons.html':'/requisites-v11.html');
             $saved=self::read($backup);
             if ($saved===null) self::write($base,$backup,$old,0600,null);
             self::requireValid(self::read($backup)===$old&&(fileperms($backup)&0777)===0600);
+        }
+        if ($documentsOnly) {
+            self::write($base,$file,$new,fileperms($file)&0644,$old);
+            return;
         }
         $pack=json_decode(gzdecode(base64_decode(self::BUNDLE,true),524288),true,8,JSON_THROW_ON_ERROR);
         $state=$base.'/app-assets.json';

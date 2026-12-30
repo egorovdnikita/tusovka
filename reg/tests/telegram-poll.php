@@ -49,7 +49,7 @@ $login=static function(string $name)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-86401');
     $id=$accounts->start(['email'=>mailbox($name)],'192.0.2.1')['id'];
     return $accounts->verify(['name'=>'Тест','emoji'=>'🎉','school'=>'svfu','id'=>$id,'code'=>$box,
-        'agreement'=>$accounts->agreementVersion(),'privacy'=>$accounts->privacyVersion()],'');
+        'adult'=>true,'agreement'=>$accounts->agreementVersion(),'privacy'=>$accounts->privacyVersion()],'');
 };
 $owner=$login('host');
 $device=$login('host');

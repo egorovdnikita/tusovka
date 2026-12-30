@@ -2,6 +2,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mailDomains} from '../src/email-address.js';
+import {adultDocuments} from '../adult-documents.mjs';
 import {participationDocuments} from '../participation-documents.mjs';
 import {telegramDocuments} from '../telegram-documents.mjs';
 
@@ -48,7 +49,7 @@ for(const [mode,color] of Object.entries(themes)){
   assert.ok(rules.includes('--surface-base-fill-page:'+color+';'));
 }
 assert.ok(page.includes(read('reg/scroll-fade.css')));
-assert.match(read('reg/src/profile.jsx'),/login&&<DocumentLink id="privacy">Политика конфиденциальности<\/DocumentLink>/);
+assert.match(read('reg/src/profile.jsx'),/<DocumentLink id="privacy">Политика конфиденциальности<\/DocumentLink>/);
 assert.match(page,/@media\(prefers-color-scheme:dark\)/);
 assert.match(page,/\bui-rounded/);
 const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
@@ -104,15 +105,30 @@ assert.match(previous,/скопировать мой номер WhatsApp/);
 const edition10=read('.data/reg/requisites-v10.html');
 assert.match(edition10,/№ 10/);
 assert.equal(telegramDocuments(previous),edition10);
-assert.match(launch,/№ 11/);
+const edition11=read('.data/reg/requisites-v11.html');
+assert.match(edition11,/№ 11/);
+assert.equal(adultDocuments(edition11),launch);
+assert.match(launch,/№ 12/);
+assert.throws(()=>adultDocuments(launch),/исходную редакцию/);
+for(const id of ['age','agreement','privacy','complaints','removal']){
+  assert.equal(launch.split('id="'+id+'"').length,2);
+}
+const profileForm=read('reg/src/profile.jsx');
+assert.match(profileForm,/login&&<span className="login-age"><DocumentLink id="age">18\+/);
+assert.match(profileForm,/name="adult" required checked=\{adult\}/);
+assert.match(profileForm,/missingConsent=registration&&\(!adult\|\|!agreement\|\|!privacy\)/);
+assert.equal(profileForm.split('<RegistrationChecks ').length,3);
+assert.match(launch,/Мне исполнилось 18 лет/);
+assert.match(launch,/Пользователю нет 18 лет/);
+assert.doesNotMatch(launch,/Если вы несовершеннолетний/);
 const icons=html.match(/<link rel="icon" href="\/favicon[.]ico[^>]+>\s*<link rel="icon" href="\/favicon[.]svg[^>]+>\s*<link rel="apple-touch-icon"[^>]+>/)[0];
-assert.equal(participationDocuments(edition10).replace('<link rel="icon" href="data:,">',icons),launch,
+assert.equal(participationDocuments(edition10).replace('<link rel="icon" href="data:,">',icons),edition11,
   'Кроме значков, реквизиты и оформление должны остаться прежними');
 assert.throws(()=>telegramDocuments(edition10),/исходную редакцию/);
 assert.throws(()=>participationDocuments(launch),/исходную редакцию/);
 for(const id of ['agreement','contacts','avatar']){
   const pattern=new RegExp('<section id="'+id+'"[^]*?</section>');
-  assert.equal(edition10.match(pattern)[0],launch.match(pattern)[0],id);
+  assert.equal(edition10.match(pattern)[0],edition11.match(pattern)[0],id);
 }
 assert.doesNotMatch(launch,/ответе на опрос|желании встретиться вновь|Контакты, участие и отзывы/);
 assert.match(launch,/Ранее оставленные ответы.*Новые ответы не собираем/);

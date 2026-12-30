@@ -63,6 +63,7 @@ function dispatch(Accounts $a,Board $board,string $route,array $data,string $tok
             'telegramDelivery'=>$a->telegramDelivery($token,$data),
             'telegramStatus'=>$a->telegramStatus($token,$data),
             'telegramStart','telegramCheck','telegramCancel'=>$a->telegramAction($token,$data),
+            'confirmAge'=>$a->confirmAge($token,$data),
             'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),
             'removeProfile'=>$a->remove($data,$token,$board),

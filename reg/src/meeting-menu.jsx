@@ -1,6 +1,6 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
-import {reasons} from './validation.mjs';
+import {reasons as commonReasons} from './validation.mjs';
 import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
@@ -34,6 +34,8 @@ export function ReportReceipt({receipt,mobile,close,restore}){
     </section>}
   </BottomSheet>;
 }
+
+const reasons=[...commonReasons.slice(0,-1),'Пользователю нет 18 лет',commonReasons.at(-1)];
 
 function ReportSheet({item,onLogin,report,notify,mobile,close}){
   const [reason,setReason]=useState(reasons[0]);

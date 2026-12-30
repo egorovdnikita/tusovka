@@ -39,7 +39,7 @@ $start=function($name)use($call,&$box,$db){
     $id=$call('/auth-api/start',['email'=>mailbox($name)])['id'];
     return ['id'=>$id,'code'=>$box];
 };
-$details=['name'=>'Участник','emoji'=>'☀️','school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
+$details=['name'=>'Участник','emoji'=>'☀️','school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 $first=$call('/auth-api/verify',$start('first'));
 $second=$call('/auth-api/verify',$start('first'));
 $user=$call('/auth-api/profile',$details,$second['token']);

@@ -51,6 +51,8 @@ $session=str_repeat('a',64);
 $digest=hash_hmac('sha256',"session\0".$session,$key);
 $db->prepare("INSERT INTO tvs_email_sessions VALUES (?,?,?)")->execute([$digest,$emailHash,time()+600]);
 $who=['user'=>['id'=>'owner'],'token'=>$session];
+$contacts->confirmAge($session,['profileId'=>'owner','adult'=>true,'agreement'=>$contacts->agreementVersion(),
+    'privacy'=>$contacts->privacyVersion()]);
 $proof=telegramProof($contacts,$who,'test_user');
 $approval=confirmedEdit($contacts,$db,$who,$email,['approveTelegramSave'=>true,'telegramProof'=>$proof,
     'contactConsent'=>Accounts::CONTACTS],$code);

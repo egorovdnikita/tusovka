@@ -42,10 +42,11 @@ $start=static function($address)use($a,&$code){
 };
 $both=['agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY];
 $details=['name'=>'Тест','emoji'=>'🐱','school'=>'svfu'];
-$invalid=[[],['agreement'=>Accounts::AGREEMENT],['privacy'=>Accounts::PRIVACY],
+$invalid=[[],$both,['adult'=>'true']+$both,['adult'=>false]+$both,['agreement'=>Accounts::AGREEMENT],['privacy'=>Accounts::PRIVACY],
     ['privacy'=>false]+$both,['agreement'=>'old']+$both,['privacy'=>true]+$both,['agreement'=>[]]+$both];
 foreach($both as $hash)ensure(preg_match('/^[a-f0-9]{64}$/D',$hash)===1);
 ensure($both['agreement']!==$both['privacy']);
+$both['adult']=true;
 ensure(preg_match('/^[a-f0-9]{64}$/D',Accounts::AVATAR)===1&&!in_array(Accounts::AVATAR,$both,true));
 // Моделируем старую учётную запись и сессию без записи о согласии.
 $legacy=$start('existing');
@@ -125,6 +126,25 @@ foreach($records as $row){
     ensure($row['accepted_at']>=$before&&$row['accepted_at']<=time());
 }
 $legacyDraft=$draft+['profileId'=>'existing'];
+ensure($s['user']['ageStatus']==='required');
+try { $board->handle($legacyDraft,$s['token']); throw new RuntimeException(); }
+catch(ApiError $e){ensure($e->getMessage()==='adultRequired');}
+$confirm=['op'=>'confirmAge','profileId'=>'existing'];
+foreach([null,0,'1',false,[],1] as $bad)needConsent(fn()=>$a->confirmAge($s['token'],['adult'=>$bad]+$confirm+$both));
+needConsent(fn()=>$a->confirmAge($s['token'],$confirm));
+needConsent(fn()=>$a->confirmAge($s['token'],['agreement'=>'old']+$confirm+$both));
+needConsent(fn()=>$a->confirmAge($s['token'],['privacy'=>'old']+$confirm+$both));
+ensure(!$a->ageRecord('existing'));
+foreach (['interest','directions','arrival','rendezvous'] as $op) {
+    try { $board->handle(['op'=>$op,'liked'=>true,'participate'=>true,'profileId'=>'existing','id'=>$privatePost['id']],$s['token']); throw new RuntimeException(); }
+    catch(ApiError $e){ensure($e->getMessage()==='adultRequired');}
+}
+ensure(dispatch($a,$board,'/board.php',$confirm+$both,$s['token'],'192.0.2.4')['confirmed']);
+ensure(!isset($a->current($s['token'])['user']['ageStatus']));
+$age=$a->ageRecord('existing');
+ensure($age['agreement_version']===Accounts::AGREEMENT&&$age['privacy_version']===Accounts::PRIVACY);
+ensure($age['confirmed_at']>=$before&&$age['confirmed_at']<=time());
+ensure($a->confirmAge($s['token'],$confirm+$both)['confirmed']&&$a->ageRecord('existing')===$age);
 needSchool(409,fn()=>$board->handle($legacyDraft,$s['token']));
 ensure($board->handle(['op'=>'export','profileId'=>'existing'],$s['token'])['profile']['school']===null);
 $updated=confirmedEdit($a,$db,$s,mailbox('existing'),['name'=>'Обновлённый профиль']+$details,$code);
@@ -149,7 +169,7 @@ ensure(preg_match('~<section id="privacy">.*?</section>~s',file_get_contents(__D
 $previousVersion=['agreement'=>$next->agreementVersion(),'privacy'=>hash('sha256',$oldPrivacy[0])];
 ensure($previousVersion['privacy']!==$next->privacyVersion());
 needConsent(fn()=>$next->verify($nextChallenge+$details+$previousVersion,''));
-$current=['agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
+$current=['adult'=>true,'agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
 $new=$next->verify($nextChallenge+$details+$current,'');
 ensure($new['created']&&$current['agreement']!==Accounts::AGREEMENT&&$current['privacy']!==Accounts::PRIVACY);
 ensure($next->ownerSession($new['token'],[],null)['contacts']===['telegram'=>'','revision'=>null]);

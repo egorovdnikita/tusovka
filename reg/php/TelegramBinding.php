@@ -48,6 +48,7 @@ trait TelegramBinding {
 
     private function requireTelegramOwner(string $token,mixed $owner):void {
         $emailHash=$this->ownerHash($token,$owner);
+        $this->requireAdult($owner);
         if ($this->bot->pilot&&($this->operator===''||!hash_equals($this->digest('email',$this->operator),$emailHash)))
             throw new ApiError(503,'telegramUnavailable');
     }

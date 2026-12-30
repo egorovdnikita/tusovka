@@ -31,7 +31,7 @@ $advance=static fn()=>$db->exec('UPDATE tvs_email_sends SET sent=sent-61; UPDATE
 $login=static function($address)use($call,$advance,&$outbox){
     $id=$call('/auth-api/start',['email'=>$address])['id'];
     $entry=$call('/auth-api/verify',['code'=>end($outbox)['code'],'id'=>$id,'name'=>'Профиль','emoji'=>'😀',
-        'school'=>'svfu','agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY]);
+        'school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY]);
     $advance();
     return $entry;
 };

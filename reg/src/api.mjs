@@ -6,6 +6,7 @@ import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
 const messages={
   ...telegramErrors,
+  adultRequired:'Проверь возрастное ограничение в профиле.',
   profile:'Войди в профиль, чтобы продолжить.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',
@@ -61,6 +62,7 @@ export const noticeApi={
 };
 export const api={
   board:true,thumbnail,moderation:false,
+  confirmAge:(profileId,data)=>call('confirmAge',{profileId,...data}),
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
