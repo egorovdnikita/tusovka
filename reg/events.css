@@ -29,7 +29,8 @@
   display:flex;flex-direction:column;gap:var(--spacing-4xs);width:100%;text-align:left;
   font:var(--label);letter-spacing:var(--type-body-l-letter-spacing);overflow-wrap:anywhere;
 }
-.event-info>* {padding-block:var(--spacing-4xs)}
+.event-info .event-line {padding-block:var(--spacing-4xs)}
+.event-address .event-line>span:not(.location-logo) {align-self:flex-start}
 .event-line {display:flex;align-items:center;gap:var(--gap);min-width:0}
 .event-line>svg,.event-line .location-logo {flex:none}
 .event-line>time,.event-line>span:not(.location-logo) {min-width:0;white-space:normal}
@@ -38,8 +39,8 @@
   color:inherit;text-decoration:none;
   --control-neutral-fill:var(--control-appearance-neutral-fill-default);background:var(--control-neutral-fill);
 }
-.event-info .location-logo {width:var(--size-24);height:var(--size-24);display:flex}
-.event-info .location-logo img {width:100%;height:100%}
+.event-info .location-logo {width:var(--size-24);height:var(--size-24);display:grid;place-items:center}
+.event-info .location-logo img {width:var(--size-20);height:var(--size-20)}
 .event-location>svg {margin-left:auto;color:var(--control-neutral-content-muted)}
 .meeting-directions {
   display:flex;flex-wrap:wrap;column-gap:var(--inset);row-gap:var(--spacing-4xs);
@@ -60,7 +61,10 @@
   display:flex;flex-direction:column;gap:var(--gap);padding-block:var(--spacing-2xs);
 }
 .participant-status .fluent-emoji {font-size:var(--size-l)}
-.participant-list>.participant-more {align-self:center;min-height:var(--size-l)}
+.participant-list>.participant-more {
+  align-self:center;min-height:var(--size-l);
+  --control-neutral-fill:var(--control-appearance-neutral-fill-default);background:var(--control-neutral-fill);
+}
 .participant-list li[data-self]:not(:last-child) {margin-bottom:var(--gap)}
 .participant-row .face-fallback {font-size:var(--font-size-32)}
 .participant-row {
@@ -72,27 +76,21 @@
   white-space:normal;overflow-wrap:anywhere;
 }
 .public-profile h3 .author {justify-content:center;max-width:100%}
-.event-actions {position:sticky;bottom:0;z-index:2;background:var(--page)}
+.event-actions {
+  position:sticky;bottom:0;z-index:2;background:var(--page);
+  padding-block-start:var(--gap);
+}
 .event-actions .product-button,.event-actions .count {
   display:flex;align-items:center;justify-content:center;gap:var(--spacing-4xs);
 }
 .event-actions .product-button {padding-inline:var(--inset);gap:var(--gap)}
 .event-actions .interest {position:relative}
 .event-actions .interest>.spinner {position:absolute;left:var(--inset)}
-/* Вырезы между логотипами прозрачны и пропускают реальную подложку кнопки. */
-.share-icons {display:flex;align-items:center;flex:none;margin-left:auto}
-.share-icons>span {
-  width:var(--size-24);height:var(--size-24);border-radius:50%;
-  display:flex;align-items:center;justify-content:center;overflow:hidden;
-}
-.share-icons>span:not(:last-child) {
-  mask-image:radial-gradient(circle at 32px center,transparent 13px,#000 14px);
-}
-.share-icons>span+span {margin-left:calc(-1 * var(--spacing-4xs))}
-.share-icons img {width:var(--size-28);height:var(--size-28);max-width:none;flex:none}
 
 /* Приглашение, ручное копирование и выбор причины в общем Bottom Sheet. */
 .action-sheet.report-sheet p {max-width:min(100%,329px)}
+.action-sheet.report-sheet:has(fieldset)>.illustration+.sheet-copy,
+.report-sheet .sheet-copy+fieldset {margin-top:calc(var(--spacing-2xs) - var(--spacing-m))}
 .action-sheet.report-sheet fieldset+.product-button {padding-inline-end:var(--spacing-l)}
 .story-sheet:has(.story-preview) h2 {
   font:var(--title);letter-spacing:var(--type-h4-letter-spacing);padding-inline:var(--size-l);
@@ -112,15 +110,19 @@
 .story-preview canvas {display:block;width:100%;height:100%}
 .story-preview[aria-busy="true"] canvas {visibility:hidden}
 .story-preview .spinner {position:absolute;inset:0;margin:auto;color:var(--muted)}
-.participation-limit h2 {padding-inline:var(--size-32)}
+.participation-limit:not([data-replace]) h2 {padding-inline:var(--size-32)}
 .participation-limit .radio-option>div {min-width:0}
+.participation-limit[data-replace] .sheet-copy+fieldset {
+  margin-top:calc(var(--spacing-2xs) - var(--spacing-m));
+  background:transparent;padding-inline:0;border-radius:0;
+}
 .participation-limit small {display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
 :is(.report-sheet,.participation-limit) fieldset {
   width:100%;border:0;min-width:0;display:block;margin:0;
   padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-26);
   background:var(--page);
 }
-.report-sheet fieldset {background:transparent;padding:0;border-radius:0}
+.report-sheet fieldset {background:transparent;padding-inline:0;border-radius:0}
 .radio-option {
   display:flex;align-items:center;gap:var(--gap);position:relative;text-align:left;
   cursor:pointer;min-height:var(--size-48);padding-block:var(--gap);overflow-wrap:anywhere;

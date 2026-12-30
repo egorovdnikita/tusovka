@@ -34,7 +34,9 @@ function MeetingMeta({item}) {
 }
 export const LikesContext=createContext({});
 export function CardFace({item,top,own=false,viewer}){
-  const {liked,count}=interestStats(item,useContext(LikesContext));
+  const {liked:joined,count}=interestStats(item,useContext(LikesContext));
+  // В профиле над карточкой уже указано «Я иду». Здесь нужна общая статистика.
+  const liked=!own&&joined;
   const author=meetingAuthor(item,viewer);
   return <>
       {!own&&<Avatar person={author}/>}
@@ -65,12 +67,12 @@ export function Meeting({item,selected,go,top,own=false,viewer}) {
   </article>;
 }
 
-export function ProfileMeetingList({title,items,go,going=false}){
+export function ProfileMeetingList({title,items,go}){
   if(!items.length)return null;
   return <section className="profile-meetings">
     <h3>{title}</h3>
     {items.map(item=><div key={item.id} className="profile-event">
-      <Meeting item={!going&&item.liked?{...item,liked:false}:item} go={go} own/>
+      <Meeting item={item} go={go} own/>
     </div>)}
   </section>;
 }

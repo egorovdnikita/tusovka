@@ -66,7 +66,7 @@ for(const mark of new Set(schools.map(s=>s.mark))){
 }
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
-  loader:{'.svg':'dataurl','.png':'dataurl'},define:{
+  loader:{'.svg':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{
     'import.meta.schoolMarks':JSON.stringify(marks),'import.meta.localPreview':'false','import.meta.showSamples':'false',
     'import.meta.meetingNotifications':String(meetingNotifications)
   },

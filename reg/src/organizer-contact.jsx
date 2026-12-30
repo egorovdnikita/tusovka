@@ -75,16 +75,17 @@ export function OrganizerContact({id,profileId,close}){
   }
   if(!current)return null;
   const {state,entry}=access;
-  const title=state==='expired'?'Доступ истёк':state==='unavailable'?'Контакты недоступны':'Контакты организатора';
-  const details=state==='expired'?'Открой контакты ещё раз':state==='loading'?'Загружаем контакты…':
-    state==='unavailable'?'Контакт больше недоступен.':access.message;
+  const title=state==='expired'?'Доступ истёк':'Контакты организатора';
+  const illustration=state==='loading'?'⏳':state==='expired'?'🔒':'📲';
+  const details=state==='expired'?'Открой контакты ещё раз.':state==='loading'?'Загружаем контакты…':
+    state==='unavailable'?'Контакты больше недоступны.':access.message;
   const identity=entry&&<Fragment>
     <MessengerIcon/>
     <span>{entry.title}<small role="status">{result==='copied'?'Имя скопировано':entry.label}</small></span>
   </Fragment>;
   return <BottomSheet label={title} close={close} centered={!compact.matches}>
     {hide=><section className="action-sheet organizer-contact">
-      <div className="illustration"><FluentEmoji symbol="📲"/></div>
+      <div className="illustration"><FluentEmoji symbol={illustration}/></div>
       <div className="sheet-copy" aria-live="polite">
         <h2>{title}</h2>
         {details&&<p>{details}</p>}
@@ -101,7 +102,7 @@ export function OrganizerContact({id,profileId,close}){
         </div>}
       </div>
       <div className="sheet-actions">
-        {state==='expired'?<Button fullWidth onClick={()=>{
+        {state==='expired'?<Button family="neutral" fullWidth onClick={()=>{
           setAccess({state:'loading'});setRetry(value=>value+1);
         }}>Открыть снова</Button>:<Button family="neutral" fullWidth onClick={hide}>Закрыть</Button>}
       </div>

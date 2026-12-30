@@ -24,7 +24,25 @@ function crop(ctx,img,x,y,w,h){
   ctx.drawImage(img,(img.naturalWidth-sw)/2,(img.naturalHeight-sh)/2,sw,sh,x,y,w,h);
 }
 
-export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verified}){
+// В заголовке Figma допускает перенос после дефиса. Разрезаем только
+// составные слова, пробелы и целые эмодзи обрабатывает общий wrapText.
+function wrapHeadline(text,width,measure){
+  const rows=[];
+  let tail='';
+  for(const part of text.split(/(?<=\p{L}-)(?=\p{L})/u)){
+    if(tail&&measure(tail+part.split(/\s/,1)[0])>width){
+      rows.push(tail);
+      tail='';
+    }
+    const wrapped=wrapText(tail+part,width,measure);
+    tail=wrapped.pop()||'';
+    rows.push(...wrapped);
+  }
+  if(tail)rows.push(tail);
+  return rows;
+}
+
+export function drawInvitation(canvas,item,url,{cover,avatar,letter,tint,rounded,verified}){
   canvas.width=1080;
   canvas.height=1920;
   const ctx=canvas.getContext('2d');
@@ -46,10 +64,10 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
   };
   // Дополнительные строки адреса забирают пространство над карточками.
   // Подбираем кегль для всех строк, не отсекая номер корпуса и время.
-  function fit(value,w,h,start,ratio,weight=700){
+  function fit(value,w,h,start,ratio,weight=700,wrap=wrapText){
     for(let size=start;size>0;size--){
       font(size,weight);
-      const rows=value.split('\n').flatMap(line=>wrapText(line,w,measure));
+      const rows=value.split('\n').flatMap(line=>wrap(line,w,measure));
       const step=size*ratio;
       if(step*rows.length<=h)return {rows,step,size,weight,width:Math.max(...rows.map(measure))};
     }
@@ -88,8 +106,13 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
   const time=fit(when(item).replace(', ', ',\n'),200,188,26,34/26);
   const infoHeight=Math.max(154,86+Math.ceil(Math.max(place.rows.length*place.step,time.rows.length*time.step)));
   const infoTop=740-infoHeight;
-  const pillTop=infoTop-98;
-  render(fit(item.title,490,pillTop-178,46,52/46),34,158,490);
+  const pillTop=infoTop-134;
+  const title=fit(item.title,490,pillTop-178,46,52/46,700,wrapHeadline);
+  render(title,34,158,490);
+  // Длинный заголовок уменьшает только иллюстрацию в свободном углу строки категории.
+  const letterTop=Math.max(infoTop-200,158+title.rows.length*title.step+12);
+  const letterSize=Math.min(144,infoTop-44-letterTop);
+  ctx.drawImage(letter,442-letterSize/2,letterTop,letterSize,letterSize);
   box(34,pillTop,198,64,32,'#fff');
   text(themes[item.theme]||themes.other,133,pillTop+32,26,600,'#000','center',168);
   for(const [x,label,block] of [[32,'Когда',time],[286,'Где',place]]){
@@ -101,5 +124,5 @@ export function drawInvitation(canvas,item,url,{cover,avatar,tint,rounded,verifi
   drawCode(ctx,url);
   text('Тусовка',228,829,42,700,'#000');
   text('Открыть встречу',228,877,26,500,'#000','left',272);
-  text('по QR',228,911,26,500,'#000');
+  text('по QR-коду',228,911,26,500,'#000');
 }

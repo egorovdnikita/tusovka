@@ -5,7 +5,7 @@ import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
 import {telegramErrors} from './contact-fields.mjs';
-import {normalizeEmail,maskEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
+import {normalizeEmail,maskEmail,supportedEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
@@ -56,6 +56,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const locked=busy||!!storageNotice;
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
+  const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
   const [agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
@@ -200,7 +201,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       <div className="code-recipient"><span>Отправили код на</span><strong>{address.trim()}</strong></div>
       <CodeInput value={code} input={input} locked={busy||!challenge} error={notice?.reason==='code'}
         onChange={value=>{setCode(value);setNotice(null);}}/>
-      <ResendButton {...{busy,seconds,send}} early={notice?.reason==='wait'}/>
+      <ResendButton {...{busy,seconds,send}}/>
     </div>
     <ActionBar className="form-actions">
       {warning}
@@ -228,7 +229,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
         aria-invalid={['email','emailDomain','address'].includes(notice?.reason)||undefined}
         inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-        required={needsCode} maxLength={254} disabled={locked} value={address} onChange={e=>{
+        required={needsCode} maxLength={254} disabled={locked} value={displayAddress} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
       {login&&<DocumentLink id="privacy">Политика конфиденциальности</DocumentLink>}
@@ -299,7 +300,7 @@ function ProfileEvents({status,items,now,go}){
   if(!mine.length&&!going.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
   return <>
     <ProfileMeetingList title="Мои встречи" items={mine} go={go}/>
-    <ProfileMeetingList title="Я иду" items={going} go={go} going/>
+    <ProfileMeetingList title="Я иду" items={going} go={go}/>
   </>;
 }
 

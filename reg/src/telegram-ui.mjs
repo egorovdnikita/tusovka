@@ -12,25 +12,25 @@ export function shareTelegram(share){
 
 const failures={
   telegramCode:{title:'Код не подошёл',illustration:'📨',hint:'Проверь код в последнем сообщении бота.',action:'Ввести код',resume:true},
-  telegramExpired:{title:'Код устарел',hint:'Запроси новый код у бота',action:'Начать заново'},
-  telegramMissing:{title:'Нужно имя пользователя',hint:'Укажи имя пользователя в настройках Telegram.',action:'Повторить'},
-  telegramTaken:{title:'Telegram уже занят',hint:'Аккаунт подключён к другому профилю.',action:'Сменить аккаунт'},
-  telegramUnavailable:{title:'Бот недоступен',hint:'Попробуй подключить Telegram позже',action:'Повторить'}
+  telegramExpired:{title:'Код устарел',illustration:'⏳',hint:'Запроси новый код у бота.',action:'Начать заново'},
+  telegramMissing:{title:'Нужно имя пользователя',illustration:'👤',hint:'Укажи @username в настройках Telegram.',action:'Повторить'},
+  telegramTaken:{title:'Telegram уже занят',illustration:'🔒',hint:'Аккаунт привязан к другому профилю.',action:'Сменить аккаунт'},
+  telegramUnavailable:{title:'Бот недоступен',illustration:'📡',hint:'Попробуй подключить Telegram позже.',action:'Повторить'}
 };
 
 export function telegramFailure(reason,canResume){
   if(reason==='telegramCode'&&!canResume||reason==='telegramRequired')return failures.telegramExpired;
   if(reason==='telegramUnavailable'&&canResume)return {
-    title:'Бот недоступен',hint:'Если код уже пришёл, введи его здесь',action:'Ввести код',resume:true
+    title:'Бот недоступен',illustration:'📡',hint:'Если код уже пришёл, введи его.',action:'Ввести код',resume:true
   };
   return Object.hasOwn(failures,reason)?failures[reason]:null;
 }
 
 export function telegramPrompt(link,opened,code,failure){
   if(failure)return failure;
-  if(!link)return {title:'Подключить Telegram?',hint:'Бот передаст „Тусовке“ твой ID и имя в Telegram. Данные могут обрабатываться за рубежом'};
-  const hint=!opened?'Нажми „Старт“ в боте и вернись с кодом':
-    code.length===6?'Проверь код из сообщения бота':'Введи 6 цифр из сообщения бота';
+  if(!link)return {title:'Подключить Telegram?',hint:'Бот передаст «Тусовке» твой ID и имя в Telegram. Данные могут обрабатываться за рубежом.'};
+  const hint=!opened?'Нажми «Старт» в боте и вернись с кодом.':
+    code.length===6?'Проверь код из сообщения бота.':'Введи 6 цифр из сообщения бота.';
   return {title:'Код из Telegram',hint};
 }
 

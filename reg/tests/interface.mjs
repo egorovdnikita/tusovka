@@ -117,8 +117,15 @@ assert.doesNotMatch(css+read('src/detail.jsx')+read('src/product.jsx'),/particip
 assert.doesNotMatch(css,/\.sheet-body\s*\{[^}]*box-shadow|data-over-mail/);
 assert.match(css,/\.sheet-stage\s*\{\s*--sheet-inset:var\(--spacing-2xs\)/);
 assert.match(css,/\.sheet-body\s*\{[^}]*border-radius:var\(--rounding-3xl\)/);
-assert.match(css,/\.code-digit\[data-focus=true\]\{background:var\(--interaction-neutral-grayscale-soft-fill-active\)/);
+assert.match(css,/\.code-digit\[data-focus=true\]\{--field-fill:var\(--interaction-neutral-grayscale-soft-fill-active\)/);
 assert.match(css,/--bottom-fade:transparent 22%[^;]*7\.2%,transparent\) 50%/);
+// Базовый отступ действия и 32 px прокрутки после последнего поля.
+assert.match(css,/--feed-bottom:calc\(var\(--safe-bottom\) \+ var\(--spacing-2xs\)\)/);
+assert.match(css,/--clearance:calc\(var\(--reserved\) \+ var\(--size-32\)\)/);
+assert.match(css,/\.event-row\[data-own\]\{padding:var\(--inset\) var\(--spacing-s\)/);
+assert.match(css,/\.sheet-body \.product-button\[data-family=neutral\]\{\s*--control-neutral-fill:var\(--interaction-neutral-grayscale-soft-fill-default\)/);
+assert.doesNotMatch(read('install.css'),/\.install-sheet ol\s*\{[^}]*background/);
+assert.match(read('src/verification.jsx'),/compact\?'Получить новый код':'Запросить новый код'/);
 // Фон всех модальных окон задаёт один токен. Поле и кнопки внутри остаются видимыми.
 assert.deepEqual([...css.matchAll(/--sheet-fill:([^;}]+)/g)].map(m=>m[1]),['var(--surface)']);
 assert.match(css,/\.emoji-picker\{\s*--form-control-fill:var\(--surface-base-fill-layer-subtle\)/);

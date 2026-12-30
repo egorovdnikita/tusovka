@@ -6,7 +6,7 @@ import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {canLeaveMeeting,meetingLink} from './event-model.mjs';
 import {copyEventText,ManualCopy} from './event-copy.jsx';
-import {ShareIcons,Story} from './sharing.jsx';
+import {Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
 
 function ReportSheet({item,onLogin,report,notify,mobile,close}){
@@ -87,13 +87,13 @@ export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLo
     finally{setLeaving(false);}
   }
   const items=[
-    {label:<Fragment>Добавить в сторис<ShareIcons/></Fragment>,icon:'share',onClick:()=>setSheet('story')},
+    {label:'Добавить в сторис',icon:'share',onClick:()=>setSheet('story')},
     {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
     {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
   ];
   if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'eye-closed',danger:true,onClick:onStop});
   if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
-  if(canLeaveMeeting(user,item,now))items.push({label:'Отказаться от участия',icon:'close-circle',
+  if(canLeaveMeeting(user,item,now))items.push({label:'Отказаться от участия',icon:'logout',
     danger:true,onClick:leave,disabled:leaving});
   return <Fragment>
     <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>

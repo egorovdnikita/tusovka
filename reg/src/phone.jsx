@@ -147,7 +147,7 @@ function TelegramCheck({owner,close,done}){
       <div className="illustration"><FluentEmoji symbol={failure?.illustration||(opened?'📨':'📲')}/></div>
       <div className="sheet-copy" aria-live="polite">
         <h2>{title}</h2>
-        <p>{hint}{!failure&&!opened&&'.'}{!link&&!failure&&<Fragment>{' '}
+        <p>{hint}{!link&&!failure&&<Fragment>{' '}
           <a href="/requisites.html#telegram-check" rel="noopener noreferrer" target="_blank">Условия проверки</a>
         </Fragment>}</p>
       </div>
@@ -165,7 +165,7 @@ function TelegramCheck({owner,close,done}){
             target="_blank" rel="noopener noreferrer" aria-disabled={busy} onClick={openBot} onAuxClick={openBot}>
             {opened&&<MessengerIcon/>}Открыть бота
           </a>}
-          {opened&&<Button family="neutral" fullWidth disabled={busy} startIcon={<Glyph name="refresh" size={24}/>}
+          {opened&&<Button family="neutral" fullWidth disabled={busy} startIcon={<Glyph name="refresh" size={20}/>}
             onClick={()=>cancel()}>Начать заново</Button>}
         </Fragment>}
         {(!opened||failure)&&<Button family="neutral" fullWidth disabled={busy} onClick={()=>cancel(exit)}>Отмена</Button>}
@@ -198,10 +198,10 @@ function ContactFields({account,owner,draft,saved,change,form,meeting,disabled,a
         onClick={()=>change(unlinkTelegram(false))}>Отменить</Button>:checked?(meeting?<input type="checkbox" className="contact-switch" role="switch"
         checked={sharing} disabled={disabled} aria-label="Показать Telegram участникам"
         onChange={event=>change(shareTelegram(event.target.checked))}/>:
-        <IconButton className="telegram-remove" icon={<Glyph name="trash" size={24}/>}
-          aria-label={fromProfile?'Отключить Telegram':'Отменить подключение Telegram'} disabled={disabled}
-          onClick={()=>change(unlinkTelegram(fromProfile))}/>):available&&
-        <Button size="xs" disabled={disabled} onClick={()=>setOpen(true)}>Подключить</Button>}
+        fromProfile&&<IconButton className="telegram-remove" icon={<Glyph name="trash" size={20}/>}
+          aria-label="Отключить Telegram" disabled={disabled}
+          onClick={()=>change(unlinkTelegram(true))}/>):available&&
+        <Button size="xs" family="neutral" disabled={disabled} onClick={()=>setOpen(true)}>Подключить</Button>}
     </Row>
     {draft.unlink&&<small role="status">Telegram отключится после сохранения.</small>}
     {form.expired&&<Fragment>
@@ -212,14 +212,14 @@ function ContactFields({account,owner,draft,saved,change,form,meeting,disabled,a
     {open&&<TelegramCheck owner={owner} close={()=>setOpen(false)} done={binding=>{
       setOpen(false);change({binding,unlink:false,shareTelegram:meeting,confirmed:false,saveTelegram:false});
     }}/>}
-    {meeting&&sharing&&checked&&!fromProfile&&<TelegramConsent name="saveTelegram" title="Сохранить Telegram в профиле"
+    {meeting&&sharing&&checked&&!fromProfile&&<Checkbox name="saveTelegram"
       checked={!!draft.saveTelegram} disabled={disabled} onChange={event=>{
         const saveTelegram=event.target.checked;
         change({saveTelegram,approval:null});
         setEmailOpen(saveTelegram);
       }}>
-      Галочку в профиле и на встречах увидят все.
-    </TelegramConsent>}
+      Сохранить Telegram в профиле
+    </Checkbox>}
     {form.needsEmail&&checked&&<Button type="button" disabled={disabled} fullWidth family="neutral"
       onClick={()=>setEmailOpen(true)}>Подтвердить по почте</Button>}
     {form.needsEmail&&checked&&emailOpen&&<TelegramSaveEmail account={account} binding={draft.binding}
@@ -227,9 +227,9 @@ function ContactFields({account,owner,draft,saved,change,form,meeting,disabled,a
     {form.consent&&checked&&<TelegramConsent name={meeting?'meeting-contacts':'profile-contacts'}
       title={meeting?'Показать Telegram участникам':'Сохранить Telegram в профиле'}
       checked={!!draft.confirmed} disabled={disabled} required onChange={event=>change({confirmed:event.target.checked})}>
-      {meeting&&!fromProfile&&!draft.saveTelegram?'Галочка будет видна всем только в этой встрече. ':
-        'Галочку в профиле и на встречах увидят все. '}
-      {meeting&&'Контакт доступен до завершения встречи. '}
+      {!meeting?'Галочка будет видна в профиле и на встречах.':
+        fromProfile||draft.saveTelegram?'До конца встречи. Галочка будет видна всем.':
+          'До конца встречи. Галочка видна только в этой встрече.'}
     </TelegramConsent>}
   </div>;
 }

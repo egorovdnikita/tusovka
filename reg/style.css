@@ -25,7 +25,7 @@
   --control-radius:var(--rounding-full);
   --safe-top:env(safe-area-inset-top,0px);
   --safe-bottom:env(safe-area-inset-bottom,0px);
-  --feed-bottom:calc(var(--safe-bottom) + var(--spacing-m));
+  --feed-bottom:calc(var(--safe-bottom) + var(--spacing-2xs));
   --bottom:max(var(--spacing-2xs),var(--feed-bottom) - var(--covered-height,0px));
   --column:min(100%,560px);
   --edge:calc(var(--size-2xl) + 2 * var(--spacing-2xs));
@@ -94,6 +94,11 @@ img{max-width:100%}
 .primary-pill>.spinner{width:var(--size-24);height:var(--size-24)}
 .product-button.icon-button{width:var(--size-m);height:var(--size-m);min-width:var(--size-m);padding:0!important}
 .product-button:disabled:not([aria-busy=true]){color:var(--control-appearance-disabled-content);background:var(--interaction-neutral-grayscale-soft-fill-default)}
+/* Подтверждение заполненных данных использует приглушённую основную кнопку. */
+:is(.telegram-check .sheet-actions,.profile-fields[data-expanded=false]:not([data-login])+.form-actions,.create-actions)
+  >.product-button[data-family=static]:disabled:not([aria-busy=true]){
+  color:var(--contrast);background:var(--primary);opacity:.34
+}
 [aria-busy=true]{cursor:progress}
 @media(hover:hover){
   .product-button[data-family=static]:enabled:hover,.chip[aria-pressed=true]:hover{
@@ -164,8 +169,9 @@ img{max-width:100%}
 /* Длинная форма прокручивается под кнопкой. В конце остаётся место для последнего поля. */
 #side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields):has(+.action-bar>.primary-pill, +.profile-create>.create-morph){
   --reserved:calc(var(--control-height) + var(--bottom));
-  margin-bottom:calc(-1 * var(--reserved));padding-bottom:calc(var(--reserved) + var(--spacing-m));
-  scroll-padding-bottom:calc(var(--reserved) + var(--spacing-m));
+  --clearance:calc(var(--reserved) + var(--size-32));
+  margin-bottom:calc(-1 * var(--reserved));padding-bottom:var(--clearance);
+  scroll-padding-bottom:var(--clearance);
 }
 #side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields)+.action-bar:has(>.primary-pill,>.create-morph){
   isolation:isolate;pointer-events:none;background:transparent;
@@ -264,7 +270,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 /* Figma округляет итоговый размер Auto Layout вверх до целого пикселя.
    Без округления дроби накапливаются к последней категории. */
 @supports (width:calc-size(max-content,round(up,size,1px))){
-  .choice-row .chip,.select-community,.menu-list,.notification button{width:calc-size(max-content,round(up,size,1px))}
+  .choice-row .chip,.select-community,.notification button{width:calc-size(max-content,round(up,size,1px))}
   .notification>span:nth-child(2){flex-shrink:1;width:calc-size(max-content,round(up,size,1px))}
 }
 .choice-row .chip:focus-visible{outline-offset:-3px}
@@ -285,16 +291,16 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .event-place{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .attendance[data-liked],.live-time{color:var(--success)}
 .live-time::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;margin-right:var(--gap);background:var(--system-color-positive-500);vertical-align:middle}
-.event-row[data-own]{padding:var(--spacing-s);background:var(--surface);border-radius:var(--brand-rounding-2xl-plus)}
+.event-row[data-own]{padding:var(--inset) var(--spacing-s);background:var(--surface);border-radius:var(--brand-rounding-2xl-plus)}
 .text-btn{margin:var(--spacing-m) var(--inset) 0;text-align:center;font:var(--small);color:var(--muted);
   min-height:var(--size-40);border-radius:var(--rounding-full)}
 .empty-state{display:flex;flex:auto;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:var(--spacing-2xs);padding:var(--inset) var(--spacing-s);overflow-wrap:anywhere}
 .empty-state>span{font-size:var(--size-68);line-height:1}
 #side>.empty-state{width:min(calc(100% - 2 * var(--inset)),560px);margin:0 auto var(--spacing-2xs)}
 .empty-state>h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing)}
-.empty-state p{font:var(--small);margin-top:calc(var(--gap) - var(--spacing-2xs));color:var(--muted);text-wrap:balance}
+.empty-state p{font:var(--small);margin-top:calc(var(--gap) - var(--spacing-2xs));color:var(--muted)}
 #feed>.empty-state{
-  margin-inline:var(--inset);
+  flex:none;margin-inline:var(--inset);
   min-height:calc(var(--feed-height,100dvh) - var(--header-height) - var(--feed-bottom) - var(--control-height) - var(--size-64) - var(--size-32))
 }
 .empty-state[data-compact]{flex:none;gap:var(--gap)}
@@ -307,6 +313,9 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
   max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 80px);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--surface-base-border-subtle);padding:var(--spacing-4xs);border-radius:var(--brand-rounding-xl-plus);background:var(--surface);
   display:flex;flex-direction:column;gap:var(--spacing-4xs);scrollbar-width:none}
+@supports (width:calc-size(max-content,round(up,size,1px))){
+  .menu-list{width:calc-size(max-content,round(up,size,1px))}
+}
 .menu-item{display:flex;align-items:center;gap:var(--gap);padding:var(--spacing-2xs) var(--inset);min-height:var(--size-xl);
   text-align:left;border-radius:var(--rounding-xl);overflow-wrap:anywhere}
 .menu-item[data-danger]{color:var(--danger)}
@@ -314,7 +323,8 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .sheet-layer,.sheet-shade,.sheet-stage{position:fixed;inset:0}
 .sheet-layer{z-index:20;isolation:isolate;--sheet-fill:var(--surface)}
-.sheet-shade{inset-block:calc(-1 * var(--browser-edge));background:var(--system-color-black-alpha-48);backdrop-filter:blur(var(--size-16));-webkit-backdrop-filter:blur(var(--size-16));transition:opacity ease;touch-action:none}
+.sheet-shade{inset-block:calc(-1 * var(--browser-edge));background:color-mix(in srgb,var(--surface-base-fill-overlay) 55%,transparent);
+  backdrop-filter:blur(var(--size-8));-webkit-backdrop-filter:blur(var(--size-8));transition:opacity ease;touch-action:none}
 .sheet-stage{
   --sheet-inset:var(--spacing-2xs);
   top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));
@@ -345,12 +355,12 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .action-sheet.install-sheet>.illustration+.sheet-copy{margin-top:calc(var(--spacing-2xs) - var(--spacing-m))}
 .action-sheet h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing);text-wrap:balance}
 .action-sheet p{font:var(--small);color:var(--muted);letter-spacing:var(--type-body-m-letter-spacing)}
-.sheet-body .product-button[data-family=neutral],.sheet-body .product-button[data-family=danger]{
-  --control-neutral-fill:color-mix(in srgb,var(--system-color-neutral-500) 20%,transparent)}
+.sheet-body .product-button[data-family=neutral]{
+  --control-neutral-fill:var(--interaction-neutral-grayscale-soft-fill-default)}
 .school-picker .chip[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
 .sheet-body .product-button[data-family=danger]{--control-neutral-fill:color-mix(in srgb,var(--system-color-negative-500) 20%,transparent)}
 @media(hover:hover){
-  .sheet-body .product-button[data-family=neutral]:enabled:hover{--control-neutral-fill:var(--system-color-neutral-alpha-24)}
+  .sheet-body .product-button[data-family=neutral]:enabled:hover{--control-neutral-fill:var(--interaction-neutral-grayscale-soft-fill-hover)}
   .sheet-body .product-button[data-family=danger]:enabled:hover{--control-neutral-fill:var(--system-color-negative-alpha-24)}
 }
 html:not([data-keyboard]) .menu-item:focus-visible{outline:none}

@@ -10,8 +10,11 @@
 .arrival-status h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
 .arrival-status p{font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)}
 .arrival-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-.arrival-actions>.product-button[data-size=xs]{min-height:var(--size-xl);padding-inline:var(--gap)}
-.rendezvous .product-button[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
+.arrival-actions>.product-button[data-size=xs]{
+  min-height:var(--size-xl);padding-inline:var(--gap);
+  font:var(--label);letter-spacing:var(--type-body-l-letter-spacing);
+}
+.rendezvous .product-button[data-family=neutral]{--control-neutral-fill:var(--control-appearance-neutral-fill-default)}
 .meeting-sign .sheet-copy{gap:var(--spacing-2xs)}
 .meeting-sign h2{padding-inline:var(--size-xl)}
 .meeting-sign-face{
@@ -20,8 +23,8 @@
   line-height:1;font-size:clamp(var(--size-64),min(38vw,24dvh),calc(2 * var(--size-72)));
 }
 .meeting-sign-face strong{
-  font-size:clamp(var(--font-size-48),min(23vw,16dvh),var(--font-size-80));line-height:var(--line-height-92);
-  letter-spacing:.04em;font-variant-numeric:tabular-nums;
+  font-size:clamp(var(--font-size-48),min(23vw,16dvh),var(--font-size-88));line-height:var(--line-height-92);
+  letter-spacing:var(--letter-spacing-0);font-variant-numeric:tabular-nums;
 }
 @media(prefers-reduced-motion:no-preference){
   .arrival-status>.fluent-emoji,.meeting-sign-face>.fluent-emoji{animation:arrival-in .22s var(--motion-out)}

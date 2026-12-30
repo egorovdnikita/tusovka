@@ -4,15 +4,6 @@ import {Button,InlineAlert} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {compact} from './ui.jsx';
 import {BottomSheet} from './sheets.jsx';
-import instagram from './icons/instagram-share.svg';
-import telegram from './icons/telegram-share.svg';
-
-export function ShareIcons(){
-  return <span className="share-icons" aria-hidden="true">
-    <span><img src={instagram} alt=""/></span>
-    <span><img src={telegram} alt=""/></span>
-  </span>;
-}
 
 function initialStory(){
   return {manual:!navigator.share||!navigator.canShare};
@@ -64,7 +55,7 @@ export function Story({item,close}){
         <div className="sheet-actions">
           {!manual&&<Button fullWidth disabled={!file} loading={busy} onClick={share}>Поделиться</Button>}
           <Button fullWidth family={manual?'static':'neutral'} disabled={!file||busy} onClick={download}
-            startIcon={<Glyph name="download" size={24}/>}>{manual?'Скачать PNG':'Скачать'}</Button>
+            startIcon={!manual&&<Glyph name="download" size={24}/>}>{manual?'Скачать PNG':'Скачать'}</Button>
         </div>
       </Fragment>}
     </section>}

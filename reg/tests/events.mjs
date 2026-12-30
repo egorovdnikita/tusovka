@@ -328,25 +328,32 @@ try{
 const originalPath=globalThis.Path2D;
 globalThis.Path2D=class {};
 try{
-  for(const data of [item,{...item,author:{...item.author,telegramVerified:true}},
+  const hyphenated={...item,title:'За кофе? кто-нибудь'};
+  for(const data of [item,hyphenated,{...item,author:{...item.author,telegramVerified:true}},
       {...item,author:{...item.author,telegramVerified:'true'},title:'Ф'.repeat(90),place:'Ш'.repeat(120)},
       {...item,hasDirections:true,entrance:'door-only',floor:'floor-only',room:'room-only'}]){
-    const labels=[],cells=[],badges=[];
+    const labels=[],cells=[],badges=[],images=[],letter={};
     const ctx={
       scale(){},translate(){},save(){},restore(){},fill(path){if(path instanceof Path2D)badges.push(path);},beginPath(){},roundRect(){},resetTransform(){},
       getTransform:()=>({a:1080/558,e:0,f:0}),
       measureText(text){return {width:Array.from(text).length*parseFloat(this.font.split(' ')[1])*.8};},
       fillText(text,x,y){labels.push({text,x,y});},
-      fillRect(...rect){cells.push(rect);}
+      fillRect(...rect){cells.push(rect);},
+      drawImage(...args){images.push(args);}
     };
     const canvas={getContext:()=>ctx};
-    drawInvitation(canvas,data,link,{rounded:'system-ui',tint:'#fff',verified:'#00f'});
+    drawInvitation(canvas,data,link,{letter,rounded:'system-ui',tint:'#fff',verified:'#00f'});
+    if(data===hyphenated)assert.ok(labels.some(label=>label.text==='За кофе? кто-'));
+    assert.equal(images.length,1);
+    const [[image,x,y,w,h]]=images;
+    assert.equal(image,letter);
+    assert.ok(w>0&&w===h&&x>232&&x+w<=558&&y+h<740);
     assert.deepEqual([canvas.width,canvas.height],[1080,1920]);
     assert.equal(badges.length,data.author.telegramVerified===true?1:0);
     assert.ok(cells.length>200&&cells.every(rect=>rect.every(Number.isInteger)));
     assert.ok(labels.every(label=>label.y>0&&label.y<992));
     const rendered=labels.map(label=>label.text).join('').replaceAll(' ','');
-    for(const text of [data.title,data.place,data.author.name,'Тусовка','Открыть встречу по QR',data.time])
+    for(const text of [data.title,data.place,data.author.name,'Тусовка','Открыть встречу по QR-коду',data.time])
       assert.ok(rendered.includes(text.replaceAll(' ','')));
     assert.ok(!rendered.includes(id)&&!rendered.includes(publicId));
     assert.ok(!/door-only|floor-only|room-only/.test(rendered));

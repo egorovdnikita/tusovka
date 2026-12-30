@@ -44,11 +44,11 @@ export function CodeInput({value,onChange,input,locked,error,label='Код из 
   </div>;
 }
 
-export function ResendButton({seconds,busy,send,early,compact=false}){
+export function ResendButton({seconds,busy,send,compact=false}){
   const timer=remainingTime(seconds);
-  const wait=compact?'Новый код через '+timer.replace(/^0/,''):'Запросить новый через'+(early?' ':': ')+timer;
+  const wait=compact?'Новый код через '+timer.replace(/^0/,''):'Запросить новый через '+timer;
   return <Button type="button" size="xs" family="neutral" className="resend-button"
     disabled={busy||seconds>0} onClick={send}>
-    {seconds?wait:'Запросить новый код'}
+    {seconds?wait:compact?'Получить новый код':'Запросить новый код'}
   </Button>;
 }

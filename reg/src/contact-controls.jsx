@@ -40,8 +40,8 @@ export function ContactConfirmation({id,profileId,person,close,done}){
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol="🔐"/></div>
       <div className="sheet-copy">
         <h2>{title}</h2>
-        <p>{person?'Участник «'+(person.name||'Без имени')+'» больше не увидит твои контакты и детали адреса на всех твоих встречах. Отменить блокировку на сайте нельзя.':
-          'Участники этой встречи больше не смогут открыть твои контакты. В профиле они останутся без изменений.'}</p>
+        <p>{person?(person.name||'Участник')+' больше не увидит твои контакты и детали адреса на всех твоих встречах. Отменить блокировку на сайте нельзя.':
+          'Участники этой встречи больше не увидят твои контакты. В профиле они останутся.'}</p>
         <InlineAlert>{error}</InlineAlert>
       </div>
       <div className="sheet-actions">

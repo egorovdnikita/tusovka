@@ -40,22 +40,23 @@ assert.equal(contactForm({},{...approved,binding:{...binding,expires:now}},true)
 
 // Состояния общей формы бота из профиля и публикации.
 assert.equal(telegramPrompt(null,false,'').title,'Подключить Telegram?');
-assert.equal(telegramPrompt(true,false,'').hint,'Нажми „Старт“ в боте и вернись с кодом');
-assert.equal(telegramPrompt(true,true,'00001').hint,'Введи 6 цифр из сообщения бота');
-assert.equal(telegramPrompt(true,true,'000012').hint,'Проверь код из сообщения бота');
-for(const [reason,canResume,title,action,resume=false] of [
-  ['telegramCode',true,'Код не подошёл','Ввести код',true],
-  ['telegramCode',false,'Код устарел','Начать заново'],
-  ['telegramExpired',true,'Код устарел','Начать заново'],
-  ['telegramRequired',true,'Код устарел','Начать заново'],
-  ['telegramMissing',true,'Нужно имя пользователя','Повторить'],
-  ['telegramTaken',true,'Telegram уже занят','Сменить аккаунт'],
-  ['telegramUnavailable',false,'Бот недоступен','Повторить'],
-  ['telegramUnavailable',true,'Бот недоступен','Ввести код',true]
+assert.equal(telegramPrompt(true,false,'').hint,'Нажми «Старт» в боте и вернись с кодом.');
+assert.equal(telegramPrompt(true,true,'00001').hint,'Введи 6 цифр из сообщения бота.');
+assert.equal(telegramPrompt(true,true,'000012').hint,'Проверь код из сообщения бота.');
+for(const [reason,canResume,title,illustration,action,resume=false] of [
+  ['telegramCode',true,'Код не подошёл','📨','Ввести код',true],
+  ['telegramCode',false,'Код устарел','⏳','Начать заново'],
+  ['telegramExpired',true,'Код устарел','⏳','Начать заново'],
+  ['telegramRequired',true,'Код устарел','⏳','Начать заново'],
+  ['telegramMissing',true,'Нужно имя пользователя','👤','Повторить'],
+  ['telegramTaken',true,'Telegram уже занят','🔒','Сменить аккаунт'],
+  ['telegramUnavailable',false,'Бот недоступен','📡','Повторить'],
+  ['telegramUnavailable',true,'Бот недоступен','📡','Ввести код',true]
 ]){
   const issue=telegramFailure(reason,canResume);
   assert.equal(telegramPrompt(true,true,'',issue).title,title);
   assert.equal(issue.action,action);
+  assert.equal(issue.illustration,illustration);
   assert.equal(!!issue.resume,resume);
   assert.equal(telegramPrompt(issue.resume,issue.resume,'').title,resume?'Код из Telegram':'Подключить Telegram?');
 }

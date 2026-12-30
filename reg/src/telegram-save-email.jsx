@@ -17,6 +17,9 @@ export function TelegramSaveEmail({account,binding,close,done}){
   const editProfileId=account.user.id;
   const [incorrect,setIncorrect]=useState(false);
   const label=incorrect?'Код не подошёл':challenge?'Код из письма':'Сохранить Telegram?';
+  const hint=incorrect?'Проверь код в последнем письме.':!challenge?
+    'Подтверди почту. Telegram сохранится при публикации встречи.':
+    code.length===6?'Код отправлен на почту':'Отправили код на почту';
   useLayoutEffect(()=>()=>{mounted.current=false;},[]);
   useLayoutEffect(()=>{
     if(!until)return;
@@ -63,11 +66,10 @@ export function TelegramSaveEmail({account,binding,close,done}){
         e.preventDefault();e.stopPropagation();request(challenge?exit:null);
       }
     }}>
-      <div className="illustration"><FluentEmoji symbol={challenge?'📨':'📬'}/></div>
+      <div className="illustration"><FluentEmoji symbol={incorrect?'⚠️':challenge?'📨':'📬'}/></div>
       <div className="sheet-copy" aria-live="polite">
         <h2>{label}</h2>
-        <p>{incorrect?'Проверь код в последнем письме':challenge?'Отправили код на почту':
-          'Подтверди почту. Telegram сохранится при публикации встречи'}</p>
+        <p>{hint}</p>
       </div>
       <div className="telegram-email">
         {account.ownerEmail||challenge?<strong>{maskEmail(email)}</strong>:

@@ -17,6 +17,12 @@
 :is(.form-actions,.profile-create)>.primary-pill{max-width:100%;width:max-content}
 .profile-body.pending-profile>.empty-state{flex:1;margin:0 var(--inset) var(--spacing-2xs)}
 .profile-fields{position:relative;padding-bottom:var(--spacing-4xs)}
+/* Ошибка почты над кнопкой профиля занимает до двух строк на узком экране.
+   Контакты прокручиваются выше неё, поля и действия остаются на месте. */
+#side .profile-form .profile-fields:not([data-login]):has(.email-field input[aria-invalid=true]){
+  margin-bottom:calc(max(var(--size-xl),2 * var(--type-body-l-line-height) + 2 * var(--gap)) + var(--spacing-2xs));
+  padding-bottom:var(--spacing-2xs);scroll-padding-bottom:var(--spacing-2xs);
+}
 /* В низком окне прокручиваются сами согласия, кнопка остаётся над панелью браузера. */
 .profile-form:has(#consent-agreement) .profile-fields{
   padding-bottom:calc(2 * var(--gap));
@@ -27,18 +33,29 @@
   :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button{width:calc-size(max-content,round(up,size,2px))}
 }
 .profile-create:has(.profile-retry){gap:var(--spacing-2xs)}
-.profile-content{align-items:center;gap:var(--spacing-m)}
-.profile-content:has(>.empty-state){padding-bottom:0}
-.profile-summary{padding-inline:var(--gap);display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);width:100%}
+.profile-content{align-items:center;gap:var(--spacing-2xs)}
+.profile-meetings+.profile-meetings{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
+.profile-summary{padding-inline:var(--gap);display:flex;flex-direction:column;align-items:center;gap:var(--gap);width:100%}
 .profile-summary h3{
   display:flex;justify-content:center;align-items:center;max-width:100%;margin:0;
   text-align:center;overflow-wrap:anywhere;
   font:var(--headline);
   letter-spacing:var(--type-h3-letter-spacing);
 }
+/* Резерв под галочку один для всех строк. Сама галочка следует
+   за последним словом даже тогда, когда имя занимает несколько строк. */
+.profile-summary h3 .author:has(.verified){
+  --badge-space:calc(var(--size-24) + var(--spacing-4xs));
+  display:block;padding-inline-end:var(--badge-space);
+}
+.profile-summary h3 .author strong{display:inline}
+.profile-summary h3 .verified{
+  display:inline-flex;vertical-align:top;height:var(--line-height-36);
+  margin-inline:var(--spacing-4xs) calc(-1 * var(--badge-space));
+}
 .profile-identity{
   display:flex;flex-direction:column;align-items:center;gap:var(--spacing-4xs);
-  min-width:0;max-width:100%;margin-top:calc(-1 * var(--gap));color:var(--muted);
+  min-width:0;max-width:100%;margin-top:calc(var(--spacing-4xs) - var(--gap));color:var(--muted);
   font:var(--label);text-align:center;overflow-wrap:anywhere;
 }
 .profile-meetings{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
@@ -49,7 +66,10 @@
 }
 .profile-event .event-top{justify-content:flex-start}
 .profile-event .attendance{margin:0}
-.profile-content>.empty-state{width:100%;margin-block:auto}
+/* В пустом профиле центр считается до края страницы. На коротком экране
+   резерв над кнопкой остаётся и под текстом, чтобы он прокручивался целиком. */
+#side .profile-body:has(>.profile-create) .profile-content:has(>.empty-state){padding-bottom:0}
+.profile-content>.empty-state{width:100%;margin-block:auto;padding-block:var(--reserved,var(--inset))}
 
 /* Подложка Surface и нейтральный интерактивный слой управляются независимо. */
 :is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button){
@@ -125,6 +145,9 @@
 .round-check label{cursor:pointer}
 .round-check a{color:var(--main);text-decoration:none}
 .round-check a:hover{text-decoration:underline}
+.profile-fields>.round-check:has(#consent-agreement){margin-top:calc(var(--spacing-m) - var(--gap))}
+.profile-fields>.round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
+.profile-fields>.round-check{gap:var(--gap)}
 .round-check:has(input:disabled){color:var(--muted)}
 .round-check:has(input:disabled) label{cursor:default}
 .round-check:has(input:focus-visible) input{outline:2px solid var(--main);outline-offset:var(--spacing-min)}
@@ -227,7 +250,12 @@
 @media(min-width:1024px){
   .profile-fields[data-login],.verification-form{--auth-top:minmax(min-content,1fr)}
 }
+:is(.profile-form:has(.profile-fields[data-login]),.code-form)>.form-actions{
+  padding-bottom:max(var(--bottom),var(--spacing-m));
+}
 .profile-fields[data-login] .email-field{width:100%}
+.profile-form .email-field:has(input[aria-invalid=true]):not(:focus-within),
+:root:not([data-keyboard]) .profile-form .email-field:has(input[aria-invalid=true]){outline:none}
 .profile-fields[data-login]>a{
   display:flex;align-items:center;justify-content:center;text-align:center;
   min-height:var(--size-40);margin-top:calc((var(--type-body-m-line-height) - var(--size-40)) / 2);
@@ -249,14 +277,14 @@
     gap:var(--gap);padding-bottom:var(--gap);
   }
   .panel-controls,.profile-form,.code-form{
-    --auth-stack:calc(var(--size-80) + 2 * var(--control-height) + var(--size-40) + 3 * var(--gap) + var(--bottom));
+    --auth-stack:calc(var(--size-80) + 2 * var(--control-height) + var(--size-40) + 3 * var(--gap) + max(var(--bottom),var(--spacing-m)));
     --header-height:clamp(calc(var(--size-44) + var(--safe-top)),100cqh - var(--auth-stack),calc(var(--size-76) + var(--safe-top)));
   }
 }
 
 /* Код заполняется одним нативным полем без ограничения на формат вставки. */
 .code-recipient{
-  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-min);
+  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-4xs);
   width:100%;overflow-wrap:anywhere;text-align:center;
   color:var(--muted);font-size:var(--type-body-m-font-size);line-height:var(--type-body-m-line-height);
 }
@@ -267,7 +295,7 @@
   font-size:var(--size-3xs);line-height:var(--type-h4-line-height);
 }
 .sheet-body .code-digit:not([data-focus=true]){background:var(--interaction-neutral-grayscale-soft-fill-default)}
-.code-digit[data-focus=true]{background:var(--interaction-neutral-grayscale-soft-fill-active)}
+.code-digit[data-focus=true]{--field-fill:var(--interaction-neutral-grayscale-soft-fill-active)}
 @media(prefers-contrast:more){
   .code-digit[data-focus=true]{color:var(--contrast);background:var(--primary)}
 }
@@ -307,9 +335,8 @@
 .upload .choose-photo:has(img){grid-template-columns:100%;grid-template-rows:100%}
 #form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
 #form .schedule-control :is(label,.schedule-value){left:var(--spacing-s);right:var(--spacing-s)}
-#form .schedule-control.filled label{font:var(--body)}
 #form .schedule-control .schedule-value{
-  margin-top:calc((var(--type-body-l-line-height) + var(--spacing-4xs)) / 2);
+  margin-top:calc((var(--type-body-m-line-height) + var(--spacing-4xs)) / 2);
   color:var(--main);
 }
 .schedule-row{display:flex;flex:1;align-items:center;gap:var(--spacing-4xs);min-width:0;border:0;outline:none}
@@ -329,6 +356,10 @@
   position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer;
 }
 .creation-fields{gap:var(--spacing-m);padding-bottom:var(--spacing-m)}
+/* Фото и поля составляют один блок. Соседние группы отделены от него на 24. */
+#form .creation-fields>.upload+fieldset{margin-top:calc(var(--gap) - var(--spacing-m))}
+/* В состоянии подключения над блоком фото остаётся дополнительный отступ. */
+.creation-fields:has(.telegram-summary>button)>.upload{margin-block-start:var(--spacing-10)}
 .creation-fields>.choice-row{margin-inline:calc(-1 * var(--inset))}
 .choice-row .place-mark{--mark-size:var(--size-20)}
 .place-summary>svg,.location-options button>svg{flex:none}
