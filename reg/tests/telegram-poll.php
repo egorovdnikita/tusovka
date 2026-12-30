@@ -325,3 +325,43 @@ $actions=[];
 $manager->telegramMenu();
 check(!$actions);
 echo "Команды только в подтверждённом чате, проверка запрета групп и защита от повторной установки — OK\n";
+
+// Один запуск CRON, закрытая вкладка. Подставной Telegram будит запрос при поступлении команды.
+$elapsed=0;
+$timeline=[3=>'/start',6=>'/help',47=>'/privacy'];
+$waits=$replies=[];
+$nextUpdate=200;
+$listener=static function(string $method,array $args)use(&$elapsed,&$timeline,&$waits,&$replies,&$nextUpdate,$guide,$chat){
+    if ($method==='sendMessage') {
+        $replies[$elapsed]=$args['text'];
+        return ['message_id'=>$nextUpdate];
+    }
+    check($method==='getUpdates');
+    if ($args['offset']>0) {
+        check($args['timeout']===0&&$args['offset']===$nextUpdate+1);
+        return [];
+    }
+    $wait=$args['timeout'];
+    check($wait>0&&$wait<=20&&$elapsed+$wait<=60);
+    $waits[]=$wait;
+    $arrival=array_key_first($timeline);
+    if ($arrival===null||$arrival>$elapsed+$wait) {
+        $elapsed+=$wait;
+        return [];
+    }
+    $elapsed=$arrival;
+    $cmd=$timeline[$arrival];
+    unset($timeline[$arrival]);
+    return [['update_id'=>++$nextUpdate]+$guide($cmd,$chat+2)];
+};
+$worker=new Accounts($db,$key,80,$send,mailbox('host'),true,new TelegramBot($listener,TelegramStub::HEADER,false,true));
+$clock=static function()use(&$elapsed){return $elapsed;};
+TelegramBot::listen($worker->telegramInbox(...),$clock);
+check($elapsed===60&&$waits===[20,20,20,20,14,13]);
+check(array_keys($replies)===[3,6,47]&&str_contains($replies[3],'Подключение Telegram')
+    &&str_contains($replies[6],'Как получить код')&&str_contains($replies[47],'Конфиденциальность'));
+$failure='getUpdates';
+$count=count($offsets);
+denied(503,fn()=>TelegramBot::listen($accounts->telegramInbox(...)),'telegramUnavailable');
+check(count($offsets)===$count+1);
+echo "Telegram: три команды в одну минуту, пробуждение, подтверждение очереди и остановка при сбое — OK\n";

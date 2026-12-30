@@ -156,9 +156,9 @@ trait TelegramBinding {
         $this->receiveTelegram($update);
     }
     // Только исходящие запросы к Telegram. У задания нет входного HTTP-маршрута.
-    public function telegramInbox():void {
-        if (PHP_SAPI!=='cli'||!$this->telegramAvailable()||!$this->bot->polling||$this->operator==='') return;
-        $this->bot->poll(fn(array $update)=>$this->receiveTelegram($update),true);
+    public function telegramInbox(int $wait=0):bool {
+        if (PHP_SAPI!=='cli'||!$this->telegramAvailable()||!$this->bot->polling||$this->operator==='') return false;
+        return $this->bot->poll(fn(array $update)=>$this->receiveTelegram($update),$wait);
     }
     public function telegramMenu():void {
         if (PHP_SAPI!=='cli'||!$this->telegramAvailable()||!$this->bot->polling||$this->operator==='') return;

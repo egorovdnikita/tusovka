@@ -51,7 +51,7 @@ function runMaintenance(array $args):int {
             $bot=TelegramBot::load($base);
             if (!$bot?->polling) return 0;
             $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,$operator,true,$bot);
-            $accounts->telegramInbox();
+            TelegramBot::listen($accounts->telegramInbox(...));
             $accounts->telegramMenu();
             return 0;
         }

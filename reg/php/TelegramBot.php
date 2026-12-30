@@ -42,7 +42,7 @@ final class TelegramBot {
                 CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_FOLLOWLOCATION=>false,
                 CURLOPT_POST=>true,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS=>json_encode((object)$params,JSON_THROW_ON_ERROR),
-                CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>6,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
+                CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>6+($method==='getUpdates'?($params['timeout']??0):0),CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
                 CURLOPT_WRITEFUNCTION=>static function($c,$chunk)use(&$bytes,$limit){
                     if (strlen($bytes)+strlen($chunk)>$limit) return 0;
                     $bytes.=$chunk;return strlen($chunk);
@@ -117,21 +117,37 @@ final class TelegramBot {
                 throw new RuntimeException();
         } finally {fclose($f);if(is_file($tmp))unlink($tmp);}
     }
+    // Один запуск планировщика обслуживает минуту. Telegram возвращает команду сразу,
+    // даже если до конца ожидания ещё несколько секунд.
+    public static function listen(Closure $poll,?Closure $clock=null):void {
+        if (PHP_SAPI!=='cli') return;
+        $clock??=static fn()=>hrtime(true)/1e9;
+        $end=$clock()+60;
+        // Ограничиваем и время, и число запросов при мгновенных пустых ответах прокси.
+        for ($i=0;$i<120;$i++) {
+            $remaining=(int)($end-$clock());
+            if ($remaining<1) break;
+            if (!$poll(min(20,$remaining))) usleep(250000);
+        }
+    }
     // У вкладки проверки и планировщика общая блокировка. Очередь читает один процесс.
-    public function poll(Closure $receive,bool $background=false):void {
+    public function poll(Closure $receive,?int $backgroundWait=null):bool {
+        $background=$backgroundWait!==null;
+        if ($background&&(PHP_SAPI!=='cli'||$backgroundWait<0||$backgroundWait>20)) throw new InvalidArgumentException();
         if (!$this->polling) throw new ApiError(503,'telegramUnavailable');
         $lock=null;
         if ($this->base!==null) {
             $lock=fopen($this->base.'/telegram.enabled','rb');
             if (!$lock) throw new ApiError(503,'telegramUnavailable');
-            if (!flock($lock,LOCK_EX|LOCK_NB)) { fclose($lock);return; }
+            if (!flock($lock,LOCK_EX|LOCK_NB)) { fclose($lock);return false; }
         }
         try {
-            $params=['offset'=>0,'timeout'=>$background?0:1,'limit'=>$background?20:5,'allowed_updates'=>['message']];
+            $params=['offset'=>0,'timeout'=>$backgroundWait??1,'limit'=>$background?20:5,'allowed_updates'=>['message']];
             $updates=$this->ask('getUpdates',$params);
             if (!is_array($updates)||!array_is_list($updates)) throw new ApiError(503,'telegramUnavailable');
             // За время ожидания оператор мог выключить бота или вернуть проверку только для себя.
             if ($this->base!==null) {
+                clearstatcache(true);
                 $current=self::load($this->base);
                 if (!$current?->polling||$current->pilot!==$this->pilot||!hash_equals($this->secret,$current->secret))
                     throw new ApiError(503,'telegramUnavailable');
@@ -147,6 +163,7 @@ final class TelegramBot {
             if ($offset) $this->ask('getUpdates',['offset'=>$offset,'timeout'=>0,'limit'=>1]+$params);
             // Только время успешной фоновой проверки. Без идентификаторов чатов, команд и кодов.
             if ($background&&$this->base!==null) self::mark($this->base,'telegram-inbox.checked',(string)time());
+            return true;
         } finally {
             if (is_resource($lock)) fclose($lock);
         }
