@@ -1,3 +1,4 @@
+import {photoDocuments} from '../photo-documents.mjs';
 import {visibilityDocuments} from '../visibility-documents.mjs';
 import {accessDocuments} from '../access-documents.mjs';
 import {retentionDocuments} from '../retention-documents.mjs';
@@ -122,7 +123,20 @@ const edition15=read('.data/reg/requisites-v15.html');
 assert.equal(retentionDocuments(edition14),edition15);
 const edition16=read('.data/reg/requisites-v16.html');
 assert.equal(accessDocuments(edition15),edition16);
-assert.equal(visibilityDocuments(edition16),launch);
+const edition17=read('.data/reg/requisites-v17.html');
+assert.equal(visibilityDocuments(edition16),edition17);
+assert.equal(photoDocuments(edition17),launch);
+assert.throws(()=>photoDocuments(launch),/исходную редакцию/);
+assert.match(launch,/id="cover"/);
+assert.match(launch,/без узнаваемых людей/);
+assert.match(launch,/Разрешить показ/);
+assert.match(launch,/время прекращения разрешения/);
+assert.doesNotMatch(launch.split('<section id="distribution"')[1].split('</section>')[0],/□ (?:Снимок профиля|Изображение встречи|Отображаемое имя|Отметка о подтверждении Telegram)/);
+const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
+assert.match(client,/Подтверждаю и публикую/);
+assert.match(client,/Разрешить показ/);
+assert.match(client,/Оставить эмодзи/);
+assert.equal(launch.split('<section id="contacts">')[1].split('</section>')[0],edition17.split('<section id="contacts">')[1].split('</section>')[0]);
 assert.throws(()=>visibilityDocuments(launch),/исходную редакцию/);
 assert.doesNotMatch(launch,/список участников доступен без входа|галочка рядом с именем видна всем|публичный аватар|всем видны ваши имя/i);
 assert.match(launch,/общие активные встречи/);
@@ -131,7 +145,7 @@ assert.match(launch,/Каждое включение требует отдель
 assert.match(launch,/Вернуть доступ/);
 assert.doesNotMatch(launch,/Блокировка действует между профилями до удаления одного/);
 assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
-assert.match(launch,/№ 17/);
+assert.match(launch,/№ 18/);
 assert.match(launch,/id="retention"/);
 assert.match(launch,/Через сутки после окончания показа/);
 assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);
@@ -184,7 +198,7 @@ for(const clause of [
   'Telegram может обрабатывать данные за пределами России',
   'Ранее введённые вручную номера телефонов и имена Telegram больше не показываем участникам',
   'контакт не выдаём','Проверка добровольна','для каждой публикации',
-  'Отметка о подтверждении Telegram без имени пользователя'
+  'Синяя галочка рядом с именем видна владельцу профиля и внутри общей встречи'
 ])assert.ok(launch.includes(clause),clause);
 assert.ok(launch.includes(mailDomains.join(', ')));
 assert.match(launch,/буфер обмена/);
@@ -219,7 +233,6 @@ assert.match(page,/После выбора фото и сохранения пр
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
 
 // Панель модератора не должна возвращаться в профиль или открываться из старых ссылок.
-const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
 assert.doesNotMatch(client+page,/Мои жалобы|myReports|#reports|#moderation|Мои данные|Снять все встречи|Удалить профиль|Показать лицензии|\/credits\.html/);
 assert.match(client,/Правила и документы/);
 const feed=read('reg/src/feed.jsx');

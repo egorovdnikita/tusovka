@@ -301,6 +301,12 @@ try{
   const ticket={draftId:crypto.randomUUID(),profileId:user};
   const data={title:item.title,place:item.place,date:item.date,time:item.time,listed:true,theme:item.theme,
     community:'svfu',district:'october'};
+  const image='data:image/bmp;base64,'+'a'.repeat(72)+'testpixels';
+  await assert.rejects(api.save({...data,image},ticket),/обложку/);
+  await assert.rejects(api.save({...data,image},{...ticket,approvedCover:image+'changed'}),/обложку/);
+  await api.save({...data,image},{...ticket,approvedCover:image});
+  assert.equal(calls.at(-1).coverConsent,'__CONTACTS_AGREEMENT__');
+  assert.equal(calls.at(-1).pixels,'testpixels');
   await api.save({...data,contact:'private@example.com'},ticket);
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
   await api.save({...data,district:null},ticket);

@@ -229,6 +229,8 @@ check($newPhoto!==$hostPhoto&&$board->handle($newPhoto,$host['token'])===$expect
 $previousPage=file_get_contents(__DIR__.'/../../.data/reg/requisites-v13.html');
 check(preg_match('~<section id="avatar">.*?</section>~s',$previousPage,$section)===1);
 $setConsent=$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=? WHERE user_id=?');
+$setConsent->execute([Accounts::V17_AVATAR,$guestId]);
+check($board->handle($newPhoto,$host['token'])===$expectedPhoto);
 $setConsent->execute([hash('sha256',$section[0]),$guestId]);
 check($accounts->current($guest['token'])['user']['publicPhoto']===true);
 check($board->handle($members,$host['token'])['participants']===[$private]);
@@ -236,6 +238,11 @@ denied(404,fn()=>$board->handle($newPhoto,$host['token']));
 $setConsent->execute([Accounts::AVATAR,$guestId]);
 confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя',
     'syncPhoto'=>false,'photoRevision'=>3],$box);
+$audit=$db->prepare('SELECT * FROM tvs_avatar_revocations WHERE user_id=? AND photo_revision=3');
+$audit->execute([$guestId]);
+$proof=$audit->fetch(PDO::FETCH_ASSOC);
+$audit->closeCursor();
+check($proof['avatar_version']===Accounts::AVATAR&&$proof['accepted_at']<=$proof['revoked_at']&&!isset($proof['jpeg']));
 denied(404,fn()=>$board->handle($newPhoto,$host['token']));
 check($board->handle($members,$host['token'])['participants']===[$private]);
 denied(404,fn()=>$public($guestKey));

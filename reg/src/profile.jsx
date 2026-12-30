@@ -96,11 +96,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const registration=step==='intro',login=step==='email';
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
-  // Только новый выбор файла разрешает показ фото внутри встречи.
+  // До отдельного разрешения снимок живёт только в предпросмотре.
+  const [preview,previewPhoto]=useState('');
   const [{photo,photoSelected},setAvatar]=useState(()=>({photo:initial?.photo||'',photoSelected:false}));
   const [busy,setBusy]=useState(false);
   const [storageNotice,showStorageNotice]=useState('');
-  const locked=busy||!!storageNotice;
+  const locked=busy||!!storageNotice||!!preview;
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
   const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
@@ -156,7 +157,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     setBusy(true);
     try{
       const preview=await avatarPhoto(file);
-      if(version===active.current){setAvatar({photo:preview,photoSelected:true});setNotice(null);}
+      if(version===active.current){previewPhoto(preview);setNotice(null);}
     }catch{
       if(version===active.current)inform('Фото не загрузилось','image');
     }finally{setBusy(false);}
@@ -296,6 +297,26 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
       </Fragment>}
     </ActionBar>
+    {preview&&<BottomSheet label="Показывать фото участникам?" close={()=>previewPhoto('')} centered={!compact.matches}>
+      {(_,exit)=><section className="action-sheet photo-permission">
+        <img src={preview} alt="Выбранное фото профиля"/>
+        <div className="sheet-copy">
+          <h2>Показывать фото участникам?</h2>
+          <p>Фото увидят организатор и участники твоих встреч. Записаться может любой пользователь без одобрения.</p>
+          <p>Выбирай своё фото без других людей. Снимок можно убрать в профиле. <DocumentLink id="avatar">Условия показа</DocumentLink></p>
+        </div>
+        <div className="sheet-actions">
+          <Button type="button" fullWidth onClick={()=>exit(()=>{
+            setAvatar({photo:preview,photoSelected:true});
+            previewPhoto('');
+          })}>Разрешить показ</Button>
+          <Button type="button" family="neutral" fullWidth onClick={()=>exit(()=>{
+            removePhoto();
+            previewPhoto('');
+          })}>Оставить эмодзи</Button>
+        </div>
+      </section>}
+    </BottomSheet>}
   </form>;
 }
 

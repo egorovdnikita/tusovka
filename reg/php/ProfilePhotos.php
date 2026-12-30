@@ -16,8 +16,8 @@ trait ProfilePhotos {
         if (!$this->hasAvatarConsents()) return null;
         $row=$this->query('SELECT a.avatar_version,a.accepted_at FROM tvs_avatar_consents a
             JOIN tvs_profile_photos p ON p.user_id=a.user_id AND p.revision=a.photo_revision
-            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version IN (?,?,?,?,?) AND p.jpeg IS NOT NULL',
-            $id,$revision,self::AVATAR,self::PREVIOUS_SHARED_AVATAR,'__V13_AVATAR__','__V12_AVATAR__',self::PREVIOUS_AVATAR)->fetch(PDO::FETCH_ASSOC);
+            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version IN (?,?,?,?,?,?) AND p.jpeg IS NOT NULL',
+            $id,$revision,self::AVATAR,self::V17_AVATAR,self::PREVIOUS_SHARED_AVATAR,'__V13_AVATAR__','__V12_AVATAR__',self::PREVIOUS_AVATAR)->fetch(PDO::FETCH_ASSOC);
         return $row?['publicPhoto'=>true,'avatarConsent'=>$row['avatar_version'],'avatarAcceptedAt'=>(int)$row['accepted_at']]:null;
     }
 
@@ -68,6 +68,17 @@ trait ProfilePhotos {
             ON CONFLICT(user_id) DO UPDATE SET jpeg=excluded.jpeg,revision=excluded.revision,
             accepted_at=excluded.accepted_at,privacy_version=excluded.privacy_version',
             $id,$jpeg,$revision,$save?$now:null,$save?$this->privacyVersion():null);
+        // Отзыв при замене или удалении. Не копируем фото, после удаления профиля история исчезает.
+        if (isset($old['avatarConsent'])) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_avatar_revocations (
+                user_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+                photo_revision INTEGER NOT NULL, avatar_version TEXT NOT NULL,
+                accepted_at INTEGER NOT NULL, revoked_at INTEGER NOT NULL,
+                PRIMARY KEY(user_id,photo_revision)
+            )');
+            $this->query('INSERT INTO tvs_avatar_revocations VALUES(?,?,?,?,?)',
+                $id,$old['photoRevision'],$old['avatarConsent'],$old['avatarAcceptedAt'],$now);
+        }
         // Не расширяем tvs_profile_photos: прежний PHP вставляет в неё ровно пять значений.
         // Изменение фото и разрешения фиксируется в одной транзакции профиля.
         if ($public) {

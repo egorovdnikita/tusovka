@@ -62,7 +62,7 @@ check($a->current($token)['user']['id']===$uid&&$a->current($foreign['token'])['
 denied(410,fn()=>$call('/auth-api/verify',$code));
 $draft=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','profileId'=>$uid,'listed'=>true,
     'title'=>'Прогулка','place'=>'Парк','community'=>'svfu','district'=>null,'date'=>gmdate('Y-m-d',time()+36000),
-    'time'=>gmdate('H:i',time()+36000),'pixels'=>base64_encode(str_repeat('a',256*256*3)),
+    'time'=>gmdate('H:i',time()+36000),'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('a',256*256*3)),
     'avatar'=>base64_encode(str_repeat('b',96*96*3))];
 denied(401,fn()=>$call('/board.php',$draft,$other['token']));
 $m=$call('/board.php',$draft,$token);

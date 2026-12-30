@@ -111,7 +111,7 @@ function MeetingApp({account}) {
         forgetPublication(null);
         // Передаём черновик профилю до очистки намерения, даже если React
         // объединил ответ регистрации и возврат к форме в один рендер.
-        if(account.contactsEnabled&&schoolById(account.user.school)){
+        if((account.contactsEnabled||intent.current.image)&&schoolById(account.user.school)){
           setSeed(intent.current);
           stopJoining();
         }
@@ -360,7 +360,7 @@ function MeetingApp({account}) {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data,contacts,prepareOnly=false) {
+  async function publish(data,contacts,prepareOnly=false,approvedCover) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -375,7 +375,7 @@ function MeetingApp({account}) {
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(prepareOnly)return;
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user,false,'',contacts);}
+      try{return await sendDraft(draft,account.user,false,'',contacts,approvedCover);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -399,7 +399,7 @@ function MeetingApp({account}) {
     if(location.hash!=='#create'||sending.current)return;
     if(!school){setStep('account');return;}
     // После входа гость решает, какие контакты показать участникам.
-    if(account.contactsEnabled){
+    if(account.contactsEnabled||draft.image){
       if(viewer.current===user.id){
         setSeed(draft);
         stopJoining();
@@ -414,12 +414,12 @@ function MeetingApp({account}) {
       stopJoining();
     }
   }
-  async function sendDraft(draft,user,afterLogin=false,warning='',contacts){
+  async function sendDraft(draft,user,afterLogin=false,warning='',contacts,approvedCover){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
-      const ticket={profileId:user.id,draftId,contacts};
+      const ticket={profileId:user.id,draftId,contacts,approvedCover};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
       await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;

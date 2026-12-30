@@ -9,7 +9,8 @@ import {telegramErrors} from './contact-fields.mjs';
 import {createElement, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
 import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
-import {FloatingField} from './ui.jsx';
+import {BottomSheet} from './sheets.jsx';
+import {compact,FloatingField} from './ui.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 import {EntryRow} from './create-button.jsx';
 import {AddressPage,PlaceSummary} from './location-picker.jsx';
@@ -62,6 +63,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   }));
   const placeName=address.place;
   const onAddress=!!editorPage;
+  const [reviewCover,setReviewCover]=useState(null);
   const [photo,setPhoto]=useState(seed.image||'');
   // При быстром вводе theme — первая подсказка, её можно пересчитать при правке заголовка.
   const [category,setCategory]=useState(seed.draftId?seed.theme:undefined);
@@ -117,7 +119,9 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     }
     if(stage==='place'){openEditorPage('address');return;}
     if(review){
-      if(event.nativeEvent.submitter)create();
+      if(!event.nativeEvent.submitter||reviewCover||!contacts.ready)return;
+      if(photo&&!draftOnly&&account.user?.school)setReviewCover({photo,owner:account.user.id});
+      else create();
       return;
     }
     setPendingPhoto(false);
@@ -140,13 +144,13 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     if(free('date'))setDate(found.date||'');
     if(free('place'))setAddress(prev=>({...prev,place:found.place||''}));
   }
-  async function create() {
+  async function create(approvedCover) {
     if(!contacts.ready)return;
     setBusy(true);
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
-      await publish({...details,theme,point:address.point,...address.directions},contacts.payload);
+      await publish({...details,theme,point:address.point,...address.directions},contacts.payload,false,approvedCover);
     } catch(error) {
       if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
       if(error.code==='consent')contacts.revoke();
@@ -206,5 +210,26 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         {submitLabel}
       </Button>}
     </ActionBar>}
+    {reviewCover&&review&&reviewCover.photo===photo&&account.user?.id===reviewCover.owner&&!hidden&&
+      <BottomSheet label="Опубликовать обложку?" close={()=>setReviewCover(null)} centered={!compact.matches}>
+        {(_,exit)=><section className="action-sheet photo-permission">
+          <img src={photo} alt="Обложка встречи"/>
+          <div className="sheet-copy">
+            <h2>Опубликовать обложку?</h2>
+            <p>Обложку увидят все, даже без входа. Её можно переслать вместе с приглашением.</p>
+            <p>Подтверждаю, что у меня есть права на публикацию и пересылку снимка. На нём нет узнаваемых людей и личных данных. <a href="/requisites.html#cover" target="_blank" rel="noopener noreferrer">Правила</a></p>
+          </div>
+          <div className="sheet-actions">
+            <Button type="button" fullWidth onClick={()=>exit(()=>{
+              setReviewCover(null);
+              create(reviewCover.photo);
+            })}>Подтверждаю и публикую</Button>
+            <Button type="button" family="neutral" fullWidth onClick={()=>exit(()=>{
+              setReviewCover(null);
+              clearPhoto();
+            })}>Убрать обложку</Button>
+          </div>
+        </section>}
+      </BottomSheet>}
   </form>;
 }

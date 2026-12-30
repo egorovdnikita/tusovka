@@ -146,8 +146,9 @@ final class Board {
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
     }
+    public const COVER_RULES='__CONTACTS_AGREEMENT__';
     private function publish(string $owner,?string $school,array $a,string $token):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','avatar','avatarRevision','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','coverConsent','avatar','avatarRevision','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -166,6 +167,8 @@ final class Board {
         $start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$local,new DateTimeZone('+09:00'));
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
         $cover=$this->pixels($a['pixels']??'',256);
+        if ($cover!==null?($a['coverConsent']??null)!==self::COVER_RULES:array_key_exists('coverConsent',$a))
+            throw new ApiError(422,'consent');
         $avatar=$this->pixels($a['avatar']??'',96);
         $prior=$this->query('SELECT id,title,place,community,starts,cover FROM tvs_board_meetings
             WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetch(PDO::FETCH_ASSOC);
@@ -198,6 +201,15 @@ final class Board {
         $id=bin2hex(random_bytes(16));
         $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
             VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),NULL)',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school,$cover);
+        if ($cover!==null) {
+            // Обложка неизменна для данного id. Повтор запроса не создаёт вторую запись.
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_cover_confirmations (
+                meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+                terms_version TEXT NOT NULL, accepted_at INTEGER NOT NULL
+            )');
+            $this->query('INSERT INTO tvs_cover_confirmations VALUES(?,?,?,?)',$id,$owner,self::COVER_RULES,$now);
+        }
         $this->storeContactGrant($owner,$id,$grant,$now,$token);
         if ($theme!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (

@@ -88,7 +88,7 @@ $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
 $save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'svfu','district'=>null,'listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
-    'pixels'=>base64_encode(str_repeat('p',256*256*3)),'avatar'=>base64_encode(str_repeat('a',96*96*3))];
+    'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('p',256*256*3)),'avatar'=>base64_encode(str_repeat('a',96*96*3))];
 $draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3,
     'entrance'=>'2а','floor'=>'0','room'=>'owner-only','point'=>['lat'=>62.10101,'lng'=>129.523456]]+$save+$own;
 denied(400,fn()=>$call(['avatarRevision'=>'3']+$draft,$x));
@@ -191,6 +191,12 @@ check($call($export,$x)===$copy);
 $db->exec('DROP TRIGGER fail');
 check($call($remove,$x)===['removed'=>true]);
 check($a->photo($edit['id'])===[]);
+foreach (['tvs_avatar_revocations','tvs_cover_confirmations'] as $table) {
+    $removed=$db->prepare("SELECT COUNT(*) FROM $table WHERE user_id=?");
+    $removed->execute([$edit['id']]);
+    check((int)$removed->fetchColumn()===0);
+    $removed->closeCursor();
+}
 check($db->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===[$y['user']['id']=>'svfu']);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 denied(401,fn()=>$call($remove,$x));

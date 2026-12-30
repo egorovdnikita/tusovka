@@ -17,6 +17,7 @@ final class Accounts {
     private const COMMUNITIES=['all','__SCHOOL_IDS__'];
     public const AGREEMENT = '__AGREEMENT_VERSION__';
     public const PRIVACY = '__PRIVACY_VERSION__';
+    public const V17_AVATAR = '__V17_AVATAR__';
     public const PREVIOUS_SHARED_AVATAR = '__V16_AVATAR__';
     public const AVATAR = '__AVATAR_VERSION__';
     public const PUSH_CONSENT = '__PUSH_CONSENT__';
@@ -27,8 +28,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V16_AGREEMENT__','privacy'=>'__V16_PRIVACY__','contacts'=>self::PRIOR_CONTACTS];
-        $versions['avatar']=$contacts?($previous?self::PREVIOUS_SHARED_AVATAR:self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V17_AGREEMENT__','privacy'=>'__V17_PRIVACY__','contacts'=>self::CONTACTS];
+        $versions['avatar']=$contacts?($previous?self::V17_AVATAR:self::AVATAR):'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);

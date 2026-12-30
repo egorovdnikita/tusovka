@@ -110,6 +110,8 @@ export const api={
     }
     if(image){
       if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
+      if(identity.approvedCover!==image)throw Error('Подтверди права на обложку');
+      data.coverConsent='__CONTACTS_AGREEMENT__';
       data.pixels=image.slice('data:image/bmp;base64,'.length+72);
     }
     if(author?.photoRevision)data.avatarRevision=author.photoRevision;

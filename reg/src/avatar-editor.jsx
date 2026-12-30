@@ -106,7 +106,7 @@ export function AvatarEditor({emoji,photo,photoSelected,busy,setEmoji,removePhot
     <Button size="xs" className="soft-pill avatar-action" data-has-photo={!!photo} family="neutral" type="button" disabled={busy} startIcon={<Glyph name={photo?'pen':'add'} size={20}/>}
       onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Изменить фото':'Добавить фото'}</Button>
     {photo&&photoSelected&&<p className="avatar-audience">
-      Фото увидят организатор и записавшиеся на встречу. Запись открыта без одобрения.{' '}
+      Показ фото участникам разрешён.{' '}
       <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
     </p>}
     <div className="face-strip">

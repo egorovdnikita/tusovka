@@ -129,9 +129,9 @@ trait Participation {
         $row=$this->query('SELECT m.owner_id AS id,0 AS position,c.photo_revision'.($bytes?',f.jpeg':'').'
             FROM tvs_board_meetings m JOIN tvs_profile_photos f ON f.user_id=m.owner_id
             JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
-            WHERE m.id=? AND f.jpeg IS NOT NULL AND (c.avatar_version=? OR
+            WHERE m.id=? AND f.jpeg IS NOT NULL AND (c.avatar_version IN (?,?) OR
                 (c.avatar_version=? AND m.created>=c.accepted_at))',
-            $meeting,Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR)->fetch(PDO::FETCH_ASSOC);
+            $meeting,Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR)->fetch(PDO::FETCH_ASSOC);
         if (!$row) return [];
         return ['photoKey'=>$this->participantPhotoKey($row,$viewer,$meeting),'avatarMeeting'=>$meeting]+
             ($bytes?['jpeg'=>$row['jpeg']]:[]);
@@ -160,7 +160,7 @@ trait Participation {
     // Личные фото и согласия на показ лишь из публикации здесь не подходят.
     private const PHOTO_JOIN=' LEFT JOIN tvs_profile_photos f ON f.user_id=p.member_id
         LEFT JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
-        AND c.avatar_version IN (?,?) AND f.jpeg IS NOT NULL';
+        AND c.avatar_version IN (?,?,?) AND f.jpeg IS NOT NULL';
 
     private function participantPhotoTables():bool {
         return $this->hasTable('tvs_profile_photos')&&$this->hasTable('tvs_avatar_consents');
@@ -196,7 +196,7 @@ trait Participation {
         if (!$this->hasTable('tvs_board_participants')||!$this->participantPhotoTables()) throw new ApiError(404,'missing');
         $row=$this->query('SELECT p.member_id AS id,p.position,c.photo_revision,f.jpeg FROM tvs_board_participants p'.
             self::PHOTO_JOIN.' WHERE p.meeting_id=? AND p.position=? AND c.user_id IS NOT NULL',
-            Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
+            Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
         if (!$row||!hash_equals($this->participantPhotoKey($row,$viewer,$meeting),$key))
             throw new ApiError(404,'missing');
         return ['jpeg'=>base64_encode($row['jpeg'])];
@@ -229,7 +229,7 @@ trait Participation {
             ($withPhotos?self::PHOTO_JOIN:'').' WHERE p.meeting_id=?';
         $args=[];
         if ($withBlocks) $args[]=$viewer;
-        if ($withPhotos) array_push($args,Accounts::AVATAR,Accounts::PREVIOUS_SHARED_AVATAR);
+        if ($withPhotos) array_push($args,Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR);
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);
