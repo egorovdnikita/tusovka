@@ -8,6 +8,15 @@ export function normalizeEmail(input){
   return labels.every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))?email:'';
 }
 
+// Только для отображения. В запросы по-прежнему уходит исходный адрес.
+export function maskEmail(input){
+  if(typeof input==='string'&&/^[a-z0-9]?•{3,}[a-z0-9._+%-]?@[a-z0-9.-]+$/i.test(input))return input;
+  const email=normalizeEmail(input);
+  if(!email)return '';
+  const [local,domain]=email.split('@');
+  return local[0]+'•••'+(local.length>2?local.at(-1):'')+'@'+domain;
+}
+
 // По этому же списку сборка ограничивает серверную отправку кодов.
 export const mailDomains=[
   'mail.ru','bk.ru','inbox.ru','list.ru','internet.ru',

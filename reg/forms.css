@@ -36,11 +36,17 @@
   font:var(--headline);
   letter-spacing:var(--type-h3-letter-spacing);
 }
-.profile-email,.profile-school{
+.profile-identity{
+  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-4xs);
   min-width:0;max-width:100%;margin-top:calc(-1 * var(--gap));color:var(--muted);
   font:var(--label);text-align:center;overflow-wrap:anywhere;
 }
 .profile-meetings{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
+.profile-meetings h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
+.profile-event .event-content h2{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;text-overflow:ellipsis;
+}
 .profile-event .event-top{justify-content:flex-start}
 .profile-event .attendance{margin:0}
 .profile-content>.empty-state{width:100%;margin-block:auto}
@@ -61,7 +67,7 @@
 :is(.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):active:not(:disabled,[aria-pressed=true]){
   --field-fill:var(--control-appearance-neutral-fill-active);
 }
-:is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within,.code-digit[data-focus=true]{
+:is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within{
   outline:1px solid var(--surface-base-border-strong);outline-offset:-1px;
 }
 :is(.float-field,.quick-title,.emoji-input,.schedule-chip):has([aria-invalid=true]),.emoji-input[data-error=true]{
@@ -124,9 +130,11 @@
 .round-check:has(input:focus-visible) input{outline:2px solid var(--main);outline-offset:var(--spacing-min)}
 
 /* Фото, закреплённый эмодзи и свайп по быстрому выбору. */
-.avatar-editor{display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);margin-bottom:var(--gap)}
-.profile-fields[data-expanded=true] .face-strip{margin-top:var(--gap);width:calc(100% - 2 * var(--spacing-xs))}
-.profile-fields[data-expanded=true] .avatar-editor{margin-bottom:var(--spacing-xs)}
+.avatar-editor{
+  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);
+  margin-bottom:calc(var(--spacing-m) - var(--gap));
+}
+.avatar-editor .face-strip{margin-top:calc(var(--spacing-m) - var(--spacing-xs))}
 .avatar-controls,.upload{
   position:relative;align-self:center;flex:none;
   width:calc(2 * var(--size-64));height:calc(2 * var(--size-64));
@@ -164,11 +172,10 @@
   background:var(--primary);color:var(--contrast);
 }
 :is(.emoji-picker,.face-strip) button:focus-visible{outline-offset:-3px}
-.sheet-body:has(.emoji-picker)>.sheet-close{top:calc(var(--size-xl) + 1px)}
 .emoji-picker{
   --form-control-fill:var(--surface-base-fill-layer-subtle);
   display:flex;flex-direction:column;align-items:stretch;gap:var(--spacing-2xs);
-  max-height:calc(var(--sheet-height,100dvh) - var(--safe-top) - var(--safe-bottom) - var(--size-3xl));
+  max-height:calc(var(--view-height,var(--sheet-height,100dvh)) - var(--safe-top) - max(0px,var(--safe-bottom) - var(--covered-height,0px)) - 2 * var(--sheet-inset) - var(--spacing-m) - var(--inset));
   min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
 }
 .emoji-picker>*:not(.emoji-grid){flex:none}
@@ -231,8 +238,6 @@
 .profile-fields[data-login]>a:is(:hover,:focus-visible){color:var(--main)}
 .login-illustration,.code-recipient{align-self:end}
 .login-illustration{font-size:var(--size-80);line-height:1}
-.notification[data-over-mail]{top:var(--mail-center,50%);bottom:auto;transform:translate(-50%,-50%);pointer-events:none}
-body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 @media(max-width:1023px){
   #side:has(.profile-fields[data-login],.verification-form){container:auth / size}
 }
@@ -256,12 +261,16 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
   color:var(--muted);font-size:var(--type-body-m-font-size);line-height:var(--type-body-m-line-height);
 }
 .code-recipient strong{color:var(--main);max-width:100%;font:var(--label)}
-.code-boxes{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap);width:100%}
+.code-boxes{min-width:0;position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap);width:100%}
 .code-digit{
   display:grid;place-items:center;height:var(--control-height);border-radius:var(--rounding-l);
   font-size:var(--size-3xs);line-height:var(--type-h4-line-height);
 }
-.code-digit[data-focus=true]{outline-color:color-mix(in srgb,var(--main) 48%,transparent)}
+.sheet-body .code-digit:not([data-focus=true]){background:var(--interaction-neutral-grayscale-soft-fill-default)}
+.code-digit[data-focus=true]{background:var(--interaction-neutral-grayscale-soft-fill-active)}
+@media(prefers-contrast:more){
+  .code-digit[data-focus=true]{color:var(--contrast);background:var(--primary)}
+}
 .code-boxes input{
   position:absolute;inset:0;min-width:0;width:100%;height:100%;border:0;padding:0;
   opacity:0;cursor:text;font-size:var(--type-body-l-font-size);
@@ -319,8 +328,8 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .schedule-chip input::-webkit-calendar-picker-indicator,.schedule-control input::-webkit-calendar-picker-indicator{
   position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer;
 }
-.creation-fields{padding-bottom:var(--gap)}
-.creation-fields>.choice-row{margin-inline:calc(-1 * var(--inset));margin-top:var(--gap)}
+.creation-fields{gap:var(--spacing-m);padding-bottom:var(--spacing-m)}
+.creation-fields>.choice-row{margin-inline:calc(-1 * var(--inset))}
 .choice-row .place-mark{--mark-size:var(--size-20)}
 .place-summary>svg,.location-options button>svg{flex:none}
 .place-summary{
@@ -433,9 +442,6 @@ body:has(.notification[data-over-mail]) .login-illustration{visibility:hidden}
 .map-credit{
   position:absolute;bottom:calc(var(--map-overlap) + var(--gap));left:var(--gap);padding:var(--spacing-4xs) var(--gap);
   font:var(--small);background:var(--page);color:var(--main);border-radius:var(--rounding-full)
-}
-@media(max-width:1023px){
-  .sheet-body:has(.emoji-picker){padding:var(--spacing-m) var(--inset) var(--bottom)}
 }
 @media(max-width:380px){
   .schedule-chip{padding-inline:var(--gap);font-size:var(--type-body-m-font-size)}

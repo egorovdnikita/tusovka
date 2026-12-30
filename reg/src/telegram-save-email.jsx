@@ -1,5 +1,6 @@
 import {createElement,Fragment,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
-import {normalizeEmail} from './email-address.js';
+import {approvalError,nextRequestAt} from './telegram-ui.mjs';
+import {maskEmail,normalizeEmail} from './email-address.js';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Button,InlineAlert} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
@@ -14,7 +15,8 @@ export function TelegramSaveEmail({account,binding,close,done}){
   const input=useRef(),active=useRef(false),mounted=useRef(true);
   const email=normalizeEmail(account.ownerEmail||entered);
   const editProfileId=account.user.id;
-  const label=challenge?'Код из почты':'Сохранить Telegram в профиле?';
+  const [incorrect,setIncorrect]=useState(false);
+  const label=incorrect?'Код не подошёл':challenge?'Код из письма':'Сохранить Telegram?';
   useLayoutEffect(()=>()=>{mounted.current=false;},[]);
   useLayoutEffect(()=>{
     if(!until)return;
@@ -29,13 +31,13 @@ export function TelegramSaveEmail({account,binding,close,done}){
   },[until]);
   async function request(exit){
     if(active.current||Date.now()>=binding.expires)return;
-    if(exit?code.length!==6||!challenge:!email||seconds>0)return;
-    active.current=true;setBusy(true);setError('');
+    if(exit?code.length!==6||!challenge:!email||Date.now()<until)return;
+    active.current=true;setBusy(true);setError('');setIncorrect(false);
     try{
       if(!exit){
         const next=await account.start({email,editProfileId});
         if(!mounted.current)return;
-        setChallenge(next);setCode('');setUntil(Date.now()+next.retryAfter*1000);
+        setChallenge(next);setCode('');setUntil(nextRequestAt(next.retryAfter));
         input.current?.focus({preventScroll:true});
       }else{
         const token=await account.approveTelegramSave({id:challenge.id,code,editProfileId,telegramProof:binding.proof});
@@ -46,9 +48,11 @@ export function TelegramSaveEmail({account,binding,close,done}){
       }
     }catch(e){
       if(!mounted.current)return;
-      setCode('');setError(e.message);
-      if(e.retryAfter)setUntil(Date.now()+e.retryAfter*1000);
-      if(e.status===410)setChallenge(null);
+      const state=approvalError(e);
+      setCode('');
+      if(state==='incorrect'&&challenge)setIncorrect(true);else setError(e.message);
+      if(e.retryAfter)setUntil(Math.max(until,nextRequestAt(e.retryAfter)));
+      if(state==='expired')setChallenge(null);
       else input.current?.focus({preventScroll:true});
     }
     active.current=false;setBusy(false);
@@ -59,23 +63,29 @@ export function TelegramSaveEmail({account,binding,close,done}){
         e.preventDefault();e.stopPropagation();request(challenge?exit:null);
       }
     }}>
-      <div className="illustration"><FluentEmoji symbol="📬"/></div>
-      <h2>{label}</h2>
-      {challenge?<Fragment>
-        <p>Отправили код на <strong>{email}</strong></p>
-        <CodeInput value={code} input={input} locked={busy} error={!!error}
-          onChange={next=>{setCode(next);setError('');}}/>
-        <ResendButton seconds={seconds} busy={busy} send={()=>request(null)}/>
-      </Fragment>:<Fragment>
-        <p>Подтверди почту профиля. Telegram сохранится при публикации встречи.</p>
-        {account.ownerEmail?<p>{email}</p>:<FloatingField name="telegram-email" label="Почта профиля"
-          type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} showLabel={false}
-          maxLength={254} disabled={busy} value={entered} onChange={e=>{setEntered(e.target.value);setError('');}}/>}
-      </Fragment>}
-      <InlineAlert>{error}</InlineAlert>
-      <Button fullWidth loading={busy} disabled={challenge?code.length!==6:!email||seconds>0}
-        onClick={()=>request(challenge?exit:null)}>{challenge?'Подтвердить':'Получить код'}</Button>
-      <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
+      <div className="illustration"><FluentEmoji symbol={challenge?'📨':'📬'}/></div>
+      <div className="sheet-copy" aria-live="polite">
+        <h2>{label}</h2>
+        <p>{incorrect?'Проверь код в последнем письме':challenge?'Отправили код на почту':
+          'Подтверди почту. Telegram сохранится при публикации встречи'}</p>
+      </div>
+      <div className="telegram-email">
+        {account.ownerEmail||challenge?<strong>{maskEmail(email)}</strong>:
+          <FloatingField name="telegram-email" label="Почта профиля"
+            type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} showLabel={false}
+            maxLength={254} disabled={busy} value={entered} onChange={e=>{setEntered(e.target.value);setError('');}}/>}
+        {challenge&&<Fragment>
+          <CodeInput value={code} input={input} locked={busy} error={incorrect||!!error} label="Код из письма"
+            onChange={next=>{setCode(next);setError('');setIncorrect(false);}}/>
+          <ResendButton compact seconds={seconds} busy={busy} send={()=>request(null)}/>
+        </Fragment>}
+        <InlineAlert>{error}</InlineAlert>
+      </div>
+      <div className="sheet-actions">
+        <Button fullWidth loading={busy} disabled={challenge?code.length!==6:!email||seconds>0}
+          onClick={()=>request(challenge?exit:null)}>{challenge?'Подтвердить':'Получить код'}</Button>
+        <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
+      </div>
     </section>}
   </BottomSheet>;
 }

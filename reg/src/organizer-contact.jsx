@@ -2,34 +2,28 @@ import {createElement,Fragment,useLayoutEffect,useRef,useState} from '../vendor/
 import {BottomSheet} from './sheets.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {api} from './api.mjs';
-import {Button,InlineAlert} from './product.jsx';
+import {Button,IconButton} from './product.jsx';
 import {compact} from './ui.jsx';
 import {MessengerIcon} from './phone.jsx';
 import {Glyph} from './person.jsx';
-import {copyContact,organizerContacts} from './contact-fields.mjs';
-
-function ManualContact({entry}){
-  const field=useRef();
-  useLayoutEffect(()=>{
-    field.current.focus({preventScroll:true});
-    field.current.select();
-  },[]);
-  return <label className="manual-contact">
-    Скопируй имя Telegram вручную
-    <input ref={field} type="text" readOnly value={entry.value} autoComplete="off" spellCheck={false}
-      onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
-  </label>;
-}
+import {copyContact} from './contact-fields.mjs';
+import {organizerAccess,contactFailure} from './telegram-ui.mjs';
 
 // Родитель открывает шторку только по нажатию. Данные не попадают в карточку или кэш.
 export function OrganizerContact({id,profileId,close}){
   const requested=useRef({id,profileId});
-  const [contacts,setContacts]=useState([]);
-  const [result,setResult]=useState(null);
-  const attempt=useRef(0);
-  const [error,setError]=useState('');
-  const block=useRef(),until=useRef(0);
+  const [access,setAccess]=useState({state:'loading'}),[retry,setRetry]=useState(0);
+  const [result,setResult]=useState('');
+  const attempt=useRef(0),block=useRef(),until=useRef(0);
   const current=!!id&&!!profileId&&requested.current.id===id&&requested.current.profileId===profileId;
+  function clear(){
+    ++attempt.current;
+    until.current=0;
+    if(block.current)block.current.hidden=true;
+  }
+  function expire(){
+    clear();setResult('');setAccess({state:'expired'});
+  }
   useLayoutEffect(()=>{
     if(!current){close();return;}
     const controller=new AbortController();
@@ -37,10 +31,7 @@ export function OrganizerContact({id,profileId,close}){
     let timer;
     function dismiss(){
       if(signal.aborted)return;
-      controller.abort();
-      until.current=0;
-      if(block.current)block.current.hidden=true;
-      close();
+      controller.abort();clearTimeout(timer);clear();close();
     }
     function visibility(){if(document.hidden)dismiss();}
     function restored(e){if(e.persisted)dismiss();}
@@ -54,61 +45,66 @@ export function OrganizerContact({id,profileId,close}){
       try{
         const data=await api.contacts(id,profileId,signal);
         if(signal.aborted||document.hidden)return;
-        const now=Date.now();
-        if(!Number.isFinite(data.expires)||data.expires<=now){
-          setError('Срок доступа к контактам истёк.');
-          return;
+        const next=organizerAccess(data);
+        if(next.state==='ready'){
+          until.current=next.until;
+          timer=setTimeout(expire,Math.max(0,next.until-Date.now()));
         }
-        const entries=organizerContacts(data);
-        if(!entries.length){setError('Контакты больше недоступны.');return;}
-        until.current=Math.min(now+30000,data.expires);
-        timer=setTimeout(dismiss,until.current-now);
-        setContacts(entries);
+        setAccess(next);
       }catch(e){
-        if(!signal.aborted)setError(e.message||'Не удалось получить контакты.');
+        if(!signal.aborted)setAccess(contactFailure(e));
       }
     }
     if(document.hidden)dismiss();else read();
     return ()=>{
-      until.current=0;
+      clear();
       controller.abort();clearTimeout(timer);channel?.close();
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',dismiss);
       window.removeEventListener('pageshow',restored);
       window.removeEventListener('offline',dismiss);
     };
-  },[id,profileId]);
-  async function copy(entry){
+  },[id,profileId,retry]);
+  async function copy(){
     const request=++attempt.current;
-    const state=await copyContact(entry.value,until.current);
+    const state=await copyContact(access.entry.value,until.current);
     if(!until.current||request!==attempt.current)return;
-    if(state==='closed'||document.hidden||Date.now()>=until.current){close();return;}
-    setResult({entry,state});
+    if(document.hidden){clear();close();return;}
+    if(state==='closed'||Date.now()>=until.current){expire();return;}
+    setResult(state);
   }
   if(!current)return null;
-  return <BottomSheet label="Контакты организатора" close={close} centered={!compact.matches}>
+  const {state,entry}=access;
+  const title=state==='expired'?'Доступ истёк':state==='unavailable'?'Контакты недоступны':'Контакты организатора';
+  const details=state==='expired'?'Открой контакты ещё раз':state==='loading'?'Загружаем контакты…':
+    state==='unavailable'?'Контакт больше недоступен.':access.message;
+  const identity=entry&&<Fragment>
+    <MessengerIcon/>
+    <span>{entry.title}<small role="status">{result==='copied'?'Имя скопировано':entry.label}</small></span>
+  </Fragment>;
+  return <BottomSheet label={title} close={close} centered={!compact.matches}>
     {hide=><section className="action-sheet organizer-contact">
       <div className="illustration"><FluentEmoji symbol="📲"/></div>
-      <h2>Контакты организатора</h2>
-      <InlineAlert>{error}</InlineAlert>
-      {!error&&<div ref={block} className="contact-list">
-        {contacts.length?<Fragment>
-          {contacts.map(entry=>{
-            const {kind,title,label}=entry;
-            const copied=result?.entry===entry&&result.state==='copied';
-            return <Button key={kind} fullWidth family="neutral" className="copy-contact"
-              onClick={()=>copy(entry)} title={'Скопировать '+title}
-              startIcon={<MessengerIcon/>} endIcon={<Glyph name={copied?'check':'copy'}/>}>
-              <span><span className="sr-only">Скопировать </span>{title}<small>{label}</small></span>
-            </Button>;
-          })}
-          <span className="sr-only" role="status">{result?.state==='copied'?
-            'Имя Telegram скопировано':''}</span>
-          {result?.state==='manual'&&<ManualContact key={result.entry.kind} entry={result.entry}/>}
-          <p>Организатор подтвердил свой Telegram.</p>
-        </Fragment>:<span className="spinner" role="status" aria-label="Загрузка"/>}
-      </div>}
-      <Button family="neutral" fullWidth onClick={hide}>Закрыть</Button>
+      <div className="sheet-copy" aria-live="polite">
+        <h2>{title}</h2>
+        {details&&<p>{details}</p>}
+        {state==='ready'&&<div ref={block} className="contact-list">
+          {result==='manual'?<div className="telegram-summary">
+            {identity}
+            <IconButton aria-label="Скопировать имя Telegram" onClick={copy}
+              icon={<Glyph name="copy" size={24}/>}/>
+          </div>:<Button className="telegram-summary" family="neutral" fullWidth
+            aria-label={'Скопировать имя Telegram '+entry.label} onClick={copy}
+            endIcon={<Glyph name={result==='copied'?'check':'copy'} size={24}/>}>{identity}</Button>}
+          <p role="status">{result==='manual'?
+            'Выдели имя и скопируй вручную':'Организатор подтвердил свой Telegram.'}</p>
+        </div>}
+      </div>
+      <div className="sheet-actions">
+        {state==='expired'?<Button fullWidth onClick={()=>{
+          setAccess({state:'loading'});setRetry(value=>value+1);
+        }}>Открыть снова</Button>:<Button family="neutral" fullWidth onClick={hide}>Закрыть</Button>}
+      </div>
     </section>}
   </BottomSheet>;
 }

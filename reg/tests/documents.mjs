@@ -151,8 +151,10 @@ assert.doesNotMatch(read('reg/src/profile.jsx'),/publicPhoto|setPublicPhoto/);
 assert.doesNotMatch(page,/Показ фото в новых встречах разрешается отдельно на каждом устройстве|отдельно отметьте/);
 assert.doesNotMatch(read('reg/src/profile.jsx')+page,/Сделать аватар публичным|AvatarConsent|avatar-consent/);
 assert.match(read('reg/src/profile.jsx'),/setAvatar\(\{photo:preview,photoSelected:true\}\)/);
-for(const label of ['Добавить публичное фото','Сменить публичное фото']){
-  assert.ok(page.includes(label)&&read('reg/src/avatar-editor.jsx').includes(label));
+for(const [description,label] of [['Добавить публичное фото','Добавить фото'],['Сменить публичное фото','Изменить фото']]){
+  assert.ok(page.includes(description));
+  assert.ok(read('reg/src/avatar-editor.jsx').includes(label));
+  assert.ok(!read('reg/src/avatar-editor.jsx').includes(description));
 }
 assert.match(page,/зашифрованном cookie/);
 assert.match(page,/После выбора фото и сохранения профиля публичный аватар/);

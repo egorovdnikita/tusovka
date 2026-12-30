@@ -98,12 +98,19 @@ final class Board {
             $args[]=$viewer;
         }
         $canContact=$this->contactAccess($viewer,$args);
+        // Старый анонимный отклик учитывается в общем счётчике, но не подтверждает участие.
+        $participating='0';
+        if ($viewer!==''&&$this->hasTable('tvs_board_participants')) {
+            $participating='EXISTS(SELECT 1 FROM tvs_board_participants p WHERE p.meeting_id=m.id AND p.member_id=?)';
+            $args[]=$viewer;
+        }
         $args[]=$viewer;
         $args[]=time()-1800;
         if ($id!==null) $args[]=$id;
         $rows=$this->query('SELECT m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
             '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,m.cover IS NOT NULL AS photo,m.avatar IS NOT NULL AS face,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
+            '.$participating.' AS participating,
             EXISTS(SELECT 1 FROM tvs_board_reactions r WHERE r.meeting_id=m.id AND r.member_id=?) AS liked
             FROM tvs_board_meetings m '.$pointJoin.'
             WHERE m.starts>? '.($id===null?'':'AND m.id=? ').'ORDER BY m.starts,m.id',...$args);
@@ -129,7 +136,8 @@ final class Board {
                 'canRevokeContacts'=>$r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id']),
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
                 'hasDirections'=>(bool)$r['has_directions'],'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
-                'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'description'=>'','group'=>'',
+                'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
+                'description'=>'','group'=>'',
                 'author'=>$author];
         }
         if ($id===null) return $items;

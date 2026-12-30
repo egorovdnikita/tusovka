@@ -11,7 +11,7 @@ const overlay=registerHooks({resolve(specifier,context,next){
   }
   return next(specifier,context);
 }});
-const {meetingLink,meetingMapLink,mergeMembers,stopState}=await import('../src/event-model.mjs');
+const {meetingLink,meetingMapLink,mergeMembers,stopState,participantPage,participantTitle,canLeaveMeeting}=await import('../src/event-model.mjs');
 const {drawInvitation}=await import('../src/event-poster.mjs');
 const {api}=await import('../src/api.mjs');
 overlay.deregister();
@@ -183,7 +183,49 @@ const rows=mergeMembers(mergeMembers([],[item.author]),[self,{...item.author,nam
 assert.equal(rows.length,2);
 assert.equal(rows[0].mine,true);
 assert.equal(rows[1].name,'Новый');
+// Действие относится только к подтверждённой строке чужого участника.
+const blockId='1.'+'a'.repeat(64);
+const blockable={...item.author,blockId,blocked:false};
+assert.equal(mergeMembers([],[blockable])[0].blockId,blockId);
+for(const change of [{mine:true},{blockId:'invalid'},{blocked:undefined}])
+  assert.equal(mergeMembers([],[{...blockable,...change}])[0].blockId,undefined);
+const blocked=mergeMembers([blockable],[{...blockable,blocked:true}]);
+assert.equal(blocked.length,1);
+assert.equal(blocked[0].blocked,true);
 assert.ok(!('email' in rows[1])&&!('id' in rows[1]));
+// Пустая первая страница, ошибка и загрузка не подменяют подтверждённый счётчик.
+assert.equal(participantTitle(null),'Участники');
+assert.equal(participantTitle(null,true),'Участники');
+const blank={interest:0,anonymous:0,liked:false,participants:[],next:null};
+assert.equal(participantTitle(participantPage(null,blank)),'Участники · 0');
+const members=Array.from({length:35},(_,i)=>({name:'Гость '+i,publicId:String(i).padStart(32,'0')}));
+const first={...blank,interest:36,anonymous:1,participants:members.slice(0,30),next:30};
+const page=participantPage(null,first);
+assert.equal(participantTitle(page),'Участники · 36');
+assert.equal(page.members.length,30);
+assert.equal(participantTitle(page,true),'Участники');
+assert.throws(()=>participantPage(page,{...first,interest:null}));
+assert.equal(page.next,30);
+assert.equal(page.members.length,30);
+const last=participantPage(page,{...first,participants:members.slice(29),next:null});
+assert.equal(last.members.length,35);
+assert.equal(last.next,null);
+assert.equal(participantTitle(last),'Участники · 36');
+for(const changes of [{interest:35},{anonymous:0},{liked:true}])
+  assert.equal(participantPage(page,{...first,...changes}),null);
+
+// Отказ остаётся в меню даже у старого отклика без Telegram. Закрытым карточкам,
+// гостю, организатору и уже отказавшемуся участнику действие недоступно.
+const now=Date.parse('2030-02-11T17:00:00+09:00');
+const member={id:user},going={...item,liked:true};
+assert.ok(canLeaveMeeting(member,going,now));
+assert.ok(!canViewTelegram(member,going));
+assert.ok(canLeaveMeeting(member,{...going,...joined},now));
+assert.ok(canViewTelegram(member,{...going,...joined}));
+assert.ok(!canLeaveMeeting(null,going,now));
+assert.ok(!canLeaveMeeting(member,going,Date.parse('2030-02-12T00:00:00+09:00')));
+for(const changes of [{liked:false},{mine:true},{hidden:true},{listed:false}])
+  assert.ok(!canLeaveMeeting(member,{...going,...changes},now));
 assert.equal(stopState({status:409}),'session');
 assert.equal(stopState({status:404}),'missing');
 assert.equal(stopState({status:503}),'offline');
@@ -208,7 +250,10 @@ try{
   assert.deepEqual(calls[0],{op:'interest',id,liked:true,participate:true,profileId:user});
   assert.deepEqual(calls[1],calls[0]);
   response=item;
-  await api.interest(original,false,user);
+  const left=await api.interest(original,false,user);
+  assert.equal(left.interest,1);
+  assert.ok(!canLeaveMeeting(member,left,now));
+  assert.ok(!canViewTelegram(member,{...joined,...left}));
   assert.deepEqual(calls.at(-1),{op:'interest',id,liked:false,participate:false,profileId:user});
   const oldId='d'.repeat(32);
   const choices={meetings:[{id:oldId,title:'Встреча',date:item.date,time:item.time}],daily:true,leaveOnly:false};
@@ -219,13 +264,19 @@ try{
   assert.deepEqual(calls.at(-1),{op:'interest',id,liked:true,participate:true,profileId:user,replaceId:oldId});
   assert.equal(swapped.previous.id,oldId);
   assert.ok(swapped.liked&&!swapped.previous.liked);
+  assert.ok(canLeaveMeeting(member,swapped,now)&&!canLeaveMeeting(member,swapped.previous,now));
   status=429;response={error:'dayLimit'};
   await assert.rejects(api.interest(item,true,user),{code:'dayLimit',status:429,choices:undefined});
   status=409;response={error:'staleInterest'};
   await assert.rejects(api.interest(item,true,user,oldId),{code:'staleInterest',status:409});
   status=200;response=item;
-  await api.participants(id,30);
+  status=503;response={error:'unavailable'};
+  await assert.rejects(api.participants(id,page.next),{status:503});
+  assert.equal(page.members.length,30);
+  status=200;response={...first,participants:members.slice(30),next:null};
+  assert.deepEqual(participantPage(page,await api.participants(id,page.next)),last);
   assert.deepEqual(calls.at(-1),{op:'participants',id,cursor:30});
+  response=item;
   await api.publicProfile(publicId);
   assert.deepEqual(calls.at(-1),{op:'publicProfile',publicId});
   await api.restoreHidden(user,id);
@@ -262,6 +313,8 @@ try{
   assert.deepEqual(calls.at(-1),{op:'contacts',id,profileId:user});
   await api.revokeContacts(id,user);
   assert.deepEqual(calls.at(-1),{op:'revokeContacts',id,profileId:user});
+  await api.blockContacts(id,user,blockId);
+  assert.deepEqual(calls.at(-1),{op:'blockContacts',id,profileId:user,member:blockId});
   status=403;response={error:'forbidden'};
   await assert.rejects(api.contacts(id,user),{message:'Контакт больше недоступен.'});
   status=429;response={error:'reportLimit'};

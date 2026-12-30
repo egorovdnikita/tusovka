@@ -43,6 +43,10 @@ export function BottomSheet({label,close,children,centered=false,busy=false,hide
       finish?.();
     };
   }
+  function hiddenOffset(body){
+    // Вместе с карточкой за пределы видимой области уходит и безопасный отступ снизу.
+    return body.offsetHeight+parseFloat(getComputedStyle(body.parentElement).paddingBottom);
+  }
   function exit(after) {
     if(!after&&locked.current)return;
     after??=dismiss.current;
@@ -52,7 +56,7 @@ export function BottomSheet({label,close,children,centered=false,busy=false,hide
     const duration=centered?190:limit(295*(1-offset/height),135,295);
     shade.current.style.transitionDuration=reduced?'0ms':duration+'ms';
     shade.current.style.opacity='0';
-    animate(offset,height+20,duration,after);
+    animate(offset,hiddenOffset(sheet.current),duration,after);
   }
   function begin(y,type) {
     if(locked.current || centered || leaving.current || start.current)return;
@@ -122,14 +126,14 @@ export function BottomSheet({label,close,children,centered=false,busy=false,hide
     window.addEventListener('keydown',keyboard);
     body.focus({preventScroll:true});
     if(!reduced) {
-      body.style.transform=centered?'scale(0)':'translate3d(0,calc(100% + 16px),0)';
+      body.style.transform=centered?'scale(0)':'translate3d(0,'+hiddenOffset(body)+'px,0)';
       shade.current.style.opacity='0';
     }
     if(!reduced)firstFrame.current=requestAnimationFrame(()=>{
       firstFrame.current=requestAnimationFrame(()=>{
         if(leaving.current || !body.isConnected)return;
         const height=body.offsetHeight;
-        animate(height+16,0,height>550?490:400,undefined,true);
+        animate(hiddenOffset(body),0,height>550?490:400,undefined,true);
         shade.current.style.transitionDuration='0ms';
         const overlay=shade.current;
         const intro=overlay.animate([{opacity:0},{opacity:1}],{duration:centered?190:345,easing:'ease-out',fill:'both'});

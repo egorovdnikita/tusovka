@@ -9,7 +9,7 @@ const messages={
   paused:'Отправка кодов недоступна',
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',
-  emailDomain:'Используй почту Mail, Яндекса или Рамблера',
+  emailDomain:'Только Mail, Яндекс или Рамблер',
   school:'Выбери вуз или колледж',
   contactsChanged:'Контакты изменились. Проверь их ещё раз',
   verificationRequired:'Подтверди изменения кодом из письма',
@@ -166,7 +166,7 @@ export function useEmail(){
   }
   async function start(data){
     if(!supportedEmail(data.email)){
-      const text=data.editProfileId&&state.ownerEmail?'На эту почту больше нельзя отправить код':messages.emailDomain;
+      const text=data.editProfileId&&state.ownerEmail?'На эту почту код уже не придёт':messages.emailDomain;
       throw Object.assign(Error(text),{reason:'emailDomain'});
     }
     // При отмене и повторе в течение паузы можно ввести уже отправленный код.

@@ -9,23 +9,27 @@ import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
 import {Rendezvous} from './rendezvous.jsx';
+import {MessengerIcon} from './phone.jsx';
 import {OrganizerContact} from './organizer-contact.jsx';
 import {canViewTelegram} from './contact-fields.mjs';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
 
-function EventInfo({item,now}){
+function EventInfo({item,user,now,past}){
   const map=meetingMapLink(item);
   const logo=<span className="location-logo"><img src={locationLogo} alt=""/></span>;
   return <div className="event-info">
-    <div>
+    <div className="event-line">
       <Glyph name="stopwatch" size={24}/>
       <time dateTime={item.date+'T'+item.time+'+09:00'}>{when(item,false,now)}</time>
     </div>
-    {map?<a className="event-location" href={map} rel="noopener noreferrer" target="_blank"
-      data-appearance="ghost" data-box-control="" aria-label={'Открыть в 2ГИС · '+item.place}>
-      {logo}<Glyph name="arrow-right-up" size={20}/><span>{item.place}</span>
-    </a>:<div>{logo}<span>{item.place}</span></div>}
+    <div className="event-address">
+      {map?<a className="event-line event-location" href={map} rel="noopener noreferrer" target="_blank"
+        data-appearance="ghost" data-box-control="" aria-label={'Открыть в 2ГИС · '+item.place}>
+        {logo}<span>{item.place}</span><Glyph name="arrow-right-up" size={20}/>
+      </a>:<div className="event-line">{logo}<span>{item.place}</span></div>}
+      {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
+    </div>
   </div>;
 }
 
@@ -51,17 +55,16 @@ function EventActions({item,user,like,onLogin,notify,now}){
     }
     finally{pending.current=false;setBusy(false);}
   }
+  if(item.liked&&!contact)return null;
   return <Fragment><ActionBar className="event-actions">
-    {contact&&<Button family="static" fullWidth disabled={busy} aria-haspopup="dialog" onClick={()=>setContact(true)}>
-      Посмотреть контакты
-    </Button>}
-    <Button family={item.liked?'neutral':'static'} fullWidth className="interest" loading={busy}
-      aria-pressed={item.liked} onClick={toggle}>
-      {item.liked?'Отказаться от участия':'Я бы пошёл'}
-      {!contact&&<span className="count" aria-live="polite" aria-atomic="true">
+    {contact?<Button family="static" fullWidth disabled={busy} aria-haspopup="dialog"
+      startIcon={<MessengerIcon/>} onClick={()=>setContact(true)}>Посмотреть контакты</Button>:
+    <Button family="static" fullWidth className="interest" loading={busy} onClick={toggle}>
+      Я бы пошёл
+      <span className="count" aria-live="polite" aria-atomic="true">
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
-      </span>}
-    </Button>
+      </span>
+    </Button>}
   </ActionBar>
     {contact&&showContact&&<OrganizerContact id={item.id} profileId={user.id} close={()=>setContact(false)}/>}
     {limit&&!item.liked&&<ParticipationLimit {...{item,like,limit,now,notify}} close={()=>setLimit(null)}/>}
@@ -78,8 +81,7 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       {item.photo&&<Cover item={item}/>}
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
-      <EventInfo item={item} now={now}/>
-      {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
+      <EventInfo {...{item,user,now,past}}/>
       {!past&&contactsEnabled&&user&&(item.mine||item.liked)&&!item.hidden&&<Rendezvous {...{item,user,now}}/>}
       {item.listed&&<ParticipantList {...{item,user,reload}}/>}
     </div>

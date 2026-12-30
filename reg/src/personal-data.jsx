@@ -7,10 +7,10 @@ import {api} from './api.mjs';
 import {stopState} from './event-model.mjs';
 
 const stopViews={
-  confirm:{emoji:'🙈',title:'Прекратить показ?',action:'Прекратить показ'},
+  confirm:{emoji:'🙈',title:'Прекратить показ?',action:'Прекратить'},
   offline:{emoji:'📡',title:'Нет ответа от сервера',action:'Повторить',
     caption:'Не удалось подтвердить остановку показа. Проверь подключение и повтори попытку.'},
-  session:{emoji:'🔐',title:'Вход изменился',action:'Обновить страницу',
+  session:{emoji:'🔐',title:'Вход изменился',action:'Обновить',
     caption:'Обнови страницу и проверь, какой профиль открыт, прежде чем прекращать показ встречи.'},
   missing:{emoji:'🏁',title:'Встреча недоступна',action:'Обновить страницу',
     caption:'Встреча уже завершилась или её показ прекращён.'}
@@ -42,11 +42,15 @@ export function StopDialog({target,viewer,dismiss,done}){
   return <BottomSheet label={title} close={dismiss} centered={!compact.matches} busy={busy}>
     {(hide,exit)=><section className="action-sheet stop-sheet">
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol={emoji}/></div>
-      <h2 aria-live="polite">{title}</h2>
-      <p>{caption||'«'+target.item.title+'» исчезнет из ленты. Ссылка и фото перестанут открываться. Вернуть встречу в ленту нельзя.'}</p>
-      <Button family={state==='confirm'?'danger':'static'} fullWidth loading={busy} disabled={busy}
-        onClick={()=>stop(exit)}>{action}</Button>
-      <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
+      <div className="sheet-copy">
+        <h2 aria-live="polite">{title}</h2>
+        <p>{caption||'«'+target.item.title+'» исчезнет из ленты. Ссылка и фото перестанут открываться. Вернуть встречу в ленту нельзя.'}</p>
+      </div>
+      <div className="sheet-actions">
+        <Button family={state==='confirm'?'danger':'static'} fullWidth loading={busy} disabled={busy}
+          onClick={()=>stop(exit)}>{action}</Button>
+        <Button family="neutral" fullWidth disabled={busy} onClick={hide}>Отмена</Button>
+      </div>
     </section>}
   </BottomSheet>;
 }

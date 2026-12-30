@@ -1,10 +1,11 @@
 import {createElement,useEffect,useRef,useState} from '../vendor/ui.js';
-import {Avatar,Author} from './person.jsx';
-import {Meeting} from './cards.jsx';
-import {Button,ActionBar,EmptyState,InlineAlert} from './product.jsx';
+import {Avatar,Author,Glyph} from './person.jsx';
+import {ProfileMeetingList} from './cards.jsx';
+import {FluentEmoji} from './fluent-emoji.jsx';
+import {Button,IconButton,ActionBar,EmptyState} from './product.jsx';
 import {api} from './api.mjs';
 import {Loader} from './ui.jsx';
-import {mergeMembers} from './event-model.mjs';
+import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
@@ -17,13 +18,14 @@ function ParticipantRow({person,children}){
 
 export function ParticipantList({item,user,reload}){
   const [view,setView]=useState();
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [busy,setBusy]=useState(false),[failed,setFailed]=useState(null);
   const controller=useRef(),current=useRef();
   const [target,select]=useState(null),[revoked,setRevoked]=useState('');
   const ownerKey=[item.id,user?.id].join(':');
   const manage=!!(user?.id&&item.mine&&item.canRevokeContacts&&!item.hidden&&revoked!==ownerKey);
   const key=[ownerKey,item.interest,item.liked,manage].join(':');
   const page=view?.key===key?view:null;
+  const error=failed===key;
   const selected=target?.member&&page?.members.find(p=>p.blockId===target.member&&!p.blocked);
   function done(member){
     select(null);
@@ -43,28 +45,27 @@ export function ParticipantList({item,user,reload}){
     if(controller.current)return;
     const task=new AbortController();
     controller.current=task;
-    setError('');
+    setFailed(null);
     setBusy(true);
     try{
       const cursor=more?page?.next:null;
       const data=await api.participants(item.id,cursor??undefined,task.signal);
       if(task.signal.aborted)return;
       if(data.interest!==item.interest||data.liked!==item.liked)reload?.();
-      // Если счётчики изменились между страницами, старые строки могут быть отозваны.
-      if(cursor!=null&&(data.interest!==page.interest||data.anonymous!==page.anonymous)){
+      const result=participantPage(cursor==null?null:page,data);
+      if(!result){
         setView(null);
         controller.current=null;
         return refresh.current(false);
       }
-      const updated={key,next:data.next,interest:data.interest,anonymous:data.anonymous,
-        members:mergeMembers(cursor==null?[]:page.members,data.participants)};
+      const updated={key,...result};
       current.current=updated;
       setView(updated);
     }catch(e){
       if(task.signal.aborted)return;
       if(!more)setView(null);
       if(e.status===404)reload?.();
-      setError('Не удалось загрузить участников');
+      setFailed(key);
     }finally{
       if(controller.current===task){
         controller.current=null;
@@ -91,22 +92,25 @@ export function ParticipantList({item,user,reload}){
       document.removeEventListener('visibilitychange',sync);
     };
   },[key]);
+  const status=error?'Не удалось загрузить участников':!page?'Загружаем участников…':
+    page.interest===0?'Пока никто не присоединился':null;
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>
-    {manage?<div className="contact-controls">
-      <h3 id="member-title">Участники</h3>
-      <Button family="neutral" size="xs" aria-haspopup="dialog" onClick={()=>select({key})}>Скрыть контакты</Button>
-    </div>:<h3 id="member-title">Участники</h3>}
+    <div className="contact-controls">
+      <h3 id="member-title">{participantTitle(page,error)}</h3>
+      {manage&&<Button family="neutral" appearance="ghost" size="xs" aria-haspopup="dialog"
+        onClick={()=>select({key})}>Скрыть контакты</Button>}
+    </div>
     {page?.members.length>0&&<ul>{page.members.map(person=>
       <ParticipantRow key={person.publicId} person={person}>
-        {manage&&person.blockId&&!person.blocked&&<Button family="neutral" size="xs" className="contact-block"
-          aria-haspopup="dialog" aria-label={'Заблокировать доступ к контактам · '+person.name}
-          onClick={()=>select({key,member:person.blockId})}>Заблокировать</Button>}
+        {manage&&person.blockId&&!person.blocked&&<IconButton family="danger" appearance="ghost" className="contact-block"
+          icon={<Glyph name="trash" size={24}/>} aria-haspopup="dialog" aria-label={'Закрыть доступ · '+person.name}
+          onClick={()=>select({key,member:person.blockId})}/>}
       </ParticipantRow>)}</ul>}
-    {!page&&!error&&<span className="spinner" role="status" aria-label="Загружаем участников"/>}
-    {page?.interest===0&&<p>Пока никого</p>}
     {page?.anonymous>0&&<p>Без публичного профиля · {page.anonymous}</p>}
-    {error&&<InlineAlert>{error}</InlineAlert>}
-    {(error||page?.next!=null)&&<Button family="neutral" fullWidth loading={busy} disabled={busy}
+    {status&&<p className="participant-status" role={error?'alert':'status'}>
+      <FluentEmoji symbol={error?'📡':page?'👋':'⏳'}/>{status}
+    </p>}
+    {(error||page?.next!=null)&&<Button family="neutral" size="xs" className="participant-more" loading={busy}
       onClick={()=>refresh.current(page?.next!=null)}>{error?'Повторить':'Показать ещё'}</Button>}
     {manage&&target?.key===key&&(!target.member||selected)&&
       <ContactConfirmation key={target.member||'revoke'} id={item.id} profileId={user.id}
@@ -156,9 +160,8 @@ export function PublicProfile({profileKey,items=[],go,now,user}){
         <Avatar person={state.person} large/>
         <h3><Author person={state.person}/></h3>
       </div>
-      {events.length?<div className="profile-meetings">
-        {events.map(item=><div key={item.id} className="profile-event"><Meeting item={item} go={go} own/></div>)}
-      </div>:<EmptyState compact title="Пока нет встреч" emoji="🗓️"/>}
+      {events.length?<ProfileMeetingList title="Встречи" items={events} go={go}/>:
+        <EmptyState compact title="Пока нет встреч" emoji="🗓️"/>}
     </div>
   </section>;
 }

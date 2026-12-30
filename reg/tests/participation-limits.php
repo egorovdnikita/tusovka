@@ -27,7 +27,7 @@ $board=new Board($db,$accounts);
 $login=function(string $label)use($accounts,$db,&$box):array {
     $db->exec('UPDATE tvs_email_sends SET sent=sent-61');
     $id=$accounts->start(['email'=>mailbox($label)],'192.0.2.1')['id'];
-    $result=$accounts->verify(['id'=>$id,'code'=>$box,'name'=>'Тест','emoji'=>'📋','school'=>'svfu',
+    $result=$accounts->verify(['id'=>$id,'code'=>$box,'name'=>'Тест','emoji'=>'📋','school'=>$label==='member'?'agatu':'svfu',
         'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
     return ['id'=>$result['user']['id'],'token'=>$result['token']];
 };
@@ -79,6 +79,18 @@ check($join($member,$a)['interest']===1&&$join($second,$a)['interest']===1);
 check($join($second,$b)['liked']&&$join($member,$b)['interest']===1);
 denied(409,'activeLimit',fn()=>$join($member,$c));
 $expect($second,$a,$b);
+// Участник выбрал АГАТУ, обе встречи СВФУ приходят в общем списке его сессии.
+// У гостя и организатора те же карточки не означают личное участие.
+$going=function(string $token)use($board):array {
+    $rows=$board->handle(['op'=>'list'],$token);
+    $joined=array_filter($rows,fn($item)=>$item['participating']);
+    foreach ($joined as $item) check(!$item['mine']&&$item['liked']&&$item['community']==='svfu');
+    $ids=array_column($joined,'id');
+    sort($ids);
+    return $ids;
+};
+check($going('')===[]&&$going($host['token'])===[]&&$going($other['token'])===[]);
+check($going($second['token'])===$active($member));
 denied(403,'forbidden',fn()=>$read($second,$c));
 check($members($c)['interest']===0);
 
@@ -131,8 +143,9 @@ $expect($member,$a,$b);
 
 foreach ([$member,$second] as $session) {
     $result=$board->handle($replace,$session['token']);
-    check($result['id']===$c&&$result['liked']&&$result['interest']===1);
-    if ($session===$member) check($result['previous']['id']===$a&&!$result['previous']['liked']);
+    check($result['id']===$c&&$result['liked']&&$result['participating']&&$result['interest']===1);
+    if ($session===$member) check($result['previous']['id']===$a&&!$result['previous']['liked']&&!$result['previous']['participating']);
+    check($going($session['token'])===$active($member));
 }
 $expect($member,$b,$c);
 $expect($other,$a);
@@ -143,6 +156,7 @@ $expect($member,$b,$c);
 check($members($d)['interest']===0);
 foreach ([$member,$second] as $session) check(!$leave($session,$c)['liked']);
 $expect($member,$b);
+check($going($member['token'])===[$b]);
 check($members($c)['interest']===0);
 denied(403,'forbidden',fn()=>$read($member,$c));
 check($join($member,$spare)['liked']);
@@ -156,11 +170,13 @@ $anonymous=function($id)use($legacy,$board,$request):array {
     return $board->handle($data,$legacy['token']);
 };
 check($anonymous($c)['liked']&&$anonymous($d)['liked']);
+check($going($legacy['token'])===[]);
 check($members($c)['anonymous']===1&&$members($c)['participants']===[]);
 denied(403,'forbidden',fn()=>$read($legacy,$c));
 denied(409,'activeLimit',fn()=>$anonymous($spare));
 denied(409,'activeLimit',fn()=>$join($legacy,$spare));
 check($join($legacy,$c)['interest']===1&&$members($c)['anonymous']===0);
+check($going($legacy['token'])===[$c]);
 check($read($legacy,$c)===$where);
 $expect($legacy,$c,$d);
 

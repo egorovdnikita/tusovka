@@ -1,58 +1,71 @@
-.contact-fields,.contact-list:not([hidden]){
+.contact-fields,.contact-list,.telegram-email{
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);width:100%;min-width:0;
 }
-.contact-fields{margin-block:var(--spacing-2xs) var(--gap)}
+.profile-fields>.contact-fields{margin-top:calc(var(--spacing-m) - var(--gap))}
 .contact-fields h4{
   display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;
-  gap:var(--gap);margin:0;padding-inline:var(--spacing-4xs);font:var(--label);
+  gap:var(--gap);margin:0;font:var(--label);
 }
 .contact-fields small,.contact-list small{display:block;font:var(--small);color:var(--muted)}
-.contact-fields .round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
-.contact-fields .contact-error{color:var(--danger);font:var(--small);margin-inline:var(--spacing-s)}
+.contact-fields .round-check{align-items:start}
+.contact-fields .round-check label{display:grid;gap:var(--spacing-4xs);font:var(--small-label)}
+.contact-fields .round-check a,.telegram-check p a{
+  color:var(--main);text-decoration:underline;text-underline-offset:var(--spacing-min);
+}
+.messenger-icon{
+  flex:none;width:var(--size-24);height:var(--size-24);overflow:hidden;border-radius:var(--rounding-full);
+  display:flex;align-items:center;justify-content:center;
+}
+/* В общем SVG 24 px логотипа и 2 px внешнего канта с каждой стороны. */
+.messenger-icon img{flex:none;width:calc(100% * 28 / 24);height:calc(100% * 28 / 24);max-width:none}
+.telegram-summary{
+  display:flex;align-items:center;gap:var(--spacing-2xs);min-height:var(--control-height);min-width:0;
+  padding:var(--gap) var(--gap) var(--gap) var(--inset);font:var(--label);text-align:left;
+  background:var(--surface);border-radius:var(--control-radius);
+}
+.telegram-summary>span+span{display:grid;gap:var(--spacing-4xs);min-width:0;flex:1;overflow-wrap:anywhere}
+.telegram-summary>.product-button{flex:none}
+.telegram-summary>.telegram-remove{color:var(--danger)}
+label.telegram-summary{cursor:pointer;padding-right:var(--inset)}
+label.telegram-summary:has(input:disabled){cursor:default;color:var(--muted)}
 .contact-switch{
-  display:flex;align-items:center;gap:var(--spacing-2xs);min-height:var(--control-height);
-  padding:var(--gap) var(--inset);font:var(--label);text-align:left;cursor:pointer;
-  border-radius:var(--control-radius);
-  background:linear-gradient(var(--control-neutral-fill),var(--control-neutral-fill)),var(--surface);
-  --control-neutral-fill:var(--system-color-transparent);
-}
-.contact-switch:has(input:disabled){cursor:wait;color:var(--muted)}
-.messenger-icon.share-icons{margin:0}
-.contact-switch>span+span,.copy-contact>span+span{min-width:0;flex:1;overflow-wrap:anywhere}
-.contact-switch input{
   appearance:none;cursor:inherit;display:grid;align-items:center;
-  flex:none;width:var(--size-48);height:var(--size-28);padding:var(--spacing-4);margin:0;
-  background:var(--surface-base-border-strong);border-radius:var(--rounding-full);
+  flex:none;width:51px;height:31px;padding:var(--spacing-2);margin:0;
+  background:var(--interaction-neutral-grayscale-soft-fill-default);border-radius:var(--rounding-full);
 }
-.contact-switch input::before{
-  content:'';width:var(--size-20);height:var(--size-20);
-  border-radius:var(--rounding-full);background:var(--main);
+.contact-switch::before{
+  content:'';width:27px;height:27px;border-radius:var(--rounding-full);background:var(--system-color-white-base);
 }
-.contact-switch input:checked{background:var(--primary)}
-.contact-switch input:checked::before{translate:var(--size-20) 0;background:var(--contrast)}
-.contact-switch input:focus-visible{outline:var(--size-2) solid var(--focus);outline-offset:var(--spacing-2)}
+.contact-switch:checked{background:var(--system-color-positive-500)}
+.contact-switch:checked::before{translate:var(--size-20) 0}
+.contact-switch:focus-visible{outline:var(--size-2) solid var(--focus);outline-offset:var(--spacing-2)}
 @media(prefers-reduced-motion:no-preference){
-  .contact-switch input::before{transition:translate .16s var(--motion-out),background-color .16s ease}
+  .contact-switch{transition:background-color .16s ease}
+  .contact-switch::before{transition:translate .16s var(--motion-out),background-color .16s ease}
 }
 @media(forced-colors:active){
-  .contact-switch input{appearance:auto}
-  .contact-switch input::before{display:none}
+  .contact-switch{appearance:auto}
+  .contact-switch::before{display:none}
 }
-.sheet-layer:not([data-centered]) .sheet-stage:has(.organizer-contact){padding:0 var(--spacing-2xs) max(var(--safe-bottom),var(--spacing-2xs))}
-.sheet-layer:not([data-centered]) .sheet-body:has(.organizer-contact){border-radius:var(--rounding-3xl);padding-bottom:var(--inset);box-shadow:none}
-.contact-list{justify-items:center}
-.contact-list .copy-contact{gap:var(--spacing-2xs);padding-inline:var(--inset);text-align:left}
-.contact-list small{font-variant-numeric:tabular-nums}
-.contact-list p{margin-top:var(--spacing-4xs)}
-.manual-contact{display:grid;gap:var(--gap);width:100%;min-width:0;font:var(--small-label)}
-.manual-contact input{
-  width:100%;min-height:var(--control-height);border-radius:var(--control-radius);
-  padding-inline:var(--inset);font:var(--body);background:var(--page);text-align:center;
-  user-select:all;-webkit-user-select:all;
-}
-.telegram-summary{display:flex;align-items:center;gap:var(--spacing-2xs);padding:var(--gap) var(--inset);font:var(--label)}
-.telegram-summary>span:last-child{min-width:0;overflow-wrap:anywhere}
+
+.action-sheet:is(.telegram-check,.organizer-contact){gap:var(--spacing-2xs)}
+.action-sheet:is(.telegram-check,.organizer-contact)>.illustration+.sheet-copy{margin-top:calc(var(--gap) - var(--spacing-2xs))}
+.action-sheet:is(.telegram-check,.organizer-contact)>.sheet-actions{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
+.action-sheet:is(.telegram-check,.organizer-contact) :is(.sheet-copy,p){max-width:100%;width:100%}
 .telegram-check .illustration{display:flex}
-.telegram-check .illustration :is(.share-icons>span,img){width:var(--control-height);height:var(--control-height)}
-.telegram-check p a{color:var(--main);text-decoration:underline;text-underline-offset:var(--spacing-min)}
-.telegram-check .code-boxes{--form-control-fill:var(--surface-base-fill-layer-subtle)}
+.telegram-check .sheet-actions .product-button[data-family=static]:disabled:not([aria-busy=true]){
+  color:var(--contrast);background:var(--primary);opacity:.34;
+}
+.telegram-email{gap:var(--spacing-2xs);justify-items:center}
+.telegram-email strong{font:var(--label);overflow-wrap:anywhere;max-width:100%}
+.telegram-email .float-field{width:100%}
+.telegram-email .resend-button[data-size=xs].product-button{
+  min-height:var(--type-body-m-line-height);padding:0;background:none;font:var(--small);
+}
+.telegram-email .resend-button:disabled{color:var(--muted)}
+.organizer-contact:has(.contact-list)>.illustration+.sheet-copy{margin-top:0;gap:var(--spacing-2xs)}
+.contact-list{gap:var(--spacing-2xs)}
+.contact-list .telegram-summary{background:var(--surface-base-fill-layer-subtle);padding-right:var(--inset)}
+.contact-list .telegram-summary small{
+  font-variant-numeric:tabular-nums;cursor:text;-webkit-user-select:all;user-select:all;
+}

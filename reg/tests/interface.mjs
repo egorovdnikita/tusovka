@@ -114,7 +114,11 @@ for(const file of ['app','product','sheets','person','profile','detail','meeting
 }
 assert.match(css,/body:has\(\.sheet-layer\) \.notification/);
 assert.doesNotMatch(css+read('src/detail.jsx')+read('src/product.jsx'),/participation-notice|--notice-space/);
-assert.match(css,/\.sheet-layer:not\(\[data-centered\]\) \.sheet-body\{box-shadow:0 var\(--browser-edge\) 0 var\(--sheet-fill\)/);
+assert.doesNotMatch(css,/\.sheet-body\s*\{[^}]*box-shadow|data-over-mail/);
+assert.match(css,/\.sheet-stage\s*\{\s*--sheet-inset:var\(--spacing-2xs\)/);
+assert.match(css,/\.sheet-body\s*\{[^}]*border-radius:var\(--rounding-3xl\)/);
+assert.match(css,/\.code-digit\[data-focus=true\]\{background:var\(--interaction-neutral-grayscale-soft-fill-active\)/);
+assert.match(css,/--bottom-fade:transparent 22%[^;]*7\.2%,transparent\) 50%/);
 // Фон всех модальных окон задаёт один токен. Поле и кнопки внутри остаются видимыми.
 assert.deepEqual([...css.matchAll(/--sheet-fill:([^;}]+)/g)].map(m=>m[1]),['var(--surface)']);
 assert.match(css,/\.emoji-picker\{\s*--form-control-fill:var\(--surface-base-fill-layer-subtle\)/);

@@ -1,3 +1,4 @@
+import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useState} from '../vendor/ui.js';
 import {Button,InlineAlert} from './product.jsx';
 import {BottomSheet} from './sheets.jsx';
@@ -168,26 +169,30 @@ function InstallSheet({close}){
   }
   return <BottomSheet label={title} close={close} centered={!compact.matches} busy={busy}>
     {(hide,exit)=><section className="action-sheet install-sheet">
-      <img className="install-icon" width="72" height="72" src="/apple-touch-icon.png" alt=""/>
-      <h2>{title}</h2>
-      <p>Открывай встречи с экрана «Домой» и следи за обновлениями в приложении.</p>
+      <div className="illustration install-icon" aria-hidden="true"><FluentEmoji symbol="📲"/></div>
+      <div className="sheet-copy">
+        <h2>{title}</h2>
+        <p>Открывай встречи с экрана «Домой» и следи за обновлениями в приложении.</p>
+      </div>
       {!canInstall&&!busy&&<ol>{steps.map((step,i)=><li key={step}>
         <span aria-hidden="true">{i+1}</span><div>{step}</div>
       </li>)}</ol>}
       <InlineAlert>{error}</InlineAlert>
-      {canInstall||busy?<Fragment>
-        <Button fullWidth loading={busy} onClick={()=>install(exit)}>Установить</Button>
-        <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Позже</Button>
-      </Fragment>:<Fragment>
-        {(webview||!phone||ios&&/CriOS|FxiOS|EdgiOS/.test(ua))&&<Fragment>
-          {copy==='select'?<label className="install-link">Скопируй ссылку и открой в {browser}
-            <input readOnly value={home} onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
-          </label>:<Button fullWidth family="neutral" onClick={copyLink}>
-            <span aria-live="polite">{copy==='copied'?'Ссылка скопирована':'Скопировать ссылку'}</span>
-          </Button>}
+      <div className="sheet-actions">
+        {canInstall||busy?<Fragment>
+          <Button fullWidth loading={busy} onClick={()=>install(exit)}>Установить</Button>
+          <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Позже</Button>
+        </Fragment>:<Fragment>
+          {(webview||!phone||ios&&/CriOS|FxiOS|EdgiOS/.test(ua))&&<Fragment>
+            {copy==='select'?<label className="install-link">Скопируй ссылку и открой в {browser}
+              <input readOnly value={home} onFocus={e=>e.target.select()} onClick={e=>e.target.select()}/>
+            </label>:<Button fullWidth family="neutral" onClick={copyLink}>
+              <span aria-live="polite">{copy==='copied'?'Ссылка скопирована':'Скопировать ссылку'}</span>
+            </Button>}
+          </Fragment>}
+          <Button fullWidth onClick={hide}>Понятно</Button>
         </Fragment>}
-        <Button fullWidth onClick={hide}>Понятно</Button>
-      </Fragment>}
+      </div>
     </section>}
   </BottomSheet>;
 }

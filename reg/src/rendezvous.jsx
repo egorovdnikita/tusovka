@@ -17,11 +17,13 @@ function MeetingSign({sign,close,panel}){
   const number=String(parseInt(sign.slice(2),16)%1000).padStart(3,'0');
   return <BottomSheet label="Знак встречи" close={close} centered={!compact.matches}>
     {hide=><section ref={panel} className="action-sheet meeting-sign">
-      <h2>Знак встречи</h2>
-      <div className="meeting-sign-face" role="img" aria-label={label+' · '+number.split('').join(' ')}>
-        <FluentEmoji symbol={symbol}/><strong>{number}</strong>
+      <div className="sheet-copy">
+        <h2>Знак встречи</h2>
+        <div className="meeting-sign-face" role="img" aria-label={label+' · '+number.split('').join(' ')}>
+          <FluentEmoji symbol={symbol}/><strong>{number}</strong>
+        </div>
+        <p>Покажи экран, чтобы тебя заметили. У всех на этой встрече один знак.</p>
       </div>
-      <p>Покажи экран, чтобы тебя заметили. У всех на этой встрече один знак.</p>
       <Button fullWidth family="neutral" onClick={hide}>Закрыть</Button>
     </section>}
   </BottomSheet>;

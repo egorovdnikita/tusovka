@@ -104,7 +104,7 @@ export function AvatarEditor({emoji,photo,busy,setEmoji,removePhoto,choose}){
     </div>
     <input ref={file} type="file" hidden disabled={busy} onCancel={()=>{opener.current=null;}} accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
     <Button size="xs" className="soft-pill avatar-action" data-has-photo={!!photo} family="neutral" type="button" disabled={busy} startIcon={<Glyph name={photo?'pen':'add'} size={20}/>}
-      onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Сменить публичное фото':'Добавить публичное фото'}</Button>
+      onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Изменить фото':'Добавить фото'}</Button>
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}

@@ -64,3 +64,13 @@ export function Meeting({item,selected,go,top,own=false,viewer}) {
     </a>
   </article>;
 }
+
+export function ProfileMeetingList({title,items,go,going=false}){
+  if(!items.length)return null;
+  return <section className="profile-meetings">
+    <h3>{title}</h3>
+    {items.map(item=><div key={item.id} className="profile-event">
+      <Meeting item={!going&&item.liked?{...item,liked:false}:item} go={go} own/>
+    </div>)}
+  </section>;
+}

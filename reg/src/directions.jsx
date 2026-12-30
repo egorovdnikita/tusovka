@@ -1,12 +1,13 @@
-import {createElement,Fragment,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
+import {createElement,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {api} from './api.mjs';
 
 const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Комната или кабинет']];
 
 export function MeetingDirections({item,user,joined}){
-  if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||joined===true))return null;
+  if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||(joined===true&&item.participating!==false)))return null;
   // Даже до запуска эффекта другая встреча или другой профиль не увидят старые данные.
-  return <Directions key={[item.id,user.id,item.mine,joined].join(':')} id={item.id} profileId={user.id}/>;
+  // Отзыв контактов требует новой проверки доступа к адресу на сервере.
+  return <Directions key={[item.id,user.id,item.mine,joined,item.canContact].join(':')} id={item.id} profileId={user.id}/>;
 }
 
 function Directions({id,profileId}){
@@ -51,6 +52,6 @@ function Directions({id,profileId}){
   },[id,profileId]);
   if(!details||details.signal.aborted)return null;
   return <dl key={details.version} ref={list} className="meeting-directions">
-    {details.rows.map(([label,value])=><Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+    {details.rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
   </dl>;
 }

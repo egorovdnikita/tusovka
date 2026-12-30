@@ -5,13 +5,15 @@ import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
 import {telegramErrors} from './contact-fields.mjs';
-import {normalizeEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
+import {normalizeEmail,maskEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
 import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
 import {CreateButton} from './create-button.jsx';
-import {Meeting} from './cards.jsx';
-import {CommunityList,CommunityMark} from './feed.jsx';
+import {ProfileMeetingList} from './cards.jsx';
+import {profileMeetings} from './profile-meetings.mjs';
+import {visibleInFeed} from './promotion.mjs';
+import {CommunityList} from './feed.jsx';
 import {schoolById} from './communities.mjs';
 import {BottomSheet} from './sheets.jsx';
 import {Button,ContextMenu,InlineAlert,EmptyState,ActionBar,Notification} from './product.jsx';
@@ -28,7 +30,6 @@ function SchoolField({choice,disabled,select}){
   return <>
     <button type="button" className="float-field school-field" data-empty={!choice||undefined}
       disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
-      {choice&&<CommunityMark place={choice}/>}
       <span>{choice?<><small>Лента новых встреч</small>{choice.name}</>:label}</span>
       <Glyph name="alt-arrow-right" size={20}/>
     </button>
@@ -237,7 +238,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
           Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
         </Checkbox>
         <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}>
-          Ознакомился с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
+          Ознакомлен с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
         </Checkbox>
       </>}
     </div>
@@ -268,11 +269,15 @@ function LogoutSheet({close,onLogout,ownerEmail}){
   return <BottomSheet label="Выйти из профиля?" busy={busy} close={close} centered={!compact.matches}>
     {hide=><div className="action-sheet">
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol="👋"/></div>
-      <h2>Выйти из профиля?</h2>
-      <p>{logoutNotice(ownerEmail)}</p>
-      {error&&<InlineAlert>{error}</InlineAlert>}
-      <Button fullWidth family="danger" disabled={busy} loading={busy} onClick={logout}>Выйти</Button>
-      <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Отмена</Button>
+      <div className="sheet-copy">
+        <h2>Выйти из профиля?</h2>
+        <p>{logoutNotice(ownerEmail)}</p>
+        {error&&<InlineAlert>{error}</InlineAlert>}
+      </div>
+      <div className="sheet-actions">
+        <Button fullWidth family="danger" disabled={busy} loading={busy} onClick={logout}>Выйти</Button>
+        <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Отмена</Button>
+      </div>
     </div>}
   </BottomSheet>;
 }
@@ -288,15 +293,17 @@ export function ProfileMenu({onLogout,ownerEmail}){
   </>;
 }
 
-function ProfileEvents({status,created,go}){
+function ProfileEvents({status,items,now,go}){
   if(status)return <InlineAlert>{status}</InlineAlert>;
-  if(!created.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
-  return <div className="profile-meetings">
-    {created.map(item=><div key={item.id} className="profile-event"><Meeting item={item} go={go} own/></div>)}
-  </div>;
+  const {mine,going}=profileMeetings(items.filter(item=>visibleInFeed(item,now)));
+  if(!mine.length&&!going.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
+  return <>
+    <ProfileMeetingList title="Мои встречи" items={mine} go={go}/>
+    <ProfileMeetingList title="Я иду" items={going} go={go} going/>
+  </>;
 }
 
-export function Profile({account,profile,created,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume}){
+export function Profile({account,profile,items,now,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume}){
   const user=account.user,person=user||profile,school=schoolById(user?.school);
   const editing=step==='account'||step==='editCode';
   if(step!=='view')return <ProfileForm key={editing&&user?user.id:step==='intro'?account.pendingId:'email'}
@@ -307,26 +314,28 @@ export function Profile({account,profile,created,go,newDraft,notify,step,setStep
       if(selected&&selected.id!==user?.school)onSchool(selected);
       setStep('view');notify(warning||'Профиль обновлён');
     }}/>;
+  const identity=[school?.name,maskEmail(account.ownerEmail)].filter(Boolean).join(' · ');
   return <section className="profile-body">
     <div className="profile-content form-scroll">
       <div className="profile-summary">
         <Avatar person={person} large/>
         <h3>{person?<Author person={person}/>:'Гость'}</h3>
-        {school&&<span className="profile-school">{school.name}</span>}
-        {user&&(account.ownerEmail?<span className="profile-email">{account.ownerEmail}</span>:
-          <button type="button" className="profile-email" onClick={()=>setStep('account')}>Указать почту профиля</button>)}
-        {user?.telegramVerified===true&&account.contacts?.telegram&&<span className="profile-email">@{account.contacts.telegram}</span>}
+        {user&&<div className="profile-identity">
+          {identity&&<span>{identity}</span>}
+          {!account.ownerEmail&&<button type="button" onClick={()=>setStep('account')}>Указать почту профиля</button>}
+          {user.telegramVerified===true&&account.contacts?.telegram&&<span>@{account.contacts.telegram}</span>}
+        </div>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}
       </div>
-      {user&&<ProfileEvents {...{status,created,go}}/>}
+      {user&&<ProfileEvents {...{status,items,now,go}}/>}
     </div>
     <ActionBar className="profile-create">
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}
       {account.checking&&<Notification message="Проверяем вход…" emoji="⏳" duration={0}/>}
       {account.error&&<Button fullWidth className="profile-retry" family="neutral" onClick={account.refresh}>Повторить проверку</Button>}
-      <CreateButton key={user?.id} newDraft={newDraft} resume={resume}/>
+      <CreateButton key={user?.id} newDraft={newDraft} resume={resume} label={user?'Создать встречу':undefined}/>
     </ActionBar>
   </section>;
 }

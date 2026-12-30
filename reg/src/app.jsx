@@ -506,10 +506,10 @@ function App() {
           <Avatar person={author}/><Author person={author}/>
         </button>}
         {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
-          notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile}/>}
+          notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>
       {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
-        account={account} created={items.filter(item=>item.mine)} {...{step,setStep,go,newDraft,notify,now,status}}/>}
+        {...{account,items,step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
       {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}

@@ -4,7 +4,7 @@ import {reasons} from './validation.mjs';
 import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
-import {meetingLink} from './event-model.mjs';
+import {canLeaveMeeting,meetingLink} from './event-model.mjs';
 import {copyEventText,ManualCopy} from './event-copy.jsx';
 import {ShareIcons,Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
@@ -36,12 +36,14 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   return <BottomSheet label={title} close={close} centered={!mobile} busy={busy}>
     {(hide,exit)=><section className="action-sheet report-sheet">
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol={onLogin?'🔐':'🚩'}/></div>
-      <h2>{title}</h2>
-      {onLogin?<Fragment>
-        <p>Чтобы отправить жалобу на встречу, войди в профиль или напиши оператору.</p>
-        <Button fullWidth endIcon={<Glyph name="arrow-right" size={24}/>} onClick={()=>exit(()=>{close();onLogin();})}>Войти в профиль</Button>
-        <Button fullWidth family="neutral" onClick={()=>exit(()=>{close();location.assign('/requisites.html#complaints');})}>Написать оператору</Button>
-      </Fragment>:<Fragment>
+      <div className="sheet-copy">
+        <h2>{title}</h2>
+        {onLogin&&<p>Чтобы отправить жалобу на встречу, войди в профиль или напиши оператору.</p>}
+      </div>
+      {onLogin?<div className="sheet-actions">
+        <Button fullWidth onClick={()=>exit(()=>{close();onLogin();})}>Войти</Button>
+        <Button fullWidth family="neutral" onClick={()=>exit(()=>{close();location.assign('/requisites.html#complaints');})}>Написать</Button>
+      </div>:<Fragment>
         <fieldset aria-label="Причина жалобы">
           {reasons.map(text=><RadioOption key={text} name="reason" selected={text===reason}
             choose={()=>{setReason(text);setError('');}} busy={busy}>{text}</RadioOption>)}
@@ -54,8 +56,9 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   </BottomSheet>;
 }
 
-export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}){
+export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLogin}){
   const [sheet,setSheet]=useState('');
+  const [leaving,setLeaving]=useState(false);
   const [busy,setBusy]=useState(false);
   const pending=useRef(null);
   useEffect(()=>()=>pending.current?.abort(),[item.id,item.listed,item.version]);
@@ -76,13 +79,22 @@ export function MeetingMenu({item,report,mobile,notify,onStop,onLogin}){
   async function copy(){
     if(!await copyEventText(meetingLink(item,location.href),notify))setSheet('copy');
   }
+  async function leave(){
+    if(leaving||!canLeaveMeeting(user,item,now))return;
+    setLeaving(true);
+    try{await like(item);}
+    catch(error){notify(error.message);}
+    finally{setLeaving(false);}
+  }
   const items=[
-    {label:<Fragment>Поделиться<ShareIcons/></Fragment>,icon:'share',onClick:()=>setSheet('story')},
+    {label:<Fragment>Добавить в сторис<ShareIcons/></Fragment>,icon:'share',onClick:()=>setSheet('story')},
     {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
     {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
   ];
   if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'eye-closed',danger:true,onClick:onStop});
   if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
+  if(canLeaveMeeting(user,item,now))items.push({label:'Отказаться от участия',icon:'close-circle',
+    danger:true,onClick:leave,disabled:leaving});
   return <Fragment>
     <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>
     {sheet==='story'&&item.listed&&<Story item={item} close={close}/>}

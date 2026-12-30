@@ -44,8 +44,7 @@ export function ParticipationLimit({item,like,limit,close,now,notify}){
   return <BottomSheet label={title} close={close} centered={!compact.matches} busy={busy}>
     {(hide,exit)=><section className="action-sheet participation-limit">
       <div className="illustration"><FluentEmoji symbol={dayFull?'⏳':'📅'}/></div>
-      <h2>{title}</h2>
-      <p>{caption}</p>
+      <div className="sheet-copy"><h2>{title}</h2><p>{caption}</p></div>
       {options.length?<Fragment>
         <fieldset aria-label="От какой встречи отказаться">
           {options.map(row=><RadioOption name="replace" key={row.id} selected={chosen===row.id} busy={busy}
@@ -54,10 +53,12 @@ export function ParticipationLimit({item,like,limit,close,now,notify}){
           </RadioOption>)}
         </fieldset>
         <InlineAlert>{error}</InlineAlert>
-        <Button fullWidth loading={busy} disabled={!selected||busy} onClick={()=>confirm(exit)}>
-          {leaveOnly?'Отказаться от участия':'Заменить встречу'}
-        </Button>
-        <Button family="neutral" fullWidth onClick={hide} disabled={busy}>Отмена</Button>
+        <div className="sheet-actions">
+          <Button fullWidth loading={busy} disabled={!selected||busy} onClick={()=>confirm(exit)}>
+            {leaveOnly?'Отказаться от участия':'Заменить'}
+          </Button>
+          <Button family="neutral" fullWidth onClick={hide} disabled={busy}>Отмена</Button>
+        </div>
       </Fragment>:<Button fullWidth onClick={hide}>Понятно</Button>}
     </section>}
   </BottomSheet>;

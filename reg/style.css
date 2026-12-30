@@ -28,17 +28,20 @@
   --feed-bottom:calc(var(--safe-bottom) + var(--spacing-m));
   --bottom:max(var(--spacing-2xs),var(--feed-bottom) - var(--covered-height,0px));
   --column:min(100%,560px);
-  --edge:var(--size-64);
-  --header-height:calc(var(--size-2xl) + 2 * var(--spacing-2xs) + var(--safe-top));
-  --fade:var(--page),color-mix(in srgb,var(--page) 90%,transparent) 50%,transparent;
-  --edge-tint:color-mix(in srgb,var(--page) 20%,transparent);
-  --panel-fade:var(--page) calc(100% - 20px),
-    color-mix(in srgb,var(--page) 97%,transparent) calc(100% - 16px),
-    color-mix(in srgb,var(--page) 84%,transparent) calc(100% - 12px),
-    color-mix(in srgb,var(--page) 62%,transparent) calc(100% - 8px),
-    color-mix(in srgb,var(--page) 38%,transparent) calc(100% - 4px),var(--edge-tint);
-  --edge-fade:var(--edge-tint),color-mix(in srgb,var(--page) 11%,transparent) 16%,
-    color-mix(in srgb,var(--page) 5%,transparent) 36%,color-mix(in srgb,var(--page) 1%,transparent) 70%,transparent;
+  --edge:calc(var(--size-2xl) + 2 * var(--spacing-2xs));
+  --header-height:calc(var(--edge) + var(--safe-top));
+  --filter-fade:var(--page) 36%,color-mix(in srgb,var(--page) 99.9%,transparent) 46%,
+    color-mix(in srgb,var(--page) 99.3%,transparent) 52%,color-mix(in srgb,var(--page) 97.6%,transparent) 60%,
+    color-mix(in srgb,var(--page) 93.9%,transparent) 66%,color-mix(in srgb,var(--page) 86.3%,transparent) 72%,
+    color-mix(in srgb,var(--page) 72.8%,transparent) 78%,color-mix(in srgb,var(--page) 52%,transparent) 84%,
+    color-mix(in srgb,var(--page) 34.2%,transparent) 88%,color-mix(in srgb,var(--page) 16.7%,transparent) 92%,
+    color-mix(in srgb,var(--page) 4.7%,transparent) 96%,transparent;
+  --bottom-fade:transparent 22%,color-mix(in srgb,var(--page) 1%,transparent) 34%,
+    color-mix(in srgb,var(--page) 2.1%,transparent) 42%,color-mix(in srgb,var(--page) 7.2%,transparent) 50%,
+    color-mix(in srgb,var(--page) 14.8%,transparent) 56%,color-mix(in srgb,var(--page) 26%,transparent) 62%,
+    color-mix(in srgb,var(--page) 43%,transparent) 69%,color-mix(in srgb,var(--page) 60.5%,transparent) 75%,
+    color-mix(in srgb,var(--page) 78.2%,transparent) 82%,color-mix(in srgb,var(--page) 90%,transparent) 88%,
+    color-mix(in srgb,var(--page) 97.5%,transparent) 94%,var(--page);
   --body:var(--type-font-weight-medium) var(--type-body-l-font-size)/var(--type-body-l-line-height) var(--rounded);
   --label:var(--type-font-weight-semibold) var(--type-body-l-font-size)/var(--type-body-l-line-height) var(--rounded);
   --small:var(--type-font-weight-medium) var(--type-body-m-font-size)/var(--type-body-m-line-height) var(--rounded);
@@ -110,9 +113,10 @@ img{max-width:100%}
 #feed>header,.panel-controls{position:sticky;top:0;z-index:4;background:var(--page);padding-top:var(--safe-top);flex:none}
 /* Верхний слой доходит ровно до края шапки или ряда фильтров. */
 #feed>header{
-  --solid:var(--header-height);pointer-events:none;
-  background:linear-gradient(to bottom,var(--fade)) bottom/100% calc(100% - var(--solid)) no-repeat,
-    linear-gradient(var(--page) var(--solid),transparent var(--solid));
+  pointer-events:none;
+  background:linear-gradient(var(--filter-fade)) bottom/100% var(--edge) no-repeat,
+    linear-gradient(var(--scroll-fade)) 0 var(--safe-top)/100% var(--edge) no-repeat,
+    linear-gradient(var(--page) var(--safe-top),transparent var(--safe-top));
 }
 #feed>header :is(button,#filters){pointer-events:auto}
 .panel-controls{pointer-events:none}
@@ -144,25 +148,39 @@ img{max-width:100%}
   .split #dock{left:calc(50% - (var(--column) + var(--spacing-m)) / 2)}
 }
 
-/* Нижняя подложка продолжается мягким краем перед кнопками. */
-#side .event-actions{background:linear-gradient(to top,var(--panel-fade))}
-.action-bar::after,#dock::before{
-  content:"";position:absolute;left:0;right:0;top:100%;height:var(--spacing-m);pointer-events:none;opacity:0;
-  background:linear-gradient(to bottom,var(--edge-fade));transition:opacity 200ms ease-in-out;
+/* Затухание занимает только нижний край под действием, без полосы над ним. */
+#dock::before,#side .event-actions::before,
+#side :is(.profile-content,.profile-fields,.creation-fields)[data-after]+.action-bar::before{
+  content:"";position:absolute;inset-inline:0;bottom:0;height:calc(var(--edge) + var(--safe-bottom));
+  background:linear-gradient(var(--bottom-fade)) top/100% var(--edge) no-repeat,
+    linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
+  pointer-events:none;z-index:-1;
 }
-.action-bar::after{top:auto;bottom:100%;background:linear-gradient(to top,var(--edge-fade))}
-#dock::before{top:auto;min-width:100%;width:min(100vw,560px);left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));height:calc(var(--edge) + var(--bottom));z-index:-1;background:linear-gradient(to top,var(--fade))}
-#side[data-after] .action-bar::after,#side:has(:is(.profile-content,.profile-fields,.verification-form,.creation-fields)[data-after]) .action-bar::after{opacity:1}
-#page-scroll[data-after] #dock::before{opacity:.24}
+#dock::before{
+  min-width:100%;width:min(100vw,560px);left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));
+}
+#side .event-actions{background:transparent;pointer-events:none}
+#side .event-actions>button{pointer-events:auto}
+/* Длинная форма прокручивается под кнопкой. В конце остаётся место для последнего поля. */
+#side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields):has(+.action-bar>.primary-pill, +.profile-create>.create-morph){
+  --reserved:calc(var(--control-height) + var(--bottom));
+  margin-bottom:calc(-1 * var(--reserved));padding-bottom:calc(var(--reserved) + var(--spacing-m));
+  scroll-padding-bottom:calc(var(--reserved) + var(--spacing-m));
+}
+#side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields)+.action-bar:has(>.primary-pill,>.create-morph){
+  isolation:isolate;pointer-events:none;background:transparent;
+}
+#side :is(.profile-content,.profile-fields,.creation-fields)+.action-bar>*{pointer-events:auto}
 /* У списков без панели действий нижний край остаётся над прокруткой. */
-#side[data-screen=communities]::after,.public-profile::after{
+#side[data-screen=communities]::after,.public-profile::after,#detail:not(:has(.event-actions))::after{
   content:"";position:sticky;bottom:0;z-index:2;flex:none;pointer-events:none;
   height:calc(var(--edge) + var(--safe-bottom));margin-top:calc(-1 * (var(--edge) + var(--safe-bottom)));
-  background:linear-gradient(to top,var(--scroll-fade)) top/100% var(--edge) no-repeat,
+  background:linear-gradient(var(--bottom-fade)) top/100% var(--edge) no-repeat,
     linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
   opacity:0;transition:opacity 180ms ease-in-out;
 }
-#side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after{opacity:1}
+#side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after,
+#side[data-after] #detail:not(:has(.event-actions))::after{opacity:1}
 .choice-row,.face-options,.menu-list,.emoji-grid{--from:0px;--to:0px}
 :is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-before]{--from:var(--spacing-s)}
 :is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-after]{--to:var(--spacing-s)}
@@ -211,7 +229,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .guest-ring{position:absolute;inset:0;color:var(--system-color-neutral-alpha-24)}
 .communities{display:flex;flex-direction:column;padding:0 var(--inset) var(--bottom)}
 .school-tabs{position:sticky;top:var(--header-height);z-index:3;display:flex;gap:var(--gap);
-  flex:none;padding:0 var(--inset) var(--spacing-2xs);background:linear-gradient(to bottom,var(--fade))}
+  flex:none;padding:0 var(--inset) var(--spacing-2xs);background:linear-gradient(var(--filter-fade))}
 .school-tabs .chip:focus-visible{outline-offset:-3px}
 .school-tabs .chip[aria-pressed=true]:focus-visible{outline-color:var(--contrast)}
 #side[data-screen=communities]{scroll-padding-top:calc(var(--header-height) + var(--size-48))}
@@ -274,10 +292,10 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .empty-state>span{font-size:var(--size-68);line-height:1}
 #side>.empty-state{width:min(calc(100% - 2 * var(--inset)),560px);margin:0 auto var(--spacing-2xs)}
 .empty-state>h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing)}
-.empty-state p{font:var(--body);color:var(--muted);text-wrap:balance}
+.empty-state p{font:var(--small);margin-top:calc(var(--gap) - var(--spacing-2xs));color:var(--muted);text-wrap:balance}
 #feed>.empty-state{
   margin-inline:var(--inset);
-  min-height:calc(var(--feed-height,100dvh) - var(--header-height) - var(--feed-bottom) - var(--control-height) - var(--edge) - var(--size-32))
+  min-height:calc(var(--feed-height,100dvh) - var(--header-height) - var(--feed-bottom) - var(--control-height) - var(--size-64) - var(--size-32))
 }
 .empty-state[data-compact]{flex:none;gap:var(--gap)}
 .empty-state[data-compact]>span{font-size:var(--size-40)}
@@ -297,22 +315,36 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .sheet-layer,.sheet-shade,.sheet-stage{position:fixed;inset:0}
 .sheet-layer{z-index:20;isolation:isolate;--sheet-fill:var(--surface)}
 .sheet-shade{inset-block:calc(-1 * var(--browser-edge));background:var(--system-color-black-alpha-48);backdrop-filter:blur(var(--size-16));-webkit-backdrop-filter:blur(var(--size-16));transition:opacity ease;touch-action:none}
-.sheet-stage{top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));pointer-events:none;display:flex;align-items:flex-end;justify-content:center}
-.sheet-body{pointer-events:auto;position:relative;display:flex;flex-direction:column;width:min(100%,520px);max-height:calc(100% - var(--safe-top) - var(--gap));
-  overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
-  padding:var(--spacing-m) var(--inset) calc(var(--safe-bottom) + var(--size-28));
-  border-radius:var(--rounding-3xl) var(--rounding-3xl) 0 0;background:var(--sheet-fill)}
-/* Продолжение нижней шторки движется с ней при открытии и свайпе. */
-.sheet-layer:not([data-centered]) .sheet-body{box-shadow:0 var(--browser-edge) 0 var(--sheet-fill)}
+.sheet-stage{
+  --sheet-inset:var(--spacing-2xs);
+  top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));
+  padding:calc(var(--safe-top) + var(--sheet-inset)) calc(env(safe-area-inset-right,0px) + var(--sheet-inset))
+    calc(max(0px,var(--safe-bottom) - var(--covered-height,0px)) + var(--sheet-inset))
+    calc(env(safe-area-inset-left,0px) + var(--sheet-inset));
+  pointer-events:none;display:flex;align-items:flex-end;justify-content:center;
+}
+.sheet-body{
+  pointer-events:auto;position:relative;display:flex;flex-direction:column;width:min(100%,520px);max-height:100%;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:var(--spacing-m) var(--inset) var(--inset);
+  border-radius:var(--rounding-3xl);background:var(--sheet-fill);
+}
 .sheet-body>*{flex:none;min-width:0}
 .sheet-grip{position:absolute;inset:0 20% auto;height:var(--spacing-m);touch-action:none}
-.sheet-close{position:absolute;z-index:1;right:var(--inset);top:var(--inset)}
-.sheet-layer[data-centered] .sheet-stage{align-items:center;padding:var(--spacing-m)}
-.sheet-layer[data-centered] .sheet-body{border-radius:var(--brand-rounding-2xl-plus);width:min(100%,420px);padding:var(--spacing-m)}
-.action-sheet{text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-2xs);overflow-wrap:anywhere}
-.action-sheet .illustration{font-size:var(--control-height);line-height:var(--control-height)}
+.sheet-body .sheet-close{
+  position:absolute;z-index:1;right:var(--inset);top:var(--inset);
+  width:var(--size-l);height:var(--size-l);min-height:var(--size-l);
+}
+.sheet-layer[data-centered] .sheet-stage{align-items:center;--sheet-inset:var(--spacing-m)}
+.sheet-layer[data-centered] .sheet-body{border-radius:var(--rounding-2xl);width:min(100%,420px);padding:var(--spacing-m)}
+.action-sheet,.sheet-copy,.sheet-actions{display:flex;flex-direction:column;min-width:0;width:100%}
+.action-sheet{text-align:center;align-items:center;gap:var(--spacing-m);overflow-wrap:anywhere}
+.sheet-copy{align-items:center;gap:var(--gap)}
+.sheet-actions{gap:var(--spacing-2xs)}
+.action-sheet .illustration{font-size:var(--control-height);line-height:1}
+.action-sheet>.illustration+.sheet-copy{margin-top:calc(var(--gap) - var(--spacing-m))}
+.action-sheet.install-sheet>.illustration+.sheet-copy{margin-top:calc(var(--spacing-2xs) - var(--spacing-m))}
 .action-sheet h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing);text-wrap:balance}
-.action-sheet p{max-width:333px;font:var(--body);color:var(--muted);text-wrap:balance}
+.action-sheet p{font:var(--small);color:var(--muted);letter-spacing:var(--type-body-m-letter-spacing)}
 .sheet-body .product-button[data-family=neutral],.sheet-body .product-button[data-family=danger]{
   --control-neutral-fill:color-mix(in srgb,var(--system-color-neutral-500) 20%,transparent)}
 .school-picker .chip[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
@@ -394,7 +426,7 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
     scale:.97;transition-duration:75ms
   }
   /* Быстрый ответ не должен давать вспышку загрузчика между экранами. */
-  .screen-loader,.participant-list>.spinner,.story-preview>.spinner{
+  .screen-loader,.story-preview>.spinner{
     animation:spin .75s linear 220ms infinite,show-loader 100ms ease-out 220ms backwards;
   }
   @keyframes show-loader{from{opacity:0}to{opacity:1}}

@@ -118,14 +118,6 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
         (bar?.querySelector('.interest')||bar)?.getBoundingClientRect(),viewport,innerHeight);
       node.style.setProperty('--anchor-x',pos.center+'px');
       node.style.setProperty('--anchor-y',pos.bottom+'px');
-      // При открытой клавиатуре сообщение временно занимает место иллюстрации.
-      // Поле и ссылка остаются на своих местах и доступны для нажатия.
-      const login=side?.querySelector('.profile-fields[data-login]');
-      const link=login?.querySelector('a')?.getBoundingClientRect();
-      const icon=login?.querySelector('.login-illustration')?.getBoundingClientRect();
-      const compact=link&&icon&&!action&&innerHeight-pos.bottom-node.offsetHeight<link.bottom+20;
-      node.toggleAttribute('data-over-mail',!!compact);
-      if(compact)node.style.setProperty('--mail-center',icon.top+icon.height/2+'px');
     };
     measure();
     const screen=document.querySelector('#side')||document.querySelector('#feed');

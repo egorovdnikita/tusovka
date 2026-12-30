@@ -1,26 +1,26 @@
 /* Закрытый блок встречи использует те же поверхности и кнопки, что и остальная карточка. */
 .rendezvous {
-  display:flex;flex-direction:column;align-items:stretch;gap:var(--spacing-2xs);
+  display:flex;flex-direction:column;align-items:stretch;gap:var(--inset);
   width:100%;padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);
   overflow-wrap:anywhere;
 }
 .rendezvous[hidden],.meeting-sign[hidden]{display:none}
 .arrival-status{display:flex;gap:var(--spacing-2xs);align-items:center;text-align:left}
-.arrival-status>.fluent-emoji{flex:none;font-size:var(--size-32)}
-.arrival-status h3{font:var(--label)}
+.arrival-status>.fluent-emoji{flex:none;margin:0;font-size:var(--size-32)}
+.arrival-status h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
 .arrival-status p{font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)}
-.arrival-actions{display:flex;flex-wrap:wrap;gap:var(--gap)}
-.arrival-actions>.product-button{flex:1 0 auto}
+.arrival-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.arrival-actions>.product-button[data-size=xs]{min-height:var(--size-xl);padding-inline:var(--gap)}
 .rendezvous .product-button[data-family=neutral]{--control-neutral-fill:var(--surface-base-fill-layer-subtle)}
-.meeting-sign h2{padding:var(--spacing-4xs) var(--size-40) 0}
+.meeting-sign .sheet-copy{gap:var(--spacing-2xs)}
+.meeting-sign h2{padding-inline:var(--size-xl)}
 .meeting-sign-face{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  width:100%;gap:var(--spacing-2xs);padding:var(--spacing-m) var(--gap);
-  border-radius:var(--rounding-xl);background:var(--page);
-  line-height:1;font-size:clamp(var(--size-64),min(38vw,24dvh),calc(2 * var(--size-80)));
+  width:100%;gap:var(--gap);padding:var(--inset);
+  line-height:1;font-size:clamp(var(--size-64),min(38vw,24dvh),calc(2 * var(--size-72)));
 }
 .meeting-sign-face strong{
-  font-size:clamp(var(--size-48),min(23vw,16dvh),var(--size-96));
+  font-size:clamp(var(--font-size-48),min(23vw,16dvh),var(--font-size-80));line-height:var(--line-height-92);
   letter-spacing:.04em;font-variant-numeric:tabular-nums;
 }
 @media(prefers-reduced-motion:no-preference){

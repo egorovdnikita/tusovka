@@ -1,7 +1,4 @@
-.install-sheet .install-icon {
-  width:var(--size-80);height:var(--size-80);border-radius:var(--rounding-xl);
-  border:1px solid var(--surface-base-border-subtle);
-}
+.install-sheet .install-icon{font-size:var(--size-72);line-height:1}
 .install-sheet ol {
   margin:var(--spacing-4xs) 0;list-style:none;padding:var(--inset);
   display:grid;gap:var(--inset);background:var(--page);border-radius:var(--rounding-26);

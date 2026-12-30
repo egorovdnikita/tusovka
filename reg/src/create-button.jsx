@@ -5,7 +5,7 @@ import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 
 // Обе фазы занимают одну строку. Меняем ширину оболочки, не растягивая текст
 // и не откладывая фокус до завершения анимации клавиатуры.
-export function CreateButton({newDraft,resume}){
+export function CreateButton({newDraft,resume,label='Создать'}){
   const [writing,setWriting]=useState(false);
   const root=useRef(),previous=useRef();
   function switchMode(next){
@@ -44,7 +44,7 @@ export function CreateButton({newDraft,resume}){
     {writing?<QuickTitle newDraft={newDraft} cancel={()=>switchMode(false)}/>:
       <Button type="button" id="create" family="static" className="primary-pill" aria-label={resume?'Продолжить черновик':'Создать встречу'}
         startIcon={<Glyph name={resume?'pen':'add'} size={24}/>} onClick={resume||(()=>switchMode(true))}>
-        <span className="create-label">{resume?'Черновик':'Создать'}</span>
+        <span className="create-label">{resume?'Черновик':label}</span>
       </Button>}
   </div>;
 }

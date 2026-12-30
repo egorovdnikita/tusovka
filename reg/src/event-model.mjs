@@ -1,4 +1,5 @@
 import {normalizePoint} from './point.js';
+import {ended} from './experience.mjs';
 
 // 2ГИС принимает долготу перед широтой. В поиск попадает только публичное место.
 export function meetingMapLink({point,place,listed,hidden,snapshot}){
@@ -33,6 +34,23 @@ export function mergeMembers(existing,page){
     people.set(publicId,person);
   }
   return [...people.values()].sort((a,b)=>Number(b.mine)-Number(a.mine));
+}
+
+// Отказ не зависит от доступности контакта организатора.
+export function canLeaveMeeting(user,item,now){
+  return !!user?.id&&item.listed===true&&item.liked===true&&!item.mine&&!item.hidden&&!ended(item,now);
+}
+
+// При изменении состава начинаем с первой страницы. Вторая страница может
+// быть неполной, поэтому общее число участников берём только из ответа.
+export function participantPage(previous,{interest,anonymous,participants,next,liked}){
+  if(!Number.isSafeInteger(interest)||interest<0||!Array.isArray(participants))throw Error('Не удалось загрузить участников');
+  if(previous&&(interest!==previous.interest||anonymous!==previous.anonymous||liked!==previous.liked))return null;
+  return {interest,anonymous,next,liked,members:mergeMembers(previous?.members||[],participants)};
+}
+
+export function participantTitle(page,error){
+  return page&&!error?'Участники · '+page.interest:'Участники';
 }
 
 export function stopState(error){
