@@ -513,7 +513,7 @@ function MeetingApp({account}) {
         {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
           <Avatar person={author}/><Author person={author}/>
         </button>}
-        {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+        {active?.listed&&<MeetingMenu account={account} reload={reload} onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>
       {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}

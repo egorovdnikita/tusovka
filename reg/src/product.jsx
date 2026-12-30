@@ -72,7 +72,7 @@ export function ContextMenu({label,items,triggerClass='profile-options',disabled
   useLayoutEffect(()=>()=>motion.current?.cancel(),[]);
   useLayoutEffect(()=>{
     if(!open)return;
-    const links=()=>[...menu.current.querySelectorAll('[role=menuitem]:not(:disabled)')];
+    const links=()=>[...menu.current.querySelectorAll('[role=menuitem]:not(:disabled),[role=menuitemcheckbox]:not(:disabled)')];
     function focus(item){
       if(!item)return;
       item.focus({preventScroll:true});
@@ -125,9 +125,11 @@ function MenuItem({item,select}){
   const icon=item.icon&&<Glyph name={item.icon} size={24}/>;
   // Ссылка остаётся в DOM до штатного перехода, включая открытие в новой вкладке.
   if(item.href)return <a role="menuitem" className="menu-item" href={item.href}>{icon}{item.label}</a>;
-  return <button role="menuitem" className="menu-item" data-danger={item.danger||undefined}
+  const toggle=typeof item.checked==='boolean';
+  return <button role={toggle?'menuitemcheckbox':'menuitem'} aria-checked={item.checked} className="menu-item" data-danger={item.danger||undefined}
     type="button" disabled={item.disabled} onClick={e=>{item.onClick?.(e);select();}}>
     {icon}{item.label}
+    {toggle&&<span aria-hidden="true" className="contact-switch" data-on={item.checked}/>}
   </button>;
 }
 

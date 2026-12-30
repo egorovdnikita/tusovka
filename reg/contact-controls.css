@@ -1,11 +1,13 @@
 /* Отдельная кнопка организатора. Имя и сама строка участника не интерактивны. */
 .participant-list .contact-controls {
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  column-gap:var(--gap);margin-block-end:var(--gap);
+  column-gap:var(--gap);margin-block-end:var(--spacing-2xs);
 }
-.participant-list .contact-controls .product-button,
 .participant-row .contact-block {
   flex:none;margin-inline-start:auto;min-height:var(--size-l);
   padding-inline:0;background:var(--control-neutral-fill);
 }
 .participant-row .contact-block {width:var(--size-l);height:var(--size-l)}
+.participant-row .contact-restore{flex:none;margin-inline-start:auto;padding-inline:var(--spacing-2xs)}
+.event-actions .product-button.contact-hidden:disabled:not([aria-busy=true]){color:var(--muted)}
+.menu-item[role="menuitemcheckbox"]{justify-content:space-between;max-width:min(80vw,340px)}

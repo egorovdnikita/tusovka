@@ -156,7 +156,7 @@ trait PhoneBinding {
         return $this->openContacts($row['sealed'],'meeting:'.$row['owner_id'].':'.$row['meeting_id'].':'.$row['consent']);
     }
     // Идентификатор годится только для конкретной строки в списке одной встречи.
-    public function contactBlockId(string $meeting,string $member,int $position):string {
-        return $position.'.'.$this->digest('block:'.$meeting.':'.$position,$member);
+    public function contactBlockId(string $meeting,string $member,int $position,int $blocked=0):string {
+        return $position.'.'.$this->digest('block:'.$meeting.':'.$position.($blocked?':restore:'.$blocked:''),$member);
     }
 }

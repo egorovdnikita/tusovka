@@ -1,3 +1,4 @@
+import {accessDocuments} from './access-documents.mjs';
 import {retentionDocuments} from './retention-documents.mjs';
 import {profileAvatarDocuments} from './profile-avatar-documents.mjs';
 import {participantPhotoDocuments} from './participant-photo-documents.mjs';
@@ -39,7 +40,8 @@ const edition11=participationDocuments(edition10);
 const edition12=adultDocuments(edition11);
 const edition13=participantPhotoDocuments(edition12);
 const edition14=profileAvatarDocuments(edition13);
-const connected=retentionDocuments(edition14);
+const edition15=retentionDocuments(edition14);
+const connected=accessDocuments(edition15);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -57,8 +59,8 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V14_AGREEMENT__',version('agreement',edition14))
-  .replaceAll('__V14_PRIVACY__',version('privacy',edition14))
+  .replaceAll('__V15_AGREEMENT__',version('agreement',edition15))
+  .replaceAll('__V15_PRIVACY__',version('privacy',edition15))
   .replaceAll('__V13_AVATAR__',version('avatar',edition13))
   .replaceAll('__V12_AVATAR__',version('avatar',edition12))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
@@ -130,9 +132,11 @@ const adult=adultDocuments(withIcons);
 writeFileSync(out+'/requisites-v12.html',adult);
 const withParticipants=participantPhotoDocuments(adult);
 writeFileSync(out+'/requisites-v13.html',withParticipants);
-const installed=profileAvatarDocuments(withParticipants);
-writeFileSync(out+'/requisites-v14.html',installed);
-writeFileSync(out+'/requisites-contacts.html',retentionDocuments(installed));
+const withAvatar=profileAvatarDocuments(withParticipants);
+writeFileSync(out+'/requisites-v14.html',withAvatar);
+const installed=retentionDocuments(withAvatar);
+writeFileSync(out+'/requisites-v15.html',installed);
+writeFileSync(out+'/requisites-contacts.html',accessDocuments(installed));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -151,7 +155,7 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons)))).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons))))).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

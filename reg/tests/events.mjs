@@ -330,6 +330,11 @@ try{
   assert.deepEqual(calls.at(-1),{op:'contacts',id,profileId:user});
   await api.revokeContacts(id,user);
   assert.deepEqual(calls.at(-1),{op:'revokeContacts',id,profileId:user});
+  await api.showContacts(id,user,'initial','demo_user','rev');
+  assert.deepEqual(calls.at(-1),{op:'showContacts',id,profileId:user,visibilityVersion:'initial',
+    contactConsent:'__CONTACTS_VERSION__',contactRevision:'rev',contactTelegram:'demo_user'});
+  await api.unblockContacts(id,user,blockId);
+  assert.deepEqual(calls.at(-1),{op:'unblockContacts',id,profileId:user,member:blockId});
   await api.blockContacts(id,user,blockId);
   assert.deepEqual(calls.at(-1),{op:'blockContacts',id,profileId:user,member:blockId});
   status=403;response={error:'forbidden'};

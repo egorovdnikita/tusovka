@@ -86,11 +86,36 @@ trait MeetingContacts {
         if (!$this->query('SELECT 1 FROM tvs_board_meetings WHERE id=? AND owner_id=?',$id,$viewer)->fetchColumn())
             throw new ApiError(404,'missing');
     }
+    // После отзыва старая вкладка не может повторно использовать прежнее подтверждение.
+    private function visibilityVersion(string $meeting):string {
+        if (!$this->hasTable('tvs_contact_visibility')) return 'initial';
+        return $this->query('SELECT revision FROM tvs_contact_visibility WHERE meeting_id=?',$meeting)->fetchColumn()?:'initial';
+    }
+    private function showContacts(array $data,string $viewer,string $id,string $token):array {
+        $this->fields($data,['op','id','profileId','visibilityVersion','contactTelegram','contactRevision','contactConsent','telegramProof']);
+        $this->ownContactMeeting($viewer,$id,$data);
+        if (!$this->accounts->contactsEnabled) throw new ApiError(503,'paused');
+        if (!$this->query('SELECT 1 FROM tvs_board_meetings WHERE id=? AND starts>?',$id,time()-1800)->fetchColumn())
+            throw new ApiError(404,'missing');
+        if (($data['visibilityVersion']??null)!==$this->visibilityVersion($id)||$this->canRevokeContacts($viewer,$id))
+            throw new ApiError(409,'contactsChanged');
+        $grant=$this->contactGrant($viewer,$data);
+        if (!$grant) throw new ApiError(422,'consent');
+        // Без действующего согласия прежние ручные записи не используются.
+        if ($this->hasTable('tvs_meeting_contacts'))
+            $this->query('DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=? AND consent<>?',$id,$viewer,Accounts::CONTACTS);
+        $this->storeContactGrant($viewer,$id,$grant,time(),$token);
+        return ['shared'=>true];
+    }
     private function revokeContacts(array $data,string $viewer,string $id):array {
         $this->fields($data,['op','id','profileId']);
         $this->ownContactMeeting($viewer,$id,$data);
-        if ($this->hasTable('tvs_meeting_contacts'))
-            $this->query('DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=?',$id,$viewer);
+        if ($this->hasTable('tvs_meeting_contacts')&&$this->query(
+            'DELETE FROM tvs_meeting_contacts WHERE meeting_id=? AND owner_id=?',$id,$viewer)->rowCount()) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_contact_visibility (
+                meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, revision TEXT NOT NULL)');
+            $this->query('INSERT OR REPLACE INTO tvs_contact_visibility VALUES(?,?)',$id,bin2hex(random_bytes(16)));
+        }
         $this->accounts->cleanContacts(time());
         return ['revoked'=>true];
     }
@@ -100,16 +125,23 @@ trait MeetingContacts {
         $key=$data['member']??null;
         if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][0-9a-f]{64}$/D',$key,$m))
             throw new ApiError(400,'fields');
+        $restore=$data['op']==='unblockContacts';
         if (!$this->accounts->contactsEnabled||!$this->hasTable('tvs_board_participants')||
-            (!$this->canRevokeContacts($viewer,$id)&&$this->storedDirections($id)===self::EMPTY_DIRECTIONS))
+            (!$restore&&!$this->canRevokeContacts($viewer,$id)&&$this->storedDirections($id)===self::EMPTY_DIRECTIONS))
             throw new ApiError(404,'missing');
         $member=$this->query('SELECT p.member_id FROM tvs_board_participants p JOIN tvs_board_meetings m
             ON m.id=p.meeting_id WHERE p.meeting_id=? AND p.position=? AND m.starts>?',$id,$m[1],time()-1800)->fetchColumn();
-        if (!$member||$member===$viewer||!hash_equals($this->accounts->contactBlockId($id,$member,(int)$m[1]),$key))
-            throw new ApiError(409,'staleInterest');
+        if (!$member||$member===$viewer) throw new ApiError(409,'staleInterest');
         $this->accounts->prepareContactBlocks();
+        $blocked=$this->query('SELECT blocked FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',$viewer,$member)->fetchColumn();
+        if ($restore!==($blocked!==false)||!hash_equals($this->accounts->contactBlockId($id,$member,(int)$m[1],(int)$blocked),$key))
+            throw new ApiError(409,'staleInterest');
+        if ($restore) {
+            $this->query('DELETE FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',$viewer,$member);
+            return ['unblocked'=>true];
+        }
         $this->query('INSERT INTO tvs_contact_blocks(owner_id,member_id,blocked) VALUES(?,?,?) ON CONFLICT DO NOTHING',
-            $viewer,$member,time());
+            $viewer,$member,(int)(microtime(true)*1000000));
         return ['blocked'=>true];
     }
     private function contactExport(string $owner):array {

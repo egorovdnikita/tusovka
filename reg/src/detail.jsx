@@ -55,7 +55,10 @@ function EventActions({item,user,like,onLogin,notify,now}){
     }
     finally{pending.current=false;setBusy(false);}
   }
-  if(item.liked&&!contact)return null;
+  if(item.liked&&!contact)return user?.id&&item.participating===true&&!item.hidden?
+    <ActionBar className="event-actions"><Button family="static" fullWidth className="contact-hidden" disabled>
+      Контакты скрыты
+    </Button></ActionBar>:null;
   return <Fragment><ActionBar className="event-actions">
     {contact?<Button family="static" fullWidth disabled={busy} aria-haspopup="dialog"
       startIcon={<MessengerIcon/>} onClick={()=>setContact(true)}>Посмотреть контакты</Button>:

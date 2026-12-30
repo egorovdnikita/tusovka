@@ -48,8 +48,9 @@ label.telegram-summary:has(input:disabled){cursor:default;color:var(--muted)}
 .contact-switch::before{
   content:'';width:27px;height:27px;border-radius:var(--rounding-full);background:var(--system-color-white-base);
 }
-.contact-switch:checked{background:var(--system-color-positive-500)}
-.contact-switch:checked::before{translate:var(--size-20) 0}
+.menu-item .contact-switch{margin-inline-start:auto}
+.contact-switch:is(:checked,[data-on="true"]){background:var(--system-color-positive-500)}
+.contact-switch:is(:checked,[data-on="true"])::before{translate:var(--size-20) 0}
 .contact-switch:focus-visible{outline:var(--size-2) solid var(--focus);outline-offset:var(--spacing-2)}
 @media(prefers-reduced-motion:no-preference){
   .contact-switch{transition:background-color .16s ease}

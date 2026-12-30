@@ -8,6 +8,9 @@ import {canLeaveMeeting,meetingLink} from './event-model.mjs';
 import {copyEventText,copyPlainText,ManualCopy} from './event-copy.jsx';
 import {Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
+import {ContactConfirmation} from './contact-controls.jsx';
+import {telegramAccess} from './contact-fields.mjs';
+import {ended} from './experience.mjs';
 
 export function ReportReceipt({receipt,mobile,close,restore}){
   const [feedback,setFeedback]=useState('');
@@ -84,7 +87,7 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   </BottomSheet>;
 }
 
-export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLogin}){
+export function MeetingMenu({item,user,account,reload,now,like,report,mobile,notify,onStop,onLogin}){
   const [sheet,setSheet]=useState('');
   const [leaving,setLeaving]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -119,12 +122,22 @@ export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLo
     {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
     {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
   ];
+  const sharing=item.canRevokeContacts===true;
+  const manage=item.mine&&user?.id&&item.listed&&!ended(item,now)&&
+    (sharing||item.visibilityVersion&&telegramAccess(account,true)==='connect');
+  if(manage)items.push({label:'Показывать Telegram участникам',checked:sharing,
+    onClick:()=>setSheet(sharing?'revoke':'share')});
   if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'eye-closed',danger:true,onClick:onStop});
   if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
   if(canLeaveMeeting(user,item,now))items.push({label:'Отказаться от участия',icon:'logout',
     danger:true,onClick:leave,disabled:leaving});
   return <Fragment>
     <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>
+    {manage&&((sharing&&sheet==='revoke')||(!sharing&&sheet==='share'))&&
+      <ContactConfirmation key={sheet+':'+item.visibilityVersion+':'+account.contacts?.revision}
+        id={item.id} profileId={user.id} account={account} share={!sharing}
+        visibilityVersion={item.visibilityVersion} close={close}
+        done={()=>{close();reload();notify(sharing?'Контакты скрыты':'Telegram доступен участникам',3000,'✅');}}/>}
     {sheet==='story'&&item.listed&&<Story item={item} close={close}/>}
     {sheet==='report'&&<ReportSheet {...{item,report,mobile,notify,onLogin,close}}/>}
     {sheet==='copy'&&<ManualCopy value={meetingLink(item,location.href)} close={close}/>}

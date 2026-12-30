@@ -15,7 +15,7 @@ export function MessengerIcon(){
   return <span className="messenger-icon" aria-hidden="true"><img src={telegram} alt=""/></span>;
 }
 
-function TelegramCheck({owner,close,done}){
+export function TelegramCheck({owner,close,done}){
   const [link,setLink]=useState(null),[delivery,setDelivery]=useState('');
   const [failure,setFailure]=useState(null),[error,setError]=useState('');
   const [busy,setBusy]=useState(false),[code,setCode]=useState('');

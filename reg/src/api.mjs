@@ -67,6 +67,11 @@ export const api={
   decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
+  showContacts:(id,profileId,visibilityVersion,telegram,revision,proof)=>call('showContacts',{
+    id,profileId,visibilityVersion,contactTelegram:telegram,contactRevision:revision??null,
+    contactConsent:'__CONTACTS_VERSION__',telegramProof:proof
+  }),
+  unblockContacts:(id,profileId,member)=>call('unblockContacts',{id,profileId,member}),
   revokeContacts:(id,profileId)=>call('revokeContacts',{id,profileId}),
   blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
   rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),

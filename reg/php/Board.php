@@ -121,12 +121,17 @@ final class Board {
             // Одноразовая привязка относится только к этой встрече.
             if ($this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
             $local=(int)$r['starts']+32400;
+            $showDirections=(bool)$r['has_directions'];
+            if ($showDirections&&$r['participating']&&$r['owner_id']!==$viewer) {
+                $showDirections=$this->meetingMember($r['id'],$viewer,$r['owner_id']);
+            }
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
                 'district'=>$r['district'],'point'=>self::pointDegrees($r),'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
+                ...($viewer!==''&&$r['owner_id']===$viewer&&$this->accounts->contactsEnabled?['visibilityVersion'=>$this->visibilityVersion($r['id'])]:[]),
                 'canRevokeContacts'=>$r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id']),
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
-                'hasDirections'=>(bool)$r['has_directions'],'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
+                'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>(bool)$r['photo'],'hasAvatar'=>(bool)$r['face'],
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'description'=>'','group'=>'',
                 'author'=>$author];
@@ -279,7 +284,7 @@ final class Board {
         $this->query('DELETE FROM tvs_board_reports WHERE member_id=?',$owner);
         $this->stops();
         $this->query("DELETE FROM tvs_board_stops WHERE meeting_id IN ($mine)",$owner);
-        foreach (['tvs_board_hidden','tvs_board_themes','tvs_board_districts','tvs_board_points','tvs_board_directions'] as $table) {
+        foreach (['tvs_contact_visibility','tvs_board_hidden','tvs_board_themes','tvs_board_districts','tvs_board_points','tvs_board_directions'] as $table) {
             if ($this->hasTable($table)) $this->query("DELETE FROM $table WHERE meeting_id IN ($mine)",$owner);
         }
         // Чужие жалобы сохраняют номер и причину, но не содержимое публикации и не связь с автором.
@@ -304,7 +309,7 @@ final class Board {
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write);
     }
@@ -360,7 +365,8 @@ final class Board {
         if (!$viewer) throw new ApiError(401,'profile');
         if (in_array($op,['rendezvous','arrival'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
-        if ($op==='blockContacts') return $this->blockContacts($a,$viewer,$id);
+        if ($op==='showContacts') return $this->showContacts($a,$viewer,$id,$token);
+        if ($op==='blockContacts'||$op==='unblockContacts') return $this->blockContacts($a,$viewer,$id);
         if ($op==='contacts') return $this->contacts($a,$viewer,$id,$receipt);
         if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');

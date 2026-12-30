@@ -321,6 +321,20 @@ check($directions($host,$card)['room']==='Вход А');
 $join($other,$another);
 $noAccess($other,$another);
 denied(403,fn()=>$directions($other,$another));
+check(!$get($other,$card)['hasDirections']&&!$get($other,$another)['hasDirections']);
+// Разблокировка относится к этой паре во всех встречах, а не ко всем участникам.
+$undo=['op'=>'unblockContacts','id'=>$card['id'],'member'=>$people($host,$card)[0]['blockId']];
+denied(401,fn()=>$operation([],$undo));
+denied(404,fn()=>$operation($other,$undo));
+denied(409,fn()=>$operation($host,['member'=>$block['member']]+$undo));
+denied(409,fn()=>$operation($host,['id'=>$another['id']]+$undo));
+check($operation($host,$undo)['unblocked']&&!$people($host,$card)[0]['blocked']);
+check($get($other,$card)['hasDirections']&&$get($other,$another)['hasDirections']);
+check($directions($other,$card)['room']==='Вход А'&&$directions($other,$another)['room']==='Вход А');
+$access($other,$card,$tg);
+check($operation($host,$block)['blocked']);
+denied(409,fn()=>$operation($host,$undo));
+$noAccess($other,$another);
 $leave($other,$card);
 $leave($other,$another);
 
@@ -337,6 +351,23 @@ check($directions($viewer,$another)['room']==='Вход А');
 check(array_column($export($host)['shared'],'id')===[$card['id']]);
 $noAccess($viewer,$another);
 check($save($host,6,$saved)['draftConflict']);
+// Только подтверждённый профиль и новое разрешение для активной встречи.
+$show=['op'=>'showContacts','id'=>$another['id'],'visibilityVersion'=>$get($host,$another)['visibilityVersion']]+$saved;
+check(!isset($get([],$another)['visibilityVersion'])&&!isset($get($viewer,$another)['visibilityVersion']));
+denied(401,fn()=>$operation([],$show));
+denied(404,fn()=>$operation($viewer,$show));
+denied(409,fn()=>$operation($host,['visibilityVersion'=>'initial']+$show));
+denied(409,fn()=>$operation($host,['contactRevision'=>null]+$show));
+denied(422,fn()=>$operation($host,['contactConsent'=>'stale']+$show));
+denied(400,fn()=>$operation($host,['saveTelegram'=>true]+$show));
+$noAccess($viewer,$another);
+check($operation($host,$show)===['shared'=>true]);
+$access($viewer,$another,$tg);
+denied(409,fn()=>$operation($host,$show));
+check($operation($host,$revoke)['revoked']);
+denied(409,fn()=>$operation($host,$show));
+$noAccess($viewer,$another);
+check($own($host)===$current&&$get($host,$card)['canRevokeContacts']);
 $leave($viewer,$another);
 
 // Смена профиля требует подтверждения почты. Новое значение не заменяет старое на уже выданных карточках.
