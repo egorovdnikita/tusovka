@@ -312,15 +312,7 @@ final class Board {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
         $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
-        $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
-        try {
-            $result=$this->perform($a,$token,$receipt);
-            $this->db->exec('COMMIT');
-            return $result;
-        } catch (Throwable $e) {
-            $this->db->exec('ROLLBACK');
-            throw $e;
-        }
+        return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write);
     }
     private function perform(array $a,string $token,?string $receipt):array {
         $op=$a['op']??null;

@@ -61,6 +61,7 @@ for(const [reason,canResume,title,illustration,action,resume=false] of [
   assert.equal(telegramPrompt(issue.resume,issue.resume,'').title,resume?'Код из Telegram':'Подключить Telegram?');
 }
 assert.equal(telegramFailure('slowDown',true),null);
+assert.equal(telegramFailure('telegramExpired',true).hint,'Начни проверку заново здесь и снова открой бота.');
 assert.equal(approvalError({reason:'code',status:400}),'incorrect');
 assert.equal(approvalError({reason:'expired',status:410}),'expired');
 assert.equal(approvalError({reason:'wait',status:429}),'other');

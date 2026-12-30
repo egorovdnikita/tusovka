@@ -87,7 +87,7 @@ trait TelegramBinding {
         $value=$read();
         if ($value===0&&$this->bot->polling) {
             // Не держим транзакцию SQLite во время запроса к Telegram.
-            $this->bot->poll(fn(array $update)=>$this->receiveStart($update));
+            $this->bot->poll(fn(array $update)=>$this->receiveTelegram($update));
             $this->requireTelegramOwner($token,$owner);
             $value=$read();
         }
@@ -153,14 +153,37 @@ trait TelegramBinding {
     // Единственный внешний вход. Не принимает операции сайта, cookie или произвольные адреса отправки.
     public function telegramUpdate(mixed $header,array $update):void {
         if (!$this->telegramAvailable()||$this->bot->polling||!$this->bot->authentic($header)) throw new ApiError(403,'forbidden');
-        $this->receiveStart($update);
+        $this->receiveTelegram($update);
     }
-    private function receiveStart(array $update):void {
+    // Только исходящие запросы к Telegram. У задания нет входного HTTP-маршрута.
+    public function telegramInbox():void {
+        if (PHP_SAPI!=='cli'||!$this->telegramAvailable()||!$this->bot->polling||$this->operator==='') return;
+        $this->bot->poll(fn(array $update)=>$this->receiveTelegram($update),true);
+    }
+    public function telegramMenu():void {
+        if (PHP_SAPI!=='cli'||!$this->telegramAvailable()||!$this->bot->polling||$this->operator==='') return;
+        $chat=null;
+        if ($this->bot->pilot) {
+            if (!$this->telegramExists()) return;
+            $link=$this->query('SELECT l.user_id,l.sealed FROM tvs_telegram_links l
+                JOIN tvs_email_users u ON u.id=l.user_id WHERE l.saved=1 AND l.consent=? AND u.email_hash=?',
+                self::CONTACTS,$this->digest('email',$this->operator))->fetch(PDO::FETCH_ASSOC);
+            if (!$link) return;
+            $chat=$this->openTelegram($link['sealed'],'telegram:'.$link['user_id'])['chat'];
+        }
+        $this->bot->syncMenu($chat);
+    }
+    private function receiveTelegram(array $update):void {
         $msg=$update['message']??null;
         $chat=$msg['chat']['id']??null;
         if (!is_int($chat)||$chat<1||($msg['chat']['type']??null)!=='private'||($msg['from']['id']??null)!==$chat||
-            ($msg['from']['is_bot']??null)!==false||isset($msg['forward_origin'])||!is_string($msg['text']??null)||
-            !preg_match('/^\/start ([0-9a-f]{64})$/D',$msg['text'],$parts)||!$this->telegramExists()) return;
+            ($msg['from']['is_bot']??null)!==false||isset($msg['forward_origin'])||isset($msg['forward_date'])||
+            isset($msg['via_bot'])||isset($msg['sender_chat'])||!is_string($msg['text']??null)) return;
+        if (preg_match('~^/(start|help|privacy)(?:@'.TelegramBot::NAME.')?$~iD',$msg['text'],$parts)) {
+            $this->receiveTelegramGuide($chat,strtolower($parts[1]),$update['update_id']??null,$msg['date']??null);
+            return;
+        }
+        if (!preg_match('/^\/start ([0-9a-f]{64})$/D',$msg['text'],$parts)||!$this->telegramExists()) return;
         $hash=$this->digest('telegram-start',$parts[1]);
         if ($this->bot->pilot&&($this->operator===''||!$this->query('SELECT 1 FROM tvs_telegram_challenges c
             JOIN tvs_email_users u ON u.id=c.owner_id WHERE c.challenge=? AND u.email_hash=?',
@@ -174,7 +197,9 @@ trait TelegramBinding {
                 WHERE s.digest=tvs_telegram_challenges.session_tag AND u.id=tvs_telegram_challenges.owner_id AND s.expires>?)',
             $hash,self::CONTACTS,time(),time());
         if (!$won->rowCount()) return;
-        try {$this->bot->send($chat,$code);}
+        $expires=$this->query('SELECT expires FROM tvs_telegram_challenges WHERE challenge=? AND delivered=2',$hash)->fetchColumn();
+        if (!$expires||$expires<=time()) return;
+        try {$this->bot->send($chat,$code,(int)$expires);}
         catch (Throwable) {
             $this->query('UPDATE tvs_telegram_challenges SET delivered=-2 WHERE challenge=? AND delivered=2',$hash);
             if (!$this->bot->polling) throw new ApiError(503,'telegramUnavailable');
@@ -183,6 +208,22 @@ trait TelegramBinding {
         $this->query('UPDATE tvs_telegram_challenges SET sealed=?,code_tag=?,delivered=?
             WHERE challenge=? AND delivered=2 AND expires>?',$sealed,
             $code===null?null:$this->digest('telegram-code:'.$hash,$code),$code===null?-1:1,$hash,time());
+    }
+    private function receiveTelegramGuide(int $chat,string $command,mixed $id,mixed $date):void {
+        $now=time();
+        if (!is_int($id)||$id<0||!is_int($date)||$date<=$now-300||$date>$now+30) return;
+        if ($this->bot->pilot&&($this->operator===''||!$this->telegramExists()||
+            !$this->query('SELECT 1 FROM tvs_telegram_links l JOIN tvs_email_users u ON u.id=l.user_id
+                WHERE l.identity=? AND l.saved=1 AND l.consent=? AND u.email_hash=?',
+                $this->digest('telegram-id',(string)$chat),self::CONTACTS,$this->digest('email',$this->operator))->fetchColumn())) return;
+        try {
+            // Ответ не создаёт попытку привязки. Сетевой повтор одной команды не отправляет её второй раз.
+            $this->takeLimit($this->digest('telegram-guide-update',(string)$id),1,360);
+            $this->takeLimit($this->digest('telegram-guide-chat',(string)$chat),6);
+            $this->bot->guide($chat,$command);
+        } catch (ApiError) {
+            // Заблокированный бот, дубль или лимит чата не останавливают выдачу кодов в той же пачке.
+        }
     }
     private function telegramUnique(string $owner,array $who):array {
         $tag=$this->digest('telegram-id',(string)$who['chat']);
@@ -200,6 +241,9 @@ trait TelegramBinding {
         if (!$this->telegramExists()) return null;
         return $this->query('SELECT * FROM tvs_telegram_links WHERE user_id=? AND consent=?',$owner,self::CONTACTS)->fetch(PDO::FETCH_ASSOC)?:null;
     }
+    // Только в памяти до конца транзакции. В ответ сайта и в БД адрес доставки не добавляется.
+    private ?array $telegramReceipt=null;
+
     // Вызов внутри транзакции записи профиля или встречи. Откат возвращает и право повтора.
     private function confirmTelegram(string $owner,string $token,string $username,mixed $proof,bool $save,bool $editing):string {
         if (!$this->telegramAvailable()||!$this->telegramExists()) throw new ApiError(409,'telegramRequired');
@@ -221,10 +265,13 @@ trait TelegramBinding {
             $this->query('DELETE FROM tvs_meeting_contacts WHERE owner_id=? AND consent=?',$owner,self::CONTACTS);
         }
         $this->query('DELETE FROM tvs_telegram_challenges WHERE challenge=?',$row['challenge']);
+        $saved=$save||!empty($link['saved']);
         $this->query('INSERT INTO tvs_telegram_links(user_id,identity,handle,sealed,consent,accepted,saved) VALUES(?,?,?,?,?,?,?)
             ON CONFLICT(user_id) DO UPDATE SET identity=excluded.identity,handle=excluded.handle,sealed=excluded.sealed,
                 consent=excluded.consent,accepted=excluded.accepted,saved=excluded.saved',
-            $owner,$tag,$handle,$this->sealContacts($who,'telegram:'.$owner),self::CONTACTS,$row['created'],(int)($save||!empty($link['saved'])));
+            $owner,$tag,$handle,$this->sealContacts($who,'telegram:'.$owner),self::CONTACTS,$row['created'],(int)$saved);
+        if (empty($link['saved'])||$link['identity']!==$tag||$link['handle']!==$handle)
+            $this->telegramReceipt=[$who['chat'],$saved];
         $this->telegramBadges=null;
         return $tag;
     }

@@ -125,14 +125,17 @@ denied(400,fn()=>$save($host,5,['number'=>$wa]));
 check($own($host)===$initial);
 
 // Подтверждение Telegram без кода почты разрешает только разовое использование.
+$beforeApproval=count(TelegramStub::$sent);
 $size=static fn()=>(int)$db->query('SELECT COUNT(*) FROM tvs_board_meetings')->fetchColumn();
 $before=$size();
 $approve=static fn($grant)=>['telegramProof'=>$grant['telegramProof'],'contactConsent'=>Accounts::CONTACTS,'approveTelegramSave'=>true];
 check(denied(409,fn()=>$save($host,5,$grant))->getMessage()==='telegramSaveCode');
 $stale=$grant+confirmedEdit($accounts,$db,$host,mailbox('host'),$approve($grant),$code);
+check(count(TelegramStub::$sent)===$beforeApproval);
 $db->prepare('UPDATE tvs_telegram_challenges SET expires=0 WHERE owner_id=?')->execute([$host['user']['id']]);
 denied(409,fn()=>$save($host,5,$stale));
 $grant=$proof($host,$tg)+['saveTelegram'=>true];
+$beforeApproval=count(TelegramStub::$sent);
 denied(409,fn()=>$save($host,5,$grant+$stale));
 $secondHost=$identity('host');
 $db->exec('UPDATE tvs_email_sends SET sent=sent-86401');
@@ -161,8 +164,11 @@ try {
     throw new RuntimeException('Ожидался откат записи');
 } catch (PDOException $e) { check(str_contains($e->getMessage(),'contact-fixture')); }
 finally { $db->exec('DROP TRIGGER fail_grant'); }
-check($own($host)===$initial);
+check($own($host)===$initial&&count(TelegramStub::$sent)===$beforeApproval);
 $card=$save($host,5,$grant);
+$notice=end(TelegramStub::$sent);
+check(count(TelegramStub::$sent)===$beforeApproval+1&&$notice['chat_id']===crc32($tg)+100);
+check(str_contains($notice['text'],'Telegram подключён')&&str_contains($notice['text'],'сохранён в профиле'));
 $current=$own($host);
 check($current['telegram']===$tg&&is_string($current['revision']));
 check($card['author']['telegramVerified']===true&&$accounts->current($host['token'])['user']['telegramVerified']===true);
@@ -174,10 +180,17 @@ $another=$save($host,6,$saved);
 check($own($host)===$current);
 check($save($host,5)['draftConflict']&&$save($host,4,$saved)['draftConflict']);
 denied(409,fn()=>$save($host,7,$values($alternate,$current['revision'])));
+check(count(TelegramStub::$sent)===$beforeApproval+1);
 $single=$proof($prior,$secondName);
+$beforeSingle=count(TelegramStub::$sent);
 $second=$save($prior,7,$single);
 check($save($prior,7,$single)===$second);
 denied(409,fn()=>$save($prior,8,$single));
+$notice=end(TelegramStub::$sent);
+check(count(TelegramStub::$sent)===$beforeSingle+1&&$notice['chat_id']===crc32($secondName)+100);
+check(str_contains($notice['text'],'Telegram подключён')&&str_contains($notice['text'],'только участникам этой встречи'));
+foreach ([$secondName,$second['id'],$second['title'],$second['place'],$single['telegramProof']] as $sensitiveValue)
+    check(!str_contains($notice['text'],$sensitiveValue));
 $third=$save($other,8,$proof($other,$thirdName));
 check($own($prior)===$blank&&$own($other)===$blank);
 // Разовая привязка не даёт отметки в профиле или на других встречах автора.

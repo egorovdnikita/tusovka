@@ -40,6 +40,21 @@ function runMaintenance(array $args):int {
             Watchdog::run($base,$operator,time());
             return 0;
         }
+        if (($args[1]??'')==='telegram-inbox') {
+            $path=__DIR__.'/requisites.html';
+            if (count($args)!==2||PHP_SAPI!=='cli'||is_link(__FILE__)||is_link(__DIR__.'/index.html')||
+                !is_file($path)||is_link($path)||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__') return 1;
+            $html=(string)file_get_contents($path);
+            $operator=Accounts::operator($html,'__MODERATOR_PIN__');
+            if ($operator===''||!Accounts::documentsMatch($html,true)) return 1;
+            [$base,$pepper]=privateStorage(dirname(__DIR__,2));
+            $bot=TelegramBot::load($base);
+            if (!$bot?->polling) return 0;
+            $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,$operator,true,$bot);
+            $accounts->telegramInbox();
+            $accounts->telegramMenu();
+            return 0;
+        }
         if (str_starts_with($args[1]??'','telegram-')) {
             if (PHP_SAPI!=='cli'||is_link(__FILE__)||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__'||
                 !Accounts::documentsMatch((string)file_get_contents(__DIR__.'/requisites.html'),true)) return 1;

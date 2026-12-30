@@ -12,7 +12,7 @@ export function shareTelegram(share){
 
 const failures={
   telegramCode:{title:'Код не подошёл',illustration:'📨',hint:'Проверь код в последнем сообщении бота.',action:'Ввести код',resume:true},
-  telegramExpired:{title:'Код устарел',illustration:'⏳',hint:'Запроси новый код у бота.',action:'Начать заново'},
+  telegramExpired:{title:'Код устарел',illustration:'⏳',hint:'Начни проверку заново здесь и снова открой бота.',action:'Начать заново'},
   telegramMissing:{title:'Нужно имя пользователя',illustration:'👤',hint:'Укажи @username в настройках Telegram.',action:'Повторить'},
   telegramTaken:{title:'Telegram уже занят',illustration:'🔒',hint:'Аккаунт привязан к другому профилю.',action:'Сменить аккаунт'},
   telegramUnavailable:{title:'Бот недоступен',illustration:'📡',hint:'Попробуй подключить Telegram позже.',action:'Повторить'}

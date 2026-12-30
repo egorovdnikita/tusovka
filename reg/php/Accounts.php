@@ -66,17 +66,25 @@ final class Accounts {
         return $q;
     }
 
-    // Транзакции короткие. Сетевой запрос выполняется после фиксации лимитов.
-    private function atomic(Closure $action): mixed {
-        $this->db->exec('BEGIN IMMEDIATE');
+    // Профиль и встреча используют одну границу транзакции. Не держим SQLite во время отправки.
+    public function atomic(Closure $action,bool $write=true): mixed {
+        $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
+        $this->telegramReceipt=null;
         try {
             $result = $action();
             $this->db->exec('COMMIT');
-            return $result;
+            $receipt=$this->telegramReceipt;
         } catch (Throwable $e) {
             $this->db->exec('ROLLBACK');
             throw $e;
+        } finally {
+            $this->telegramReceipt=null;
         }
+        if ($receipt!==null) {
+            try { $this->bot->connected(...$receipt); }
+            catch (Throwable) { /* Сохранение завершено. Сбой бота не требует повтора операции. */ }
+        }
+        return $result;
     }
 
     public function cleanup(): void {

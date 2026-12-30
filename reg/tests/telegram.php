@@ -186,6 +186,7 @@ check(!$challenge());
 // Проверенный код одноразовый. Само получение подтверждения ещё не даёт галочку.
 $id=$start()['challenge'];
 $code=$deliver($id);
+$sentBeforeCheck=count(TelegramStub::$sent);
 $begin=time();
 $verified=$verify($owner,$id,$code);
 $completed=$challenge();
@@ -198,15 +199,37 @@ denied(410,fn()=>$verify($owner,$id,$code),'telegramExpired');
 denied(409,fn()=>$edit($device,$verified['proof']),'telegramExpired');
 $expire();
 denied(409,fn()=>$edit($owner,$verified['proof']),'telegramExpired');
+check(count(TelegramStub::$sent)===$sentBeforeCheck);
 $proof=telegramProof($accounts,$owner,$name,$chat);
+$beforeEdit=count(TelegramStub::$sent);
+// Ошибка записи после привязки откатывает и отложенное сообщение. Следующая транзакция его не отправит.
+$db->exec("CREATE TEMP TRIGGER fail_profile BEFORE INSERT ON tvs_private_contacts
+    BEGIN SELECT RAISE(ABORT,'profile-fixture'); END");
+try {
+    $edit($owner,$proof);
+    throw new RuntimeException('Ожидался откат изменения профиля');
+} catch (PDOException $e) { check(str_contains($e->getMessage(),'profile-fixture')); }
+finally { $db->exec('DROP TRIGGER fail_profile'); }
+$board->handle(['op'=>'list'],$owner['token']);
+check(count(TelegramStub::$sent)===$beforeEdit&&!$accounts->telegramVerified($ownerId));
 $result=$edit($owner,$proof);
 check($result['user']['telegramVerified']===true&&$result['contacts']['telegram']===$name&&!$challenge());
+$notice=end(TelegramStub::$sent);
+check(count(TelegramStub::$sent)===$beforeEdit+1&&$notice['chat_id']===$chat&&str_contains($notice['text'],'Telegram подключён'));
+foreach ([$name,(string)$chat,$proof,$ownerId,$owner['token']] as $plain) check(!str_contains($notice['text'],$plain));
 $stored=$db->query('SELECT * FROM tvs_telegram_links')->fetch(PDO::FETCH_ASSOC);
 $replacement=$start()['challenge'];
 $accounts->telegramAction($owner['token'],['op'=>'telegramCancel','challenge'=>$replacement,'profileId'=>$ownerId]);
 check(!$challenge()&&$db->query('SELECT * FROM tvs_telegram_links')->fetch(PDO::FETCH_ASSOC)===$stored);
 foreach ([$name,(string)$chat,$proof,$owner['token']] as $plain) check(!in_array($plain,$stored,true));
 check(!str_contains(json_encode($result['user'],JSON_THROW_ON_ERROR),$name));
+// Повторное подтверждение того же сохранённого аккаунта не создаёт второе сообщение.
+$sameProof=telegramProof($accounts,$owner,$name,$chat);
+$beforeRepeat=count(TelegramStub::$sent);
+confirmedEdit($accounts,$db,$owner,mailbox('host'),$fields+[
+    'contactTelegram'=>$name,'contactConsent'=>Accounts::CONTACTS,'telegramProof'=>$sameProof,
+    'contactRevision'=>$result['contacts']['revision']],$box);
+check(count(TelegramStub::$sent)===$beforeRepeat);
 $accounts->checkTelegramName($ownerId);
 denied(409,fn()=>telegramProof($accounts,$other,strtoupper($name),$chat+1),'telegramTaken');
 denied(409,fn()=>telegramProof($accounts,$other,'test_renamed',$chat),'telegramTaken');
@@ -215,9 +238,11 @@ check(!$accounts->telegramVerified($other['user']['id']));
 
 // При недоступном Telegram контакт не выдаётся. Смена username отзывает разрешение.
 $when=time()+36000;
+$beforePublish=count(TelegramStub::$sent);
 $card=$board->handle(['op'=>'save','profileId'=>$ownerId,'draftId'=>'12345678-1234-4def-8210-012345678901',
     'title'=>'Встреча','place'=>'Парк','community'=>'svfu','listed'=>true,'date'=>gmdate('Y-m-d',$when),'time'=>gmdate('H:i',$when),
     'contactConsent'=>Accounts::CONTACTS,'contactRevision'=>$result['contacts']['revision'],'contactTelegram'=>$name],$owner['token']);
+check(count(TelegramStub::$sent)===$beforePublish);
 $participant=['id'=>$card['id'],'profileId'=>$other['user']['id']];
 $join=static fn($yes)=>$board->handle($participant+['op'=>'interest','liked'=>$yes,'participate'=>$yes],$other['token']);
 $read=static fn()=>$board->handle($participant+['op'=>'contacts'],$other['token']);
@@ -271,5 +296,20 @@ $saved=confirmedEdit($pilot,$db,$host,mailbox('host'),$fields+[
     'contactRevision'=>$pilot->ownContacts($host['user']['id'])['revision'],
     'contactTelegram'=>'host_pilot','telegramProof'=>$proof,'contactConsent'=>Accounts::CONTACTS],$box);
 check($saved['user']['telegramVerified']===true);
+
+// Отправка действительно за пределами COMMIT. Даже при отказе бота привязка уже сохранена.
+$test=$login('no-delivery');
+$proof=telegramProof($accounts,$test,'offline_bot');
+$afterCommit=0;
+$failingBot=new TelegramBot(static function($method,$params)use($db,&$afterCommit){
+    $db->exec('BEGIN IMMEDIATE');
+    $db->exec('ROLLBACK');
+    if ($method==='sendMessage'&&str_contains($params['text'],'Telegram подключён')) $afterCommit++;
+    throw new RuntimeException('offline');
+},TelegramStub::HEADER);
+$offline=new Accounts($db,$key,80,$send,'',true,$failingBot);
+$saved=confirmedEdit($offline,$db,$test,mailbox('no-delivery'),$fields+[
+    'contactTelegram'=>'offline_bot','telegramProof'=>$proof,'contactConsent'=>Accounts::CONTACTS],$box);
+check($afterCommit===1&&$saved['user']['telegramVerified']===true&&$offline->ownContacts($test['user']['id'])['telegram']==='offline_bot');
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo "Telegram, доставка в личный чат, защита ссылки, кода и сессии, лимиты, смена имени, отказ и отзыв — OK\n";

@@ -117,8 +117,8 @@ final class TelegramBot {
                 throw new RuntimeException();
         } finally {fclose($f);if(is_file($tmp))unlink($tmp);}
     }
-    // Вызывается только из активной проверки. Одновременно очередь читает один процесс.
-    public function poll(Closure $receive):void {
+    // У вкладки проверки и планировщика общая блокировка. Очередь читает один процесс.
+    public function poll(Closure $receive,bool $background=false):void {
         if (!$this->polling) throw new ApiError(503,'telegramUnavailable');
         $lock=null;
         if ($this->base!==null) {
@@ -127,7 +127,7 @@ final class TelegramBot {
             if (!flock($lock,LOCK_EX|LOCK_NB)) { fclose($lock);return; }
         }
         try {
-            $params=['offset'=>0,'timeout'=>1,'limit'=>5,'allowed_updates'=>['message']];
+            $params=['offset'=>0,'timeout'=>$background?0:1,'limit'=>$background?20:5,'allowed_updates'=>['message']];
             $updates=$this->ask('getUpdates',$params);
             if (!is_array($updates)||!array_is_list($updates)) throw new ApiError(503,'telegramUnavailable');
             // За время ожидания оператор мог выключить бота или вернуть проверку только для себя.
@@ -145,6 +145,8 @@ final class TelegramBot {
             }
             // Подтверждаем только разобранную пачку. При потере ответа повтор защищён записью в БД.
             if ($offset) $this->ask('getUpdates',['offset'=>$offset,'timeout'=>0,'limit'=>1]+$params);
+            // Только время успешной фоновой проверки. Без идентификаторов чатов, команд и кодов.
+            if ($background&&$this->base!==null) self::mark($this->base,'telegram-inbox.checked',(string)time());
         } finally {
             if (is_resource($lock)) fclose($lock);
         }
@@ -152,12 +154,68 @@ final class TelegramBot {
     public static function validName(mixed $name):bool {
         return is_string($name)&&preg_match('/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/D',$name)===1;
     }
-    public function send(int $chat,?string $code):void {
-        $text=$code===null?'Для подключения к «Тусовке» задай имя пользователя в настройках Telegram и запусти проверку заново.':
-            "Код привязки Telegram к «Тусовке» — $code. Введи его только на tusovka.tech в своём открытом профиле. Никому не сообщай код. Если ты не запрашивал привязку, проигнорируй сообщение.";
-        $response=$this->ask('sendMessage',['chat_id'=>$chat,'text'=>$text,'protect_content'=>true,
-            'link_preview_options'=>['is_disabled'=>true]]);
+    // Только фиксированные шаблоны и цифры. Не включаем данные профиля, встречи и ссылку проверки.
+    private function message(int $chat,string $text,array $buttons=[]):void {
+        $params=['chat_id'=>$chat,'text'=>$text,'parse_mode'=>'HTML','protect_content'=>true,
+            'link_preview_options'=>['is_disabled'=>true]];
+        if ($buttons) $params['reply_markup']=['inline_keyboard'=>$buttons];
+        $response=$this->ask('sendMessage',$params);
         if (!isset($response['message_id'])) throw new ApiError(503,'telegramUnavailable');
+    }
+    public function send(int $chat,?string $code,int $expires):void {
+        if ($expires<=time()) throw new ApiError(410,'telegramExpired');
+        if ($code===null) {
+            $this->message($chat,"<b>Нужно имя пользователя</b>\n\nЗадай @username в настройках Telegram. Затем вернись в «Тусовку» и начни проверку заново.");
+            return;
+        }
+        if (!preg_match('/^[0-9]{6}$/D',$code)) throw new ApiError(400,'telegramCode');
+        $until=(new DateTimeImmutable('@'.$expires))->setTimezone(new DateTimeZone('Asia/Yakutsk'))->format('H:i:s');
+        $this->message($chat,"<b>Код подтверждения</b>\n\n<code>$code</code>\n\n".
+            "Введи на __REG_HOST__ до $until по Якутску. Код действует 5 минут с начала проверки.\n\n".
+            'Никому не сообщай код, даже поддержке. Если ты не начинал проверку, просто пропусти это сообщение.',
+            [[['text'=>'Скопировать код','copy_text'=>['text'=>$code]]]]);
+    }
+    public function connected(int $chat,bool $saved):void {
+        $this->message($chat,"<b>Telegram подключён</b>\n\n".($saved?
+            'Контакт сохранён в профиле. Ты выбираешь, на каких встречах его показывать.':
+            'Контакт доступен только участникам этой встречи. В профиле он не сохранён.'));
+    }
+    public function guide(int $chat,string $command):void {
+        $text=match ($command) {
+            'start'=>"<b>Подключение Telegram</b>\n\nОткрой «Изменить профиль» на __REG_HOST__ или начни создавать встречу. В блоке «Связь с участниками» нажми «Подключить» и открой бота с сайта.\n\nКод приходит только по ссылке из «Тусовки». Если кнопки нет, подключение пока недоступно.\n\n/help — помощь с кодом\n/privacy — конфиденциальность",
+            'help'=>"<b>Как получить код</b>\n\n1. Задай имя пользователя в настройках Telegram.\n2. Открой бота из «Тусовки» и нажми «Старт».\n3. Вернись в ту же вкладку сайта. Скопируй код из чата и введи его на сайте.\n\nЕсли прошло 5 минут, нажми «Начать заново» на сайте. Никому не сообщай код.",
+            'privacy'=>"<b>Конфиденциальность</b>\n\nДля ответа бот использует идентификатор чата. При привязке «Тусовка» проверяет твой ID и имя пользователя Telegram. Данные могут обрабатываться за рубежом.\n\nДля каждой встречи ты решаешь, показывать ли контакт её участникам. Подтверждение само по себе не открывает контакт.",
+            default=>throw new InvalidArgumentException()
+        };
+        $this->message($chat,$text,$command==='privacy'?[
+            [['text'=>'Политика конфиденциальности','url'=>'https://__REG_HOST__/requisites.html#privacy']],
+            [['text'=>'Условия проверки','url'=>'https://__REG_HOST__/requisites.html#telegram-check']]
+        ]:[[['text'=>'Открыть «Тусовку»','url'=>'https://__REG_HOST__/']]]);
+    }
+    // В пилоте не показываем неработающие команды другим пользователям.
+    // Только задание CLI. При неизменном меню повторных запросов в Telegram нет.
+    public function syncMenu(?int $ownerChat):void {
+        if (PHP_SAPI!=='cli'||!$this->polling||($this->pilot&&($ownerChat??0)<1)) return;
+        $scope=$this->pilot?['type'=>'chat','chat_id'=>$ownerChat]:['type'=>'all_private_chats'];
+        $commands=[
+            ['command'=>'start','description'=>'Как подключить Telegram'],
+            ['command'=>'help','description'=>'Что делать, если код не пришёл'],
+            ['command'=>'privacy','description'=>'Конфиденциальность и условия проверки']
+        ];
+        $stamp=hash_hmac('sha256',json_encode([$scope,$commands],JSON_THROW_ON_ERROR),$this->secret);
+        if ($this->base!==null&&hash_equals($stamp,self::privateFile($this->base,'telegram-menu.checked'))) return;
+        $me=$this->ask('getMe');
+        if (($me['is_bot']??null)!==true||strcasecmp($me['username']??'',self::NAME)!==0||
+            ($me['can_join_groups']??null)!==false) throw new ApiError(503,'telegramUnavailable');
+        $params=['scope'=>$scope];
+        $current=$this->ask('getMyCommands',$params);
+        if (!is_array($current)) throw new ApiError(503,'telegramUnavailable');
+        // Бережём команды, которые владелец мог добавить вручную.
+        $others=array_values(array_filter($current,static fn($c)=>!in_array($c['command'],array_column($commands,'command'),true)));
+        $expected=array_merge($commands,$others);
+        if ($current!=$expected&&($this->ask('setMyCommands',$params+['commands'=>$expected])!==true||
+            $this->ask('getMyCommands',$params)!=$expected)) throw new ApiError(503,'telegramUnavailable');
+        if ($this->base!==null) self::mark($this->base,'telegram-menu.checked',$stamp);
     }
     public function matches(int $chat,string $name):bool {
         $current=$this->ask('getChat',['chat_id'=>$chat]);

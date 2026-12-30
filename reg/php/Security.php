@@ -77,8 +77,10 @@ trait RequestLimits {
             $source=$this->session($token)['email_hash']??null;
             if (!$source) throw new ApiError(401,'profile');
         }
-        $key=$this->digest('rate:'.$action,$source);
-        $this->atomic(function()use($key,$max){
+        $this->takeLimit($this->digest('rate:'.$action,$source),$max);
+    }
+    private function takeLimit(string $key,int $max,int $seconds=60):void {
+        $this->atomic(function()use($key,$max,$seconds){
             $now=time();
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_request_limits (
                 bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL
@@ -87,7 +89,7 @@ trait RequestLimits {
             $row=$this->query('SELECT hits,expires FROM tvs_request_limits WHERE bucket=?',$key)->fetch(PDO::FETCH_ASSOC);
             if ($row&&$row['hits']>=$max) throw new ApiError(429,'slowDown',max(1,$row['expires']-$now));
             $this->query('INSERT INTO tvs_request_limits VALUES(?,1,?)
-                ON CONFLICT(bucket) DO UPDATE SET hits=hits+1',$key,$now+60);
+                ON CONFLICT(bucket) DO UPDATE SET hits=hits+1',$key,$now+$seconds);
         });
     }
 }

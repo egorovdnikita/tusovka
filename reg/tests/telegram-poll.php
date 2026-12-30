@@ -93,6 +93,7 @@ check($poll($id)===['state'=>'accepted']);
 check(in_array(76,$offsets,true));
 check(count($sent)===1&&$sent[0]['chat_id']===$chat&&$sent[0]['protect_content']===true);
 check(!str_contains($sent[0]['text'],$id)&&preg_match('/[0-9]{6}/',$sent[0]['text'],$match)===1);
+check($sent[0]['reply_markup']['inline_keyboard']===[[['text'=>'Скопировать код','copy_text'=>['text'=>$match[0]]]]]);
 check($poll($id)===['state'=>'accepted']&&count($sent)===1);
 $binding=$checkCode($id,$match[0]);
 check($binding['telegram']===$name&&is_string($binding['proof']));
@@ -102,7 +103,7 @@ denied(410,fn()=>$checkCode($id,$match[0]));
 $id=$start();
 $push(78,fakeUpdate($id,'',$chat));
 check($poll($id)===['state'=>'missingUsername']);
-check(count($sent)===2&&!preg_match('/[0-9]{6}/',$sent[1]['text']));
+check(count($sent)===2&&!preg_match('/[0-9]{6}/',$sent[1]['text'])&&!isset($sent[1]['reply_markup']));
 denied(409,fn()=>$checkCode($id,'000000'),'telegramMissing');
 
 // Ошибки провайдера не передаются клиенту и не подменяют подтверждение.
@@ -207,3 +208,120 @@ foreach ([[$other,$owner,$second,'test_other',$chat+1],[$owner,$other,$first,$na
 }
 check(count($sent)===$before);
 echo "Опрос для всех, отдельное подтверждение режима, возврат к пилоту и два чата без пересечения — OK\n";
+
+// В сообщении и кнопке одинаковые шесть цифр, включая ведущие нули.
+// Срок берётся от исходного запроса, даже если бот был открыт позже.
+$sample=new TelegramBot($stub,TelegramStub::HEADER,true,true);
+$until=time()+91;
+$sample->send($chat,'000072',$until);
+$example=end($sent);
+check($example['reply_markup']['inline_keyboard'][0][0]['copy_text']['text']==='000072');
+check(str_contains($example['text'],'<code>000072</code>')&&$example['parse_mode']==='HTML');
+check(str_contains($example['text'],gmdate('H:i:s',$until+9*3600))&&str_contains($example['text'],'5 минут'));
+check($example['link_preview_options']['is_disabled']&&$example['protect_content']);
+denied(410,fn()=>$sample->send($chat,'123456',time()-1));
+denied(400,fn()=>$sample->send($chat,'<code>',time()+120));
+
+// Проверяем получение команд без активной вкладки. В пилоте отвечает только привязанному владельцу.
+$guide=static fn(string $text,int $who,int $date=0)=>['message'=>['chat'=>['type'=>'private','id'=>$who],
+    'from'=>['id'=>$who,'is_bot'=>false],'date'=>$date?:time(),'text'=>$text]];
+$before=count($sent);
+$push(90,$guide('/start',$chat));
+$accounts->telegramInbox();
+check(count($sent)===$before&&!$updates);
+$valid=$start();
+$push(91,fakeUpdate($valid,$name,$chat));
+$accounts->telegramInbox();
+check($poll($valid)===['state'=>'accepted']&&count($sent)===$before+1);
+$proof=$checkCode($valid,end($sent)['reply_markup']['inline_keyboard'][0][0]['copy_text']['text'])['proof'];
+check(count($sent)===$before+1);
+confirmedEdit($accounts,$db,$owner,mailbox('host'),['name'=>'Тест','emoji'=>'🎉','school'=>'svfu',
+    'telegramProof'=>$proof,'contactTelegram'=>$name,'contactConsent'=>Accounts::CONTACTS,'contactRevision'=>null],$box);
+check(count($sent)===$before+2&&str_contains(end($sent)['text'],'Telegram подключён'));
+$before=count($sent);
+$staged=$db->query('SELECT count(*) FROM tvs_telegram_challenges')->fetchColumn();
+$push(92,$guide('/start',$chat+1));
+$push(93,$guide('/start',$chat));
+$push(94,$guide('/help@'.TelegramBot::NAME,$chat));
+$push(95,$guide('/privacy',$chat));
+$push(96,$guide('/help@other_bot',$chat));
+$push(97,$guide('/privacy',$chat,time()-360));
+$push(98,$guide('/start spam',$chat));
+$push(99,array_replace_recursive($guide('/privacy',$chat),['message'=>['chat'=>['type'=>'group']]]));
+$push(100,array_replace_recursive($guide('/help',$chat),['message'=>['forward_origin'=>['type'=>'user']]]));
+$push(101,array_replace_recursive($guide('/help',$chat),['message'=>['from'=>['id'=>$chat+1]]]));
+$push(102,array_replace_recursive($guide('/help',$chat),['message'=>['from'=>['is_bot'=>true]]]));
+$push(103,$guide('/help bad',$chat));
+$push(104,$guide('/privacy',$chat,time()+180));
+$accounts->telegramInbox();
+check(!$updates&&count($sent)===$before+3);
+check(str_contains($sent[$before]['text'],'Подключение Telegram')&&str_contains($sent[$before+1]['text'],'Как получить код'));
+$links=end($sent)['reply_markup']['inline_keyboard'];
+check(str_ends_with($links[0][0]['url'],'/requisites.html#privacy')&&str_ends_with($links[1][0]['url'],'/requisites.html#telegram-check'));
+foreach (array_slice($sent,$before) as $m) {
+    check($m['chat_id']===$chat&&!str_contains($m['text'],$name)&&!str_contains($m['text'],$valid));
+    check(!isset($m['reply_markup']['inline_keyboard'][0][0]['copy_text'])&&$m['protect_content']);
+}
+check($staged===$db->query('SELECT count(*) FROM tvs_telegram_challenges')->fetchColumn());
+// Потеря подтверждения очереди не дублирует ответ. Сбой справки не блокирует код.
+$push(94,$guide('/help',$chat));
+$accounts->telegramInbox();
+check(count($sent)===$before+3);
+$temporaryFailure=static function(string $method,array $args)use($stub){
+    if ($method==='sendMessage'&&!isset($args['reply_markup']['inline_keyboard'][0][0]['copy_text'])) throw new RuntimeException();
+    return $stub($method,$args);
+};
+$service=new Accounts($db,$key,80,$send,mailbox('host'),true,new TelegramBot($temporaryFailure,TelegramStub::HEADER,true,true));
+$id=$start();
+$push(105,$guide('/start',$chat));
+$push(106,fakeUpdate($id,$name,$chat));
+$service->telegramInbox();
+check(!$updates&&$poll($id)===['state'=>'accepted']&&count($sent)===$before+4);
+foreach (range(107,114) as $number) $push($number,$guide('/help',$chat));
+$accounts->telegramInbox();
+check(count($sent)===$before+6&&!$updates);
+$push(115,$guide('/privacy',$chat+1));
+$webhook->telegramInbox();
+check(count($updates)===1);
+$shared->telegramInbox();
+check(!$updates&&count($sent)===$before+7&&end($sent)['chat_id']===$chat+1);
+echo "Команды без вкладки, пилот, копирование, точный срок, ошибки, повторы и ограничения — OK\n";
+
+// Меню в пилоте устанавливается только для подтверждённого чата владельца.
+// Независимую команду владельца не затираем. Метка появляется только после сверки с Telegram.
+$menuDir=getenv('TEST_PATH');
+check(is_string($menuDir)&&str_starts_with(basename($menuDir),'tusovka-live.')&&realpath($menuDir)===$menuDir);
+$menuDir.='/telegram-menu';
+check(mkdir($menuDir,0700));
+$custom=['command'=>'custom','description'=>'Другая команда'];
+$menu=[$custom];
+$actions=$scopes=[];
+$groups=true;
+$menuStub=static function(string $method,array $args)use(&$actions,&$menu,&$scopes,&$groups) {
+    $actions[]=$method;
+    if ($method==='getMe') return ['username'=>TelegramBot::NAME,'is_bot'=>true,'can_join_groups'=>$groups];
+    $scopes[]=$args['scope'];
+    if ($method==='getMyCommands') return $menu;
+    if ($method==='setMyCommands') { $menu=$args['commands'];return true; }
+    throw new RuntimeException('Неожиданный запрос при установке меню');
+};
+$menuBot=new TelegramBot($menuStub,TelegramStub::HEADER,true,true,$menuDir);
+$prepareMenu=static fn($operator)=>new Accounts($db,$key,80,$send,$operator,true,$menuBot);
+$prepareMenu('')->telegramMenu();
+$prepareMenu(mailbox('other'))->telegramMenu();
+check(!$actions);
+$manager=$prepareMenu(mailbox('host'));
+denied(503,fn()=>$manager->telegramMenu());
+check($actions===['getMe']&&!is_file($menuDir.'/telegram-menu.checked'));
+$groups=false;
+$actions=[];
+$manager->telegramMenu();
+check($actions===['getMe','getMyCommands','setMyCommands','getMyCommands']);
+foreach($scopes as $scope) check($scope===['type'=>'chat','chat_id'=>$chat]);
+check(array_column($menu,'command')===['start','help','privacy','custom']&&end($menu)===$custom);
+check(preg_match('/^[0-9a-f]{64}$/D',file_get_contents($menuDir.'/telegram-menu.checked'))===1);
+check((fileperms($menuDir.'/telegram-menu.checked')&0777)===0600);
+$actions=[];
+$manager->telegramMenu();
+check(!$actions);
+echo "Команды только в подтверждённом чате, проверка запрета групп и защита от повторной установки — OK\n";
