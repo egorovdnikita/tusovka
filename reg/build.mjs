@@ -1,4 +1,5 @@
-import {publicPatterns} from '../src/public-fields.mjs';
+import {publicPatterns,contactPattern} from '../src/public-fields.mjs';
+import {emojiDocuments} from './emoji-documents.mjs';
 import {publicationDocuments} from './publication-documents.mjs';
 import {incidentDocuments} from './incident-documents.mjs';
 import {caseDocuments} from './case-documents.mjs';
@@ -54,7 +55,8 @@ const edition18=photoDocuments(edition17);
 const edition19=deletionDocuments(edition18);
 const edition20=caseDocuments(edition19);
 const edition21=incidentDocuments(edition20);
-const connected=publicationDocuments(edition21);
+const edition22=publicationDocuments(edition21);
+const connected=emojiDocuments(edition22);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -72,8 +74,9 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V21_AGREEMENT__',version('agreement',edition21))
-  .replaceAll('__V21_PRIVACY__',version('privacy',edition21))
+  .replaceAll('__V22_AGREEMENT__',version('agreement',edition22))
+  .replaceAll('__V22_PRIVACY__',version('privacy',edition22))
+  .replaceAll('__V22_AVATAR__',version('avatar',edition22))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -87,18 +90,10 @@ const out='.data/reg';
 rmSync(out,{force:true,recursive:true});
 mkdirSync(out+'/web',{recursive:true});
 const put=(name,content)=>writeFileSync(out+'/web/'+name,content);
-// Все эмблемы входят в сборку. При отсутствии или дублировании файла останавливаем выпуск.
-const marks={},files=readdirSync('reg/marks');
-for(const mark of new Set(schools.map(s=>s.mark))){
-  const matches=files.filter(f=>f.split('.')[0]===mark&&/^[a-z0-9-]+\.(?:png|jpg|webp)$/.test(f));
-  if(matches.length!==1)throw Error('Проверьте эмблему '+mark);
-  const file=matches[0],format=file.split('.')[1].replace('jpg','jpeg');
-  marks[mark]='data:image/'+format+';base64,'+readFileSync('reg/marks/'+file).toString('base64');
-}
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
   loader:{'.svg':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{
-    'import.meta.schoolMarks':JSON.stringify(marks),'import.meta.localPreview':'false','import.meta.showSamples':'false',
+    'import.meta.localPreview':'false','import.meta.showSamples':'false',
     'import.meta.meetingNotifications':String(meetingNotifications)
   },
   plugins:[{name:'reg',setup(b){
@@ -161,10 +156,11 @@ writeFileSync(out+'/requisites-v18.html',v18);
 const v19=deletionDocuments(v18);
 writeFileSync(out+'/requisites-v19.html',v19);
 const v20=caseDocuments(v19);
-const installed=incidentDocuments(v20);
+const installed=publicationDocuments(incidentDocuments(v20));
 writeFileSync(out+'/requisites-v20.html',v20);
-writeFileSync(out+'/requisites-v21.html',installed);
-writeFileSync(out+'/requisites-contacts.html',publicationDocuments(installed));
+writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
+writeFileSync(out+'/requisites-v22.html',installed);
+writeFileSync(out+'/requisites-contacts.html',emojiDocuments(installed));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -175,16 +171,16 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
-  const source=code.slice(header.length).replace('__PUBLIC_PATTERNS__',()=>Object.entries(publicPatterns)
+  const source=code.slice(header.length).replace('__PUBLIC_PATTERNS__',()=>Object.entries({...publicPatterns,alias:contactPattern})
     .map(([key,value])=>"'"+key+"'=>'~"+value.replaceAll('\\','\\\\').replaceAll("'","\\'").replaceAll('~','\\~')+"~iu'").join(','));
   return name==='CodeEmail'?buildCodeMail(source,foundation[0],foundation[1],pack['icon-192.png']):source;
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(publicationDocuments(incidentDocuments(caseDocuments(deletionDocuments(photoDocuments(visibilityDocuments(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons))))))))))).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(emojiDocuments(publicationDocuments(incidentDocuments(caseDocuments(deletionDocuments(photoDocuments(visibilityDocuments(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons)))))))))))).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

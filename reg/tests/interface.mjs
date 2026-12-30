@@ -52,11 +52,9 @@ assert.ok(feeds.every(feed=>feed.name&&feed.about&&feed.address));
 assert.ok(feeds.filter(feed=>feed.section==='Вузы').length>=8);
 assert.ok(feeds.filter(feed=>feed.section==='Колледжи').length>=25);
 const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=>f.endsWith('.js')),'utf8');
-for(const id of new Set(feeds.map(feed=>feed.mark))){
-  const files=readdirSync('reg/marks').filter(f=>f.split('.')[0]===id);
-  assert.equal(files.length,1,id);
-  assert.ok(bundled.includes(readFileSync('reg/marks/'+files[0]).toString('base64')),id);
-}
+assert.ok(feeds.every(feed=>!('mark' in feed)));
+assert.doesNotMatch(bundled,/place-mark|schoolMarks|reg\/marks/);
+assert.doesNotMatch(read('src/feed.jsx'),/CommunityMark|<img/);
 for(const file of ['src/location-picker.jsx','src/directions.jsx']){
   assert.ok(read(file).includes("'Комната или кабинет'"));
   assert.doesNotMatch(read(file),/Квартира, комната/);

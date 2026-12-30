@@ -100,7 +100,7 @@ $exported=$b->handle(['op'=>'export','profileId'=>$r['user']['id']],$token)['mee
 check($exported['district']===null&&$exported['point']===null);
 $id=$m['id'];
 foreach ([['title'=>'Другое название'],['place'=>'Озеро'],['community'=>'agatu'],['district'=>'center'],['point'=>$pin],
-    ['date'=>gmdate('Y-m-d',$now+2*86400)],['coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('p',256*256*3))]] as $change) {
+    ['date'=>gmdate('Y-m-d',$now+2*86400)]] as $change) {
     $conflict=$b->handle($change+$draft,$token);
     check($conflict===($m+['draftConflict'=>true]));
 }
@@ -116,16 +116,21 @@ foreach([true,true,false] as $want){
 check((int)$b->handle(['op'=>'report','id'=>$id,'reason'=>'Другое','profileId'=>$r['user']['id']],$token)['id']===1);
 $p=base64_encode(str_repeat("a",256*256*3));$f=base64_encode(str_repeat("b",96*96*3));
 $withCover=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','pixels'=>$p,'avatar'=>$f]+$draft;
-deny(422,fn()=>$b->handle($withCover,$token));
-deny(422,fn()=>$b->handle(['coverConsent'=>'obsolete']+$withCover,$token));
-deny(422,fn()=>$b->handle(['coverConsent'=>Board::COVER_RULES]+$draft,$token));
-$approved=['coverConsent'=>Board::COVER_RULES]+$withCover;
-$m2=$b->handle($approved,$token);
+deny(400,fn()=>$b->handle($withCover,$token));
+deny(400,fn()=>$b->handle(['coverConsent'=>Board::PUBLIC_RULES]+$withCover,$token));
+$signature=['name'=>$m['author']['name'],'emoji'=>$m['author']['emoji'],'statusEmoji'=>'','avatarColor'=>''];
+$approved=['draftId'=>$withCover['draftId'],'signature'=>$signature]+$draft;
+deny(409,fn()=>$b->handle(['signature'=>['name'=>'Подмена']+$signature]+$approved,$token));
+$m2=$b->handle(parseRequest('/board.php',json_encode($approved)),$token);
 check($b->handle($approved,$token)===$m2);
-$records=$db->query('SELECT * FROM tvs_cover_confirmations')->fetchAll(PDO::FETCH_ASSOC);
-check(count($records)===1&&$records[0]['meeting_id']===$m2['id']&&$records[0]['terms_version']===Board::COVER_RULES&&
-    $records[0]['user_id']===$r['user']['id']&&$records[0]['accepted_at']>0);
-check($m2['photo']&&!$m2['hasAvatar']&&$b->handle(['op'=>'cover','id'=>$m2['id']],'')['pixels']===$p);
+$db->prepare('UPDATE tvs_email_users SET name=? WHERE id=?')->execute(['test@example.com',$draft['profileId']]);
+$another=['draftId'=>'4572fb80-cc3e-435e-956a-2ceff164bce0','signature'=>['name'=>'test@example.com']+$signature]+$draft;
+deny(422,fn()=>$b->handle($another,$token));
+$db->prepare('UPDATE tvs_email_users SET name=? WHERE id=?')->execute([$signature['name'],$draft['profileId']]);
+$records=$db->query('SELECT * FROM tvs_board_signatures')->fetchAll(PDO::FETCH_ASSOC);
+check(count($records)===1&&$records[0]['meeting_id']===$m2['id']&&$records[0]['terms_version']===Board::PUBLIC_RULES);
+check($b->handle(['op'=>'get','id'=>$m2['id']],'')['author']===['name'=>$signature['name'],'emoji'=>$signature['emoji']]);
+deny(404,fn()=>$b->handle(['op'=>'cover','id'=>$m2['id']],''));
 deny(404,fn()=>$b->handle(['op'=>'avatar','id'=>$m2['id']],''));
 $store->exec('UPDATE tvs_board_meetings SET starts='.(time()-1770));
 check(count($b->handle(['op'=>'list'],''))===2);
@@ -261,4 +266,4 @@ deny(409,fn()=>$b->handle(['draftId'=>'99ab1234-cc3e-435e-956a-2ceff164bce0','co
 check($b->handle($request,$token)===$meeting);
 check($store->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='retired');
 $a->logout($token);deny(401,fn()=>$b->handle($draft,$token));
-echo "Вход, профиль, публикация во всех учебных лентах, прежние районы, координаты, повторы, права, реакции, фото и сроки проверены\n";
+echo "Вход, профиль, публикация во всех учебных лентах, прежние районы, координаты, повторы, права, реакции, подпись и сроки проверены\n";

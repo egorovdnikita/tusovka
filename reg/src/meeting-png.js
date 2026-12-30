@@ -1,30 +1,20 @@
-import {api} from './api.mjs';
 import {meetingLink} from './event-model.mjs';
 import {drawInvitation} from './event-poster.mjs';
 import {emojiTint} from './emoji-tint.js';
 import loveLetter from '../reg/fluent/love-letter.webp';
 
-async function decode(blob){
-  const img=new Image();
-  img.src=URL.createObjectURL(blob);
-  try{await img.decode();return img;}
-  finally{URL.revokeObjectURL(img.src);}
-}
-
-// Один рендер для меню и сторис. Только публичная публикация, без доступа
-// к локальному снимку профиля и закрытому фото из настроек пользователя.
 export async function meetingPNG(item,canvas,signal){
   const url=meetingLink(item,location.href);
   const css=getComputedStyle(document.documentElement);
   const rounded=css.getPropertyValue('--rounded').trim()||'system-ui';
   const letter=new Image();
   letter.src=loveLetter;
-  const [cover]=await Promise.all([
-    item.photo?api.cover(item,signal).then(decode):null,
+  await Promise.all([
+
     letter.decode(),document.fonts.load('700 24px '+rounded,item.title+item.place)
   ]);
   signal.throwIfAborted();
-  drawInvitation(canvas,item,url,{cover,letter,rounded,tint:emojiTint('🎉')});
+  drawInvitation(canvas,item,url,{letter,rounded,tint:emojiTint('🎉')});
   const blob=await new Promise((resolve,reject)=>canvas.toBlob(
     png=>png?resolve(png):reject(Error('PNG')),'image/png'));
   signal.throwIfAborted();

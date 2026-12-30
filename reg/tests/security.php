@@ -62,11 +62,10 @@ check($a->current($token)['user']['id']===$uid&&$a->current($foreign['token'])['
 denied(410,fn()=>$call('/auth-api/verify',$code));
 $draft=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','profileId'=>$uid,'listed'=>true,
     'title'=>'Прогулка','place'=>'Парк','community'=>'svfu','district'=>null,'date'=>gmdate('Y-m-d',time()+36000),
-    'time'=>gmdate('H:i',time()+36000),'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('a',256*256*3)),
-    'avatar'=>base64_encode(str_repeat('b',96*96*3))];
+    'time'=>gmdate('H:i',time()+36000)];
 denied(401,fn()=>$call('/board.php',$draft,$other['token']));
 $m=$call('/board.php',$draft,$token);
-check($m['mine']&&$m['photo']&&!$m['hasAvatar']);
+check($m['mine']&&!$m['photo']&&!$m['hasAvatar']);
 check($call('/board.php',$draft,$token)['id']===$m['id']);
 foreach([['op'=>'interest','liked'=>true],['op'=>'report','reason'=>'Другое']] as $op){
     $payload=$op+['id'=>$m['id'],'profileId'=>$uid];
@@ -89,4 +88,4 @@ denied(429,fn()=>$call('/auth-api/verify',[]));
 denied(400,fn()=>dispatch($a,$b,'/auth-api/verify',[],'','192.0.2.10'));
 $rows=json_encode($db->query('SELECT * FROM tvs_request_limits')->fetchAll(PDO::FETCH_ASSOC));
 foreach([$uid,$ip,$token,'@mail.ru'] as $value)check(!str_contains($rows,$value));
-echo "Проверены ограничения API, смена временной сессии, отзыв остальных, чужой профиль, публикация с фото и сброс лимитов\n";
+echo "Проверены ограничения API, смена временной сессии, отзыв остальных, чужой профиль, публикация без фото и сброс лимитов\n";

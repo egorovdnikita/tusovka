@@ -16,7 +16,7 @@ foreach(['incidents','incidentAction'] as $op) {
 check($list()['items']===[]&&!$list()['security']['paused']);
 $m=$create(1);
 $cover=['op'=>'cover','id'=>$m];
-check(isset($call($cover,null)['pixels']));
+denied(404,fn()=>$call($cover,null));
 for($i=0;$i<5;$i++)denied(403,fn()=>$call(['op'=>'directions','id'=>$m,'profileId'=>$one['user']['id']],$one));
 for($i=0;$i<120;$i++)SafetySignals::record($db,'participantAvatar',200,$now-900);
 $signal=array_column($list()['signals'],null,'kind')['images'];
@@ -45,7 +45,8 @@ check($list()['security']['paused']);
 denied(503,fn()=>$call($cover,null));
 check(!$call(['op'=>'get','id'=>$m],$one)['photo']);
 $act($row($other),'resume');
-check(!$list()['security']['paused']&&isset($call($cover,null)['pixels']));
+check(!$list()['security']['paused']);
+denied(404,fn()=>$call($cover,null));
 denied(400,fn()=>$act($row($other),'dismiss',['cause'=>'text']+$end));
 $act($row($other),'dismiss',$end);
 $act($row($id),'confirm');

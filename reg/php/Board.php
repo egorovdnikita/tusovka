@@ -22,23 +22,23 @@ final class Board {
     }
     // Контактные данные и закрытые детали не должны попадать в открытую карточку.
     private const PUBLIC_PATTERNS=[__PUBLIC_PATTERNS__];
-    private static function publicIssue(string $value):?string {
+    private static function publicIssue(string $value,bool $alias=false):?string {
         $clean=preg_replace('/[\p{Cf}\x{FE00}-\x{FE0F}]/u','',$value);
         if ($clean===null) return 'fields';
         $clean=strtr($clean,['０'=>'0','１'=>'1','２'=>'2','３'=>'3','４'=>'4',
             '５'=>'5','６'=>'6','７'=>'7','８'=>'8','９'=>'9']);
         foreach (self::PUBLIC_PATTERNS as $issue=>$pattern) {
+            if (!$alias&&$issue==='alias') continue;
             if (preg_match($pattern,$clean)!==0) return $issue;
         }
         return null;
     }
-    private function pixels(mixed $str, int $side):?string {
-        if ($str==='') return null;
-        if (!is_string($str) || strlen($str)!==4*$side*$side ||
-            !preg_match('~^[A-Za-z0-9+/]+$~D',$str)) throw new ApiError(400,'image');
-        $b=base64_decode($str,true);
-        if ($b===false || strlen($b)!==3*$side*$side) throw new ApiError(400,'image');
-        return $b;
+    // Подпись действует для конкретного снимка оформления в конкретной публикации.
+    // Не храним вторую копию псевдонима и не раскрываем последующие правки профиля.
+    private function signature(string $id,array $person):string {
+        return $this->accounts->publicId('publication:'.$id.':'.json_encode([
+            $person['name'],$person['emoji'],$person['avatarColor']??'',$person['statusEmoji']??''
+        ],JSON_THROW_ON_ERROR));
     }
     // Районы остаются только у ранее опубликованных встреч.
     private function districtColumn():string {
@@ -111,8 +111,10 @@ final class Board {
         $args[]=$viewer;
         $args[]=time()-1800;
         if ($id!==null) $args[]=$id;
-        $rows=$this->query('SELECT m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
-            '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,m.cover IS NOT NULL AS photo,
+        $signature=$this->hasTable('tvs_board_signatures')?
+            '(SELECT stamp FROM tvs_board_signatures WHERE meeting_id=m.id)':'NULL';
+        $rows=$this->query('SELECT '.$signature.' AS stamp,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
+            '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             '.$participating.' AS participating,
             EXISTS(SELECT 1 FROM tvs_board_reactions r WHERE r.meeting_id=m.id AND r.member_id=?) AS liked
@@ -125,7 +127,7 @@ final class Board {
             $q=$this->db->prepare("SELECT id,name,emoji FROM tvs_email_users WHERE id IN ($fields)");
             $q->execute($ids);
             foreach ($q as $author) $authors[$author['id']]=['name'=>$author['name'],'emoji'=>$author['emoji'],
-                'publicId'=>$this->accounts->publicId($author['id'])];
+                'publicId'=>$this->accounts->publicId($author['id'])]+$this->accounts->appearance($author['id']);
         }
         $items=[];
         $adult=$this->viewerAllowed($viewer);
@@ -136,7 +138,8 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             if ($inside) {
                 if ($this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
-                if (!$paused) $author+=$this->authorPhoto($r['id'],$viewer);
+            } elseif (!$paused&&isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))&&!self::publicIssue($author['name'],true)) {
+                unset($author['publicId']);
             } else {
                 $author=['name'=>'Организатор','emoji'=>$author['emoji']];
             }
@@ -158,7 +161,7 @@ final class Board {
                 ...($viewer!==''&&$r['owner_id']===$viewer&&$this->accounts->contactsEnabled?['visibilityVersion'=>$this->visibilityVersion($r['id'])]:[]),
                 'canRevokeContacts'=>$r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id']),
                 'canContact'=>!$r['hidden']&&(bool)$r['can_contact'],
-                'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>!$paused&&(bool)$r['photo'],'hasAvatar'=>isset($author['photoKey']),
+                'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>false,'hasAvatar'=>false,
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'description'=>'','group'=>'',
                 'author'=>$author];
@@ -166,9 +169,9 @@ final class Board {
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
     }
-    public const COVER_RULES='__CONTACTS_AGREEMENT__';
+    public const PUBLIC_RULES='__CONTACTS_AGREEMENT__';
     private function publish(string $owner,?string $school,array $a,string $token):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','pixels','coverConsent','avatar','avatarRevision','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -188,11 +191,7 @@ final class Board {
         $local=$this->text($a['date']??null,10).' '.$this->text($a['time']??null,5);
         $start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$local,new DateTimeZone('+09:00'));
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
-        $cover=$this->pixels($a['pixels']??'',256);
-        if ($cover!==null?($a['coverConsent']??null)!==self::COVER_RULES:array_key_exists('coverConsent',$a))
-            throw new ApiError(422,'consent');
-        $avatar=$this->pixels($a['avatar']??'',96);
-        $prior=$this->query('SELECT id,title,place,community,starts,cover FROM tvs_board_meetings
+        $prior=$this->query('SELECT id,title,place,community,starts FROM tvs_board_meetings
             WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetch(PDO::FETCH_ASSOC);
         if ($prior) {
             // После потери ответа идентичный повтор безопасен. Другую редакцию не выдаём за сохранённую.
@@ -204,33 +203,33 @@ final class Board {
                 || !$sameFeed
                 || $item['point']!==self::pointDegrees($point)
                 || $this->storedDirections($prior['id'])!==$directions
-                || [$prior['title'],$prior['place'],(int)$prior['starts'],$prior['cover'],$item['theme']]
-                !==[$title,$place,$start->getTimestamp(),$cover,$theme]) $item['draftConflict']=true;
+                || [$prior['title'],$prior['place'],(int)$prior['starts'],$item['theme']]
+                !==[$title,$place,$start->getTimestamp(),$theme]) $item['draftConflict']=true;
             return $item;
         }
         // Клиент подтверждает ожидаемую ленту. Новую публикацию привязывает сервер.
         if (!$currentFeed) throw new ApiError(409,'school');
         $grant=$this->contactGrant($owner,$a);
-        // Прежние клиенты отправляют самостоятельно выбранное изображение без ревизии.
-        // Новый клиент ссылается на разрешённую фотографию из серверного профиля.
-        if (array_key_exists('avatarRevision',$a)) {
-            if ((isset($a['avatar'])&&$avatar===null)||!is_int($a['avatarRevision'])||$a['avatarRevision']<1) throw new ApiError(400,'fields');
-            if ($this->accounts->avatarAcceptedAt($owner,$a['avatarRevision'])===null) throw new ApiError(409,'changed');
+        $author=null;
+        if (array_key_exists('signature',$a)) {
+            $author=$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)
+                +$this->accounts->appearance($owner)+['avatarColor'=>'','statusEmoji'=>''];
+            $expected=$a['signature'];
+            if (!is_array($expected)||count($expected)!==4) throw new ApiError(400,'fields');
+            foreach ($author as $k=>$value) if (($expected[$k]??null)!==$value) throw new ApiError(409,'changed');
+            if (self::publicIssue($author['name'],true)) throw new ApiError(422,'alias');
         }
         $now=time();
         if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');
         if ((int)$this->query('SELECT COUNT(*) FROM tvs_board_meetings WHERE owner_id=? AND created>?',$owner,$now-3600)->fetchColumn()>=20) throw new ApiError(429,'limit');
         $id=bin2hex(random_bytes(16));
-        $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community,cover,avatar)
-            VALUES(?,?,?,?,?,?,?,?,CAST(? AS BLOB),NULL)',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school,$cover);
-        if ($cover!==null) {
-            // Обложка неизменна для данного id. Повтор запроса не создаёт вторую запись.
-            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_cover_confirmations (
-                meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
-                user_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
-                terms_version TEXT NOT NULL, accepted_at INTEGER NOT NULL
-            )');
-            $this->query('INSERT INTO tvs_cover_confirmations VALUES(?,?,?,?)',$id,$owner,self::COVER_RULES,$now);
+        $this->query('INSERT INTO tvs_board_meetings (id,owner_id,draft_id,title,place,starts,created,community)
+            VALUES(?,?,?,?,?,?,?,?)',$id,$owner,$draft,$title,$place,$start->getTimestamp(),$now,$school);
+        if ($author!==null) {
+            $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_signatures (
+                meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+                stamp TEXT NOT NULL,terms_version TEXT NOT NULL)');
+            $this->query('INSERT INTO tvs_board_signatures VALUES(?,?,?)',$id,$this->signature($id,$author),self::PUBLIC_RULES);
         }
         $this->storeContactGrant($owner,$id,$grant,$now,$token);
         if ($theme!==null) {
@@ -290,7 +289,7 @@ final class Board {
                     $personal[$kind]=$this->query("SELECT $columns FROM tvs_board_$kind WHERE member_id=?",$owner)->fetchAll(PDO::FETCH_ASSOC);
             }
             return [
-                'profile'=>['school'=>$school]+$personal+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+array_diff_key($this->accounts->photo($owner),['photo'=>true]),
+                'profile'=>['school'=>$school]+$personal+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+$this->accounts->appearance($owner),
                 'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
                     FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
                 'meetings'=>$meetings,
@@ -411,15 +410,8 @@ final class Board {
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
         if (in_array($op,['get','avatar','cover'],true)) $this->fields($a,['op','id']);
         if ($op==='participants') return $this->participants($a,$viewer,$id,!isset($user['ageStatus']));
-        if ($op==='participantAvatar') return $this->participantAvatar($a,$viewer,$id);
         if ($op==='get') return $this->get($viewer,$id);
-        // Не выдаём никому старые копии аватаров. Обложка встречи — отдельный публичный файл.
-        if ($op==='avatar') throw new ApiError(404,'missing');
-        if ($op==='cover') {
-            $bytes=$this->query('SELECT cover FROM tvs_board_meetings WHERE id=? AND starts>?',$id,time()-1800)->fetchColumn();
-            if (!is_string($bytes)) throw new ApiError(404,'missing');
-            return ['pixels'=>base64_encode($bytes)];
-        }
+        if (in_array($op,['avatar','participantAvatar','cover'],true)) throw new ApiError(404,'missing');
         if (!$viewer) throw new ApiError(401,'profile');
         if (in_array($op,['rendezvous','arrival'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);

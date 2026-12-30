@@ -71,12 +71,10 @@ ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===
 $before=time();
 $picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
 $upload=['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$picture,'photoPrivacy'=>Accounts::PRIVACY];
-foreach ([false,true,null,'',Accounts::PRIVACY,Accounts::AGREEMENT,[]] as $bad)
-    needConsent(fn()=>$a->verify($first+$both+$upload+['avatarConsent'=>$bad],''));
+try{$a->verify($first+$both+$upload,'');ensure(false);}catch(ApiError $e){ensure($e->getCode()===400);}
 ensure((int)$db->query('SELECT count(*) FROM tvs_email_users')->fetchColumn()===1);
-$one=$a->verify($first+$both+$upload,'');
-ensure($one['user']['photo']===$picture&&$one['user']['photoAcceptedAt']>0);
-ensure(empty($one['user']['publicPhoto'])&&!isset($one['user']['avatarConsent']));
+$one=$a->verify($first+$both+['avatarColor'=>'iris','statusEmoji'=>'🐱'],'');
+ensure($one['user']['statusEmoji']==='🐱'&&!isset($one['user']['photo']));
 ensure($one['created']&&$one['user']['name']==='Тест');
 $pending=$a->verify($start('later'),'');
 ensure(!$pending['created']&&!$pending['user']);
@@ -84,35 +82,23 @@ foreach($invalid as $bad)needConsent(fn()=>$a->profile($pending['token'],$detail
 needSchool(400,fn()=>$a->profile($pending['token'],['name'=>'Тест']+$both));
 needSchool(400,fn()=>$a->profile($pending['token'],['school'=>'all']+$details+$both));
 ensure(!$a->current($pending['token'])['user']);
-$two=$a->profile($pending['token'],$details+$both+$upload+['avatarConsent'=>Accounts::AVATAR]);
+$two=$a->profile($pending['token'],$details+$both+['avatarColor'=>'berry','statusEmoji'=>'🍊']);
 ensure($two['user']['id']!==$one['user']['id']);
 ensure($two['user']['school']==='svfu'&&$one['user']['school']==='svfu');
 ensure($a->current($s['token'])['user']===$s['user']);
-ensure($two['user']['publicPhoto']===true&&$two['user']['avatarConsent']===Accounts::AVATAR);
-ensure($two['user']['avatarAcceptedAt']>=$before&&$two['user']['avatarAcceptedAt']<=time());
-ensure(empty($a->current($one['token'])['user']['publicPhoto']));
-// Сужение видимости не отменяет ранее разрешённый аватар и не открывает личное фото.
-$priorPage=file_get_contents(__DIR__.'/../../.data/reg/requisites-v12.html');
-ensure(preg_match('~<section id="avatar">.*?</section>~s',$priorPage,$section)===1);
-$priorAvatar=hash('sha256',$section[0]);
-ensure($priorAvatar!==Accounts::AVATAR);
-$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=? WHERE user_id=?')->execute([$priorAvatar,$two['user']['id']]);
-ensure($a->current($two['token'])['user']['avatarConsent']===$priorAvatar);
-ensure(empty($a->current($one['token'])['user']['publicPhoto']));
-// Первый выход в ленту после кода и «Знакомства». Обложка и аватар независимы.
+ensure($two['user']['avatarColor']==='berry'&&$two['user']['statusEmoji']==='🍊');
 $board=new Board($db,$a);
 $draft=['op'=>'save','draftId'=>'224196fd-023b-453c-ac54-502b29194dfa','listed'=>true,
     'title'=>'Кто в парк?','place'=>'У входа','community'=>'svfu','district'=>null,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000)];
 $thumbnail=base64_encode(str_repeat('rgb',96*96));
 $author=$a->current($two['token'])['user'];
-ensure($author['photo']===$picture&&$author['syncedPhoto']&&$author['publicPhoto']);
-$post=$board->handle($draft+['profileId'=>$author['id'],'avatar'=>$thumbnail,
-    'avatarRevision'=>$author['photoRevision']],$two['token']);
+$signature=array_intersect_key($author,array_flip(['name','emoji','avatarColor','statusEmoji']));
+$post=$board->handle($draft+['profileId'=>$author['id'],'signature'=>$signature],$two['token']);
 $guest=$board->handle(['op'=>'list'],'');
 ensure(count($guest)===1&&$guest[0]['id']===$post['id']&&!$guest[0]['mine']);
 ensure(!$guest[0]['hasAvatar']&&!$guest[0]['photo']&&$guest[0]['author']['emoji']===$author['emoji']);
-ensure(!isset($guest[0]['author']['publicId'])&&$guest[0]['author']['name']==='Организатор');
+ensure($guest[0]['author']===$signature);
 try { $board->handle(['op'=>'avatar','id'=>$post['id']],''); ensure(false); }
 catch(ApiError $e){ensure($e->getCode()===404);}
 ensure(!str_contains(json_encode($guest,JSON_UNESCAPED_SLASHES),$picture));
@@ -122,7 +108,7 @@ echo "Гость видит встречу без аватара и ссылки
 foreach (['1️⃣','#️⃣','*️⃣','🇷🇺','👍🏽','👩‍💻','👨‍👩‍👧‍👦'] as $face) {
     $saved=confirmedEdit($a,$db,$two,mailbox('later'),['emoji'=>$face]+$details,$code);
     ensure($saved['user']['emoji']===$face);
-    ensure($saved['user']['publicPhoto']===true&&$saved['user']['photoRevision']===1);
+    ensure($board->handle(['op'=>'get','id'=>$post['id']],'')['author']['name']==='Организатор');
 }
 foreach (['abc','1','😊😊'] as $face) {
     try {confirmedEdit($a,$db,$two,mailbox('later'),['emoji'=>$face]+$details,$code);ensure(false);}

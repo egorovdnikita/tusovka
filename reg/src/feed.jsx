@@ -10,17 +10,12 @@ import {CategoryIcon,RoundButton} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 import {choiceIndex,choiceOffset} from './layout.mjs';
 
-const marks=import.meta.schoolMarks;
-export function CommunityMark({place}) {
-  return <img className="place-mark" data-school={place.id} src={marks[place.mark]} alt=""/>;
-}
-
 function CommunityTitle({notices,current,open,toggle,profile,go}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
-    <h1 className="sr-only">Тусовки</h1>
+    <h1 className="feed-brand"><span className="sr-only">Тусовка</span></h1>
     <button type="button" className="select-community" title={current.name} aria-controls={open?"side":undefined}
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
-      <CommunityMark place={current}/><span>{current.name}</span><Glyph name="alt-arrow-down"/>
+      <span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
     {notices}
     <button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
@@ -42,7 +37,6 @@ function ChoiceChip({selected,family=selected?'static':'neutral',...props}) {
 function SchoolRow({place,selected,profile,select}) {
   return <button type="button" data-appearance="ghost" data-box-control="" aria-pressed={selected}
     data-community={place.id} title={!profile&&selected?'Обновить ленту':undefined} onClick={()=>select(place)}>
-    <CommunityMark place={place}/>
     <span>{place.name}{place.about && <small>{place.about}</small>}</span>
     {selected && <Glyph name="check-circle" size={24}/>}
   </button>;

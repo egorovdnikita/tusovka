@@ -16,8 +16,7 @@ function validateRequest(array $server):string {
 
 function requestLimit(string $route):int {
     return match ($route) {
-        '/auth-api/verify','/auth-api/profile'=>185000,
-        '/board.php'=>310000,
+        '/board.php'=>4096,
         default=>2048
     };
 }
@@ -35,9 +34,13 @@ function parseRequest(string $route,string $raw):array {
     if (strlen($raw)>requestLimit($route)) throw new ApiError(413,'format');
     $data=json_decode($raw,true,4);
     if (!is_array($data)||!str_starts_with(ltrim($raw),'{')) throw new ApiError(400,'format');
-    if (strlen($raw)>2048&&($route==='/board.php'?($data['op']??null)!=='save':
-        (($data['syncPhoto']??null)!==true||!is_string($data['profilePhoto']??null)||strlen($raw)-strlen($data['profilePhoto'])>2048))) throw new ApiError(413,'format');
+    if (strlen($raw)>2048&&($route!=='/board.php'||($data['op']??null)!=='save')) throw new ApiError(413,'format');
     foreach ($data as $key=>$value) {
+        if ($key==='signature'&&$route==='/board.php'&&($data['op']??null)==='save') {
+            if (!is_array($value)||count($value)!==4||count(array_filter($value,'is_string'))!==4||
+                array_diff(array_keys($value),['name','emoji','avatarColor','statusEmoji'])) throw new ApiError(400,'format');
+            continue;
+        }
         if ($key==='point'&&$route==='/board.php'&&($data['op']??null)==='save') {
             validateMeetingPoint($value);
             continue;

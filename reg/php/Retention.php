@@ -11,6 +11,12 @@ final class Retention {
         return (int)$db->query('SELECT max(checked) FROM tvs_cleanup')->fetchColumn();
     }
 
+    public static function mediaReady(PDO $db,int $now):bool {
+        if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_media_cleanup'")->fetchColumn()) return false;
+        $when=(int)$db->query('SELECT checked FROM tvs_media_cleanup WHERE id=1')->fetchColumn();
+        return $when>0&&$when<=$now&&$now-$when<900;
+    }
+
     public static function ready(PDO $db,int $now):bool {
         $last=self::last($db);
         return $last>0 && $last<=$now && $now-$last<900;
@@ -86,6 +92,25 @@ final class Retention {
                 $db->exec('DELETE FROM cleanup_batch');
             } while ($archive&&$size===self::BATCH);
             $db->exec('DROP TABLE temp.cleanup_batch');
+            // Не трогаем существующие архивы. После восстановления действует та же очистка.
+            $free='NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=tvs_board_meetings.id)';
+            $pictures="(cover IS NOT NULL OR avatar IS NOT NULL) AND $free";
+            $db->exec("UPDATE tvs_board_meetings SET cover=NULL,avatar=NULL WHERE $pictures");
+            if ($db->query("SELECT 1 FROM tvs_board_meetings WHERE $pictures LIMIT 1")->fetchColumn()) throw new RuntimeException();
+            if (isset($tables['tvs_profile_photos'])) {
+                // До снятия удержания сохраняем и снимки связанных с жалобой профилей.
+                $participants=isset($tables['tvs_board_participants'])?
+                    ' UNION SELECT p.member_id FROM tvs_board_participants p JOIN tvs_board_reports r ON r.meeting_id=p.meeting_id':'';
+                $photos="jpeg IS NOT NULL AND user_id NOT IN
+                    (SELECT m.owner_id FROM tvs_board_meetings m JOIN tvs_board_reports r ON r.meeting_id=m.id
+                    UNION SELECT b.member_id FROM tvs_board_reactions b JOIN tvs_board_reports r ON r.meeting_id=b.meeting_id
+                    $participants)";
+                $db->exec("UPDATE tvs_profile_photos SET jpeg=NULL WHERE $photos");
+                if ($db->query("SELECT 1 FROM tvs_profile_photos WHERE $photos LIMIT 1")->fetchColumn()) throw new RuntimeException();
+            }
+            $db->exec('CREATE TABLE IF NOT EXISTS tvs_media_cleanup (id INTEGER PRIMARY KEY, checked INTEGER NOT NULL)');
+            $db->exec('DELETE FROM tvs_media_cleanup');
+            if (!$archive) $db->exec("INSERT INTO tvs_media_cleanup VALUES(1,$now)");
             if ($archive) {
                 if (isset($tables['tvs_deletion_exports'])) $db->exec('DELETE FROM tvs_deletion_exports WHERE day=0');
                 if (isset($tables['tvs_cleanup'])) $db->exec('DELETE FROM tvs_cleanup');

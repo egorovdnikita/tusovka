@@ -1,7 +1,6 @@
 import {creationWarning} from './meeting-form.mjs';
 import {telegramErrors} from './contact-fields.mjs';
 import {watchRefresh} from './refresh.mjs';
-import {thumbnail,decodePixels} from './thumbnail.mjs';
 import {detectTheme} from './meetings.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
@@ -13,9 +12,9 @@ const messages={
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',
   account:'Профиль изменился. Обнови страницу и проверь, кто вошёл.',
   school:'Проверь вуз или колледж в профиле и повтори публикацию.',
-  changed:'Фото профиля изменилось. Обнови страницу и проверь аватар.',
+  changed:'Профиль изменился. Проверь подпись перед публикацией.',
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
-  limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
+  limit:'Слишком много публикаций. Попробуй позже.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
   safetyPause:'Выдача временно приостановлена для защиты данных.',
   caseChanged:'Запись уже изменилась. Закрой окно и обнови список.',
@@ -54,10 +53,6 @@ function watch(id,options){
     items:id?enrich(await call('get',{id},signal)):(await call('list',{},signal)).map(enrich)
   })});
 }
-async function picture(kind,size,item,signal){
-  const {pixels}=await call(kind,{id:item.id},signal);
-  return new Blob([decodePixels(pixels,size)],{type:'image/bmp'});
-}
 // Сборщик исключает эти вызовы вместе с отключённым колокольчиком.
 export const noticeApi={
   notices:(profileId,signal)=>call('notices',{profileId},signal),
@@ -66,7 +61,7 @@ export const noticeApi={
   unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint})
 };
 export const api={
-  board:true,thumbnail,moderation:false,
+  board:true,moderation:false,
   confirmAge:(profileId,data)=>call('confirmAge',{profileId,...data}),
   incidents:(profileId,archive,offset,signalOffset,signal)=>call('incidents',{profileId,archive,offset,signalOffset},signal),
   incidentAction:(profileId,fields)=>call('incidentAction',{...fields,profileId}),
@@ -95,14 +90,8 @@ export const api={
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
   publicProfile:(publicId,signal)=>call('publicProfile',{publicId},signal),
   watch:options=>watch(null,options),watchDetail:watch,
-  cover:(item,signal)=>picture('cover',256,item,signal),
-  async participantAvatar({id,photoKey},signal){
-    const {jpeg}=await call('participantAvatar',{id,photoKey},signal);
-    if(typeof jpeg!=='string'||jpeg.length>180000||!jpeg.startsWith('/9j/'))throw Error('Фото недоступно');
-    return new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'});
-  },
   async save(input,identity){
-    const {title,place,date,time,community,district,theme,listed,image,author}=input;
+    const {title,place,date,time,community,district,theme,listed,author}=input;
     if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);
     const directions=normalizeDirections(input);
     if(!directions)throw Error(messages.fields);
@@ -118,13 +107,7 @@ export const api={
       if(!point)throw Error(messages.fields);
       data.point=point;
     }
-    if(image){
-      if(!image.startsWith('data:image/bmp;base64,'))throw Error(messages.image);
-      if(identity.approvedCover!==image)throw Error('Подтверди права на обложку');
-      data.coverConsent='__CONTACTS_AGREEMENT__';
-      data.pixels=image.slice('data:image/bmp;base64,'.length+72);
-    }
-    if(author?.photoRevision)data.avatarRevision=author.photoRevision;
+    if(author)data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
     return enrich(await call('save',data));
   },
   interest:async({id},liked,profileId,replaceId)=>{

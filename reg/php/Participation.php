@@ -124,20 +124,6 @@ trait Participation {
         return isset($age['confirmed_at'])&&!isset($age['restricted_at']);
     }
 
-    private function authorPhoto(string $meeting,string $viewer,bool $bytes=false):array {
-        if (!$this->participantPhotoTables()) return [];
-        $row=$this->query('SELECT m.owner_id AS id,0 AS position,c.photo_revision'.($bytes?',f.jpeg':'').'
-            FROM tvs_board_meetings m JOIN tvs_profile_photos f ON f.user_id=m.owner_id
-            JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
-            WHERE m.id=? AND f.jpeg IS NOT NULL AND (c.avatar_version IN (?,?) OR
-                (c.avatar_version=? AND m.created>=c.accepted_at))',
-            $meeting,Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR)->fetch(PDO::FETCH_ASSOC);
-        if (!$row) return [];
-        return ['photoKey'=>$this->participantPhotoKey($row,$viewer,$meeting),'avatarMeeting'=>$meeting]+
-            ($bytes?['jpeg'=>$row['jpeg']]:[]);
-    }
-
-    // Одна проверка для уточнений адреса и аватаров. Один старый отклик права не даёт.
     private function meetingMember(string $id,string $viewer,string $owner):bool {
         if ($viewer==='') return false;
         if ($viewer===$owner) return true;
@@ -158,48 +144,13 @@ trait Participation {
 
     // В списке достаточно номера версии. За JPEG обращаемся только после проверки прав.
     // Личные фото и согласия на показ лишь из публикации здесь не подходят.
-    private const PHOTO_JOIN=' LEFT JOIN tvs_profile_photos f ON f.user_id=p.member_id
-        LEFT JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
-        AND c.avatar_version IN (?,?,?) AND f.jpeg IS NOT NULL';
-
-    private function participantPhotoTables():bool {
-        return $this->hasTable('tvs_profile_photos')&&$this->hasTable('tvs_avatar_consents');
-    }
-
-    private function participantPhotoKey(array $row,string $viewer,string $meeting):string {
-        if (empty($row['photo_revision'])) return '';
-        return $row['position'].'.'.$this->accounts->publicId(
-            'participant-profile-v1:'.$meeting.':'.$viewer.':'.$row['id'].':'.$row['photo_revision']);
-    }
-
     private function participantRow(array $row,string $viewer,string $meeting):array {
-        $key=$this->participantPhotoKey($row,$viewer,$meeting);
+
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
-        if ($key!=='') $person['photoKey']=$key;
+        $person+=$this->accounts->appearance($row['id']);
         return $person;
-    }
-
-    private function participantAvatar(array $a,string $viewer,string $meeting):array {
-        if (!$viewer) throw new ApiError(401,'profile');
-        $this->fields($a,['op','id','photoKey']);
-        $key=$a['photoKey']??null;
-        if (!is_string($key)||!preg_match('/^(0|[1-9][0-9]{0,17})[.][a-f0-9]{32}$/D',$key,$match))
-            throw new ApiError(400,'fields');
-        if (!$this->photoAccess($meeting,$viewer,time()-1800)) throw new ApiError(403,'forbidden');
-        if ($match[1]==='0') {
-            $photo=$this->authorPhoto($meeting,$viewer,true);
-            if (!$photo||!hash_equals($photo['photoKey'],$key)) throw new ApiError(404,'missing');
-            return ['jpeg'=>base64_encode($photo['jpeg'])];
-        }
-        if (!$this->hasTable('tvs_board_participants')||!$this->participantPhotoTables()) throw new ApiError(404,'missing');
-        $row=$this->query('SELECT p.member_id AS id,p.position,c.photo_revision,f.jpeg FROM tvs_board_participants p'.
-            self::PHOTO_JOIN.' WHERE p.meeting_id=? AND p.position=? AND c.user_id IS NOT NULL',
-            Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
-        if (!$row||!hash_equals($this->participantPhotoKey($row,$viewer,$meeting),$key))
-            throw new ApiError(404,'missing');
-        return ['jpeg'=>base64_encode($row['jpeg'])];
     }
 
     private function participants(array $a,string $viewer,string $meeting,bool $adult):array {
@@ -222,14 +173,10 @@ trait Participation {
         $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',(SELECT b.blocked FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
         $out['participantPhotos']=true;
-        $withPhotos=!$this->safetyPause()&&$this->participantPhotoTables();
-        $revision=$withPhotos?',c.photo_revision':'';
-        $people='SELECT u.id,u.name,u.emoji,p.position'.$revision.$blocked.' FROM tvs_board_participants p
-            JOIN tvs_email_users u ON u.id=p.member_id'.
-            ($withPhotos?self::PHOTO_JOIN:'').' WHERE p.meeting_id=?';
+        $people='SELECT u.id,u.name,u.emoji,p.position'.$blocked.' FROM tvs_board_participants p
+            JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
         $args=[];
         if ($withBlocks) $args[]=$viewer;
-        if ($withPhotos) array_push($args,Accounts::AVATAR,Accounts::V17_AVATAR,Accounts::PREVIOUS_SHARED_AVATAR);
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);

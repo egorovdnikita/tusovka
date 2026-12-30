@@ -31,8 +31,9 @@ export function meetingAuthor(item,localProfile){
   if(item.author){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
-      ...(item.author.telegramVerified===true?{telegramVerified:true}:{}),
-      ...(item.author.photoKey?{avatarMeeting:item.id,photoKey:item.author.photoKey}:{})};
+      ...(item.author.avatarColor?{avatarColor:item.author.avatarColor}:{}),
+      ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{}),
+      ...(item.author.telegramVerified===true?{telegramVerified:true}:{})};
   }
   if(item.mine&&localProfile&&!item.host)return localProfile;
   return {host:item.host,emoji:item.emoji};
@@ -40,18 +41,15 @@ export function meetingAuthor(item,localProfile){
 
 export function publicationAuthor(user){
   if(!user)return;
-  const {name,emoji}=user;
-  const approved=user.syncedPhoto&&user.publicPhoto&&user.photo&&user.photoRevision>0;
-  return {name,emoji,...(approved?{photoRevision:user.photoRevision}:{})};
+  const {name,emoji,avatarColor,statusEmoji}=user;
+  return {name,emoji,avatarColor,statusEmoji};
 }
 const key='tusovki.profile.v1';
 export function identity(value){
   const name=typeof value?.name==='string'?value.name.trim().replace(/\s+/g,' ').slice(0,40):'';
   if(!name)return null;
   const emoji=validEmoji(value.emoji)?value.emoji:guestEmoji();
-  const photo=typeof value.photo==='string'&&value.photo.length<=180000&&
-    /^data:image\/jpeg;base64,[a-z\d+/]+=*$/i.test(value.photo)?value.photo:'';
-  return {name,emoji,photo};
+  return {name,emoji};
 }
 export function loadProfile(){
   try{return identity(JSON.parse(localStorage.getItem(key)));}catch{return null;}
@@ -64,38 +62,3 @@ export function saveProfile(value){
   return profile;
 }
 export function clearProfile(){localStorage.removeItem(key);}
-export async function avatarPhoto(file){
-  if(!file||!/^image\/(png|jpeg|webp|avif)$/.test(file.type)||file.size>12*1024*1024)
-    throw Error('Выберите фото JPG, PNG, WebP или AVIF до 12 МБ.');
-  const image=await createImageBitmap(file);
-  try{
-    const side=Math.min(image.width,image.height);
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=256;
-    canvas.getContext('2d').drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,256,256);
-    return canvas.toDataURL('image/jpeg',.86);
-  }finally{image.close();}
-}
-
-// Изменение профиля — единственная точка переноса прежнего локального снимка.
-// Открытие страницы, вход и обновление сессии ничего не отправляют.
-export function profilePhotoUpdate(original,photo,privacy,photoSelected=false){
-  const photoRevision=original?.photoRevision??0;
-  if(photo&&(photoSelected||!original?.syncedPhoto||photo!==original.photo)){
-    return {syncPhoto:true,profilePhoto:photo,photoRevision,photoPrivacy:privacy,
-      ...(photoSelected?{avatarConsent:'__AVATAR_VERSION__'}:{})};
-  }
-  if(!photo&&original?.syncedPhoto)return {syncPhoto:false,photoRevision};
-  return {};
-}
-
-// Вызывается только после успешного ответа сервера и ошибки localStorage.
-// Идентификатор нужен для проверки, что сохранён именно редактируемый профиль.
-export function photoStorageFeedback({user,photo,route,created,ownerId}){
-  let warning='Профиль сохранён. Браузер не очистил настройки фото';
-  if(photo)warning=user.syncedPhoto
-    ?'Фото сохранено. Не удалось очистить прежнюю копию в браузере'
-    :'Профиль сохранён. Не удалось записать фото в браузере';
-  const reviewPhoto=route==='profile'&&!created&&!!ownerId&&user.id===ownerId;
-  return {warning,reviewPhoto};
-}

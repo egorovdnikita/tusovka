@@ -75,17 +75,20 @@ denied(400,'school',fn()=>$a->verify(array_diff_key($save,['school'=>true]),$tok
 foreach (['all',null,'unknown','center',1,false] as $bad)
     denied(400,'school',fn()=>$a->verify(['school'=>$bad]+$save,$token));
 denied(400,'emoji',fn()=>$call('/auth-api/verify',['emoji'=>'abc']+$save,$token));
-denied(409,'changed',fn()=>$call('/auth-api/verify',$save+['syncPhoto'=>false,'photoRevision'=>3],$token));
+denied(400,'format',fn()=>$call('/auth-api/verify',$save+['syncPhoto'=>false,'photoRevision'=>3],$token));
 check($a->current($token)['user']===$owner['user']&&$a->current($other['token'])['user']===$other['user']);
 $photo='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
 $withPhoto=$save+['syncPhoto'=>true,'photoRevision'=>0,'profilePhoto'=>$photo,'photoPrivacy'=>Accounts::PRIVACY];
-denied(422,'consent',fn()=>$call('/auth-api/verify',$withPhoto+['avatarConsent'=>Accounts::PRIVACY],$token));
-$saved=$call('/auth-api/verify',$withPhoto+['avatarConsent'=>Accounts::AVATAR],$token);
+denied(400,'format',fn()=>$a->verify($withPhoto,$token));
+denied(413,'format',fn()=>$call('/auth-api/verify',$withPhoto,$token));
+foreach([['blue','😃😃'],['red','text'],['#fff',''],['sky','abc']] as [$color,$face])
+    denied(400,'emoji',fn()=>$call('/auth-api/verify',$save+['avatarColor'=>$color,'statusEmoji'=>$face],$token));
+$saved=$call('/auth-api/verify',$save+['avatarColor'=>'berry','statusEmoji'=>'🍊'],$token);
 check(array_keys($saved)===['user','expires']&&$saved['expires']===$owner['expires']);
 check($saved['user']['id']===$who&&$saved['user']['name']===$details['name']&&$saved['user']['emoji']===$details['emoji']);
 check($saved['user']['school']==='agatu');
-check($saved['user']['photo']===$photo&&$saved['user']['photoRevision']===1&&$saved['user']['moderator']);
-check($saved['user']['publicPhoto']===true&&$saved['user']['avatarConsent']===Accounts::AVATAR);
+check($saved['user']['statusEmoji']==='🍊'&&$saved['user']['avatarColor']==='berry'&&$saved['user']['moderator']);
+check(!isset($saved['user']['photo']));
 check($a->current($token)===$saved&&$a->current($elsewhere['token'])['user']===$saved['user']);
 check($a->current($other['token'])['user']===$other['user']);
 denied(410,'expired',fn()=>$call('/auth-api/verify',$save,$token));
@@ -102,9 +105,9 @@ denied(409,'school',fn()=>$call('/board.php',['district'=>'center','community'=>
 check(count($call('/board.php',['op'=>'list']))===1);
 $new=$call('/board.php',['community'=>'agatu']+$nextDraft,$token);
 check($new['community']==='agatu'&&$new['id']!==$original['id']);
-// Никакая правка, в том числе удаление фото, не выполняется напрямую.
+// Смена оформления тоже требует подтверждения.
 $advance();
-$off=['syncPhoto'=>false,'photoRevision'=>1];
+$off=['avatarColor'=>'','statusEmoji'=>''];
 foreach ([$off,['school'=>'svfu'],['name'=>'Другой'],['emoji'=>'🐱']] as $change)
     denied(403,'verificationRequired',fn()=>$call('/auth-api/profile',['id'=>$who]+$change+$details,$token));
 check($a->current($token)===$saved);
@@ -114,9 +117,7 @@ $photoRequest=$call('/auth-api/start',$start,$token);
 $clear=['id'=>$photoRequest['id'],'code'=>end($outbox)['code']]+$edit+$details+$off;
 $photoOnly=$call('/auth-api/verify',$clear,$token);
 denied(410,'expired',fn()=>$call('/auth-api/verify',$clear,$token));
-check(!isset($photoOnly['user']['photo'])&&$photoOnly['user']['photoRevision']===2);
-check(empty($photoOnly['user']['publicPhoto'])&&!isset($photoOnly['user']['avatarConsent']));
-check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
+check($photoOnly['user']['statusEmoji']===''&&$photoOnly['user']['avatarColor']==='');
 $advance();
 $expired=$call('/auth-api/start',$start,$token);
 $old=['id'=>$expired['id'],'code'=>end($outbox)['code']]+$details+$edit;
@@ -148,4 +149,4 @@ denied(410,'expired',fn()=>$call('/auth-api/verify',$confirm,$otherToken));
 for ($i=0;$i<11;$i++) $a->limitRequests('/auth-api/profile',[],$otherToken,'192.0.2.5');
 denied(429,'slowDown',fn()=>$call('/auth-api/verify',$confirm,$otherToken));
 check($a->current($otherToken)['user']===$other['user']);
-echo "Правка профиля по коду, совпадение адреса и сессии, фото, откат, назначение и лимиты проверены\n";
+echo "Правка профиля по коду, совпадение адреса и сессии, цвет и статус, откат, назначение и лимиты проверены\n";

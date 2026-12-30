@@ -27,7 +27,6 @@
 .profile-form:has(#consent-agreement) .profile-fields{
   padding-bottom:calc(2 * var(--gap));
 }
-.profile-fields[data-saved=true]{padding-bottom:calc(3 * var(--type-body-l-line-height) + 2 * var(--gap) + var(--spacing-2xs))}
 .profile-form .product-button.primary-pill{padding-inline:var(--size-28) var(--spacing-m)}
 @supports (width:calc-size(max-content,round(up,size,2px))){
   :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button{width:calc-size(max-content,round(up,size,2px))}
@@ -73,19 +72,19 @@
 
 @property --field-fill{syntax:"<color>";inherits:false;initial-value:transparent}
 /* Подложка Surface и нейтральный интерактивный слой управляются независимо. */
-:is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button){
+:is(.float-field,.quick-title,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button){
   --field-fill:transparent;
   background:linear-gradient(var(--field-fill),var(--field-fill)),var(--form-control-fill,var(--surface));
   color:var(--main);
 }
 @media(hover:hover){
   :is(.float-field,.quick-title,.emoji-input):hover:not(:has(:disabled:only-child,[readonly])),
-  :is(.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):hover:not(:disabled,[aria-pressed=true]){
+  :is(.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):hover:not(:disabled,[aria-pressed=true]){
     --field-fill:var(--control-appearance-neutral-fill-hover);
   }
 }
 :is(.float-field,.quick-title,.emoji-input):active:not(:has([readonly])),
-:is(.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):active:not(:disabled,[aria-pressed=true]){
+:is(.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):active:not(:disabled,[aria-pressed=true]){
   --field-fill:var(--control-appearance-neutral-fill-active);
 }
 :is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within{
@@ -158,35 +157,16 @@
   display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);
   margin-bottom:calc(var(--spacing-m) - var(--gap));
 }
-.avatar-audience{font:var(--small);color:var(--muted);text-align:center;text-wrap:balance}
-.photo-permission>img{display:block;width:var(--control-height);height:var(--control-height);border-radius:50%;object-fit:cover;align-self:center}
-.photo-permission .sheet-copy a,.avatar-audience a{color:var(--main);text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .avatar-editor .face-strip{margin-top:calc(var(--spacing-m) - var(--spacing-xs))}
-.avatar-controls,.upload{
+.avatar-controls{
   position:relative;align-self:center;flex:none;
   width:calc(2 * var(--size-64));height:calc(2 * var(--size-64));
 }
-.emoji-trigger,.choose-photo{
+.emoji-trigger{
   display:grid;place-items:center;width:100%;height:100%;border:0;padding:0;
   border-radius:var(--rounding-full);cursor:pointer;
 }
 .emoji-trigger{background:transparent}
-.avatar-remove,.remove-photo,.quick-photo>button{
-  position:absolute;top:0;right:0;display:grid;place-items:center;border:0;padding:0;
-  width:var(--size-3xs);height:var(--size-3xs);
-  background:var(--surface-achromatic-dark-fill-solid);
-  color:var(--surface-achromatic-dark-content-strong);border-radius:var(--rounding-full);
-  cursor:pointer;
-}
-.avatar-controls:has(.avatar-remove) .person-avatar img,.upload[data-picture=true] .choose-photo,.quick-photo img{
-  --hole:calc(var(--size-3xs) / 2);
-  --remove-mask:radial-gradient(circle at calc(100% - var(--hole)) var(--remove-y,var(--hole)),transparent calc(var(--hole) + var(--spacing-min)),currentColor calc(var(--hole) + var(--spacing-min) + 1px));
-  mask-image:var(--remove-mask);
-}
-.avatar-controls:has(.avatar-remove) .person-avatar img{
-  mask-image:var(--badge-mask),var(--remove-mask);
-  mask-composite:intersect;
-}
 .face-strip,.face-options,.emoji-categories,.emoji-tones{display:flex;align-items:center;gap:var(--gap);width:100%;min-width:0}
 .face-options,.emoji-categories,.emoji-tones{overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
 .face-options{padding-right:var(--size-xl)}
@@ -234,7 +214,7 @@
 .emoji-tones{justify-content:center}
 .emoji-grid:focus-visible{outline-offset:-2px}
 @media(hover:hover){
-  :is(.emoji-trigger,.avatar-remove,.remove-photo,.quick-photo>button):enabled:hover{filter:brightness(.92)}
+  .emoji-trigger:enabled:hover{filter:brightness(.92)}
   .round-check input:enabled:not(:checked):hover{border-color:var(--main)}
   .quick-row button:enabled:not(.send-title):hover,.schedule-chip:hover{background:var(--control-appearance-neutral-fill-hover)}
   :is(.quick-row .send-title,.emoji-input button):enabled:hover{background:color-mix(in srgb,var(--primary) 92%,var(--contrast))}
@@ -333,21 +313,12 @@
 }
 .quick-row button:disabled{color:var(--control-appearance-disabled-content);cursor:default}
 .quick-row input[name=title],.quick-row input[name=place]{flex:1 1 auto;height:var(--size-xl)}
+.quick-row>input:first-child{padding-inline-start:calc(var(--spacing-s) - var(--entry-inset))}
 .quick-row>.send-title{margin-inline-start:var(--gap)}
-.quick-title:has(.quick-photo){padding-block:var(--entry-inset);border-radius:var(--rounding-2xl)}
-.quick-photo{
-  position:relative;width:var(--size-max);height:var(--size-max);
-}
-.quick-photo>button{top:calc(-1 * var(--spacing-min))}
-.quick-photo img{--remove-y:calc(var(--hole) - var(--spacing-min));display:block;width:100%;height:100%;object-fit:cover;border-radius:var(--rounding-l)}
 #form fieldset,.draft-conflict{
   width:100%;min-width:0;padding:0;margin:0;border:0;
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);
 }
-.upload .choose-photo{border-radius:var(--rounding-3xl);overflow:hidden}
-.upload[data-picture=false] .choose-photo{border:1px dashed var(--surface-base-border-default)}
-.upload img{display:block;width:100%;height:100%;object-fit:cover;min-width:0;min-height:0}
-.upload .choose-photo:has(img){grid-template-columns:100%;grid-template-rows:100%}
 #form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
 #form .schedule-control :is(label,.schedule-value){left:var(--spacing-s);right:var(--spacing-s)}
 #form .schedule-control .schedule-value{
@@ -372,9 +343,7 @@
 }
 .creation-fields{gap:var(--spacing-m);padding-bottom:var(--spacing-m)}
 /* Фото и поля составляют один блок. Соседние группы отделены от него на 24. */
-#form .creation-fields>.upload+fieldset{margin-top:calc(var(--gap) - var(--spacing-m))}
 /* В состоянии подключения над блоком фото остаётся дополнительный отступ. */
-.creation-fields:has(.telegram-summary>button)>.upload{margin-block-start:var(--spacing-10)}
 .creation-fields>.choice-rail{margin-inline:calc(-1 * var(--inset))}
 .choice-row .place-mark{--mark-size:var(--size-20)}
 .place-summary>svg,.location-options button>svg{flex:none}
@@ -497,7 +466,7 @@
 }
 /* Появляются только новые элементы шага. Поле с клавиатурой остаётся на месте. */
 @media(prefers-reduced-motion:no-preference){
-  :is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button){
+  :is(.float-field,.quick-title,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button){
     transition:--field-fill 130ms ease-out,background-color 130ms ease-out,outline-color 130ms ease-out;
   }
   @keyframes form-reveal{
@@ -505,7 +474,7 @@
     to{opacity:1;translate:0 0}
   }
   :is(.creation-fields fieldset>.float-field,.creation-fields .pair,
-    .schedule-row,.quick-photo,.send-title,.draft-conflict,.round-check){
+    .schedule-row,.send-title,.draft-conflict,.round-check){
     animation:form-reveal .18s var(--motion-out);
   }
   .float-field .field-body label{transition:margin-top .15s ease-out,font-size .15s ease-out,line-height .15s ease-out}
@@ -516,3 +485,13 @@
   .round-check>span{display:none}
   .code-digit[data-focus=true],:is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within{outline:2px solid Highlight}
 }
+
+.avatar-palette,.avatar-status{display:flex;justify-content:center;align-items:center;gap:var(--spacing-2xs);max-width:100%;flex-wrap:wrap}
+.avatar-palette{margin-block:var(--gap);gap:var(--spacing-4xs)}
+.avatar-palette button,.avatar-status>button[aria-label]{display:grid;place-items:center;width:clamp(32px,10vw,44px);height:var(--size-44);border-radius:50%;position:relative;isolation:isolate;font:var(--small)}
+.avatar-palette button:before{content:"";position:absolute;inset:auto;width:calc(100% - 8px);aspect-ratio:1;background:var(--avatar-color);border-radius:inherit;z-index:-1}
+.avatar-palette button[aria-pressed=true]:before{outline:2px solid var(--main);outline-offset:2px}
+@media(prefers-color-scheme:dark){.avatar-palette button:before{background:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}}
+.publish-alias{display:flex;gap:var(--spacing-xs);align-items:center;margin:0;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
+.publish-alias strong,.publish-alias a{color:var(--main)}
+.publish-alias a{text-decoration:underline}

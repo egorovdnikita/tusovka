@@ -207,7 +207,7 @@ const withPhoto={...first,participants:[{...members[0],photoKey,avatarMeeting:'o
 const limited=participantPage(null,withPhoto);
 for(const field of ['photo','avatarMeeting','photoKey'])assert.ok(!(field in limited.members[0]));
 const allowed=participantPage(null,{...withPhoto,participantPhotos:true});
-assert.equal(allowed.members[0].photoKey,photoKey);
+assert.ok(!('photoKey' in allowed.members[0]));
 assert.ok(!('avatarMeeting' in allowed.members[0]));
 assert.equal(participantPage(allowed,withPhoto),null);
 assert.equal(participantPage(limited,{...withPhoto,participantPhotos:true}),null);
@@ -287,13 +287,8 @@ try{
   assert.deepEqual(participantPage(page,await api.participants(id,page.next)),last);
   assert.deepEqual(calls.at(-1),{op:'participants',id,cursor:30});
   response=item;
-  response={jpeg:'/9j/2Q=='};
-  const preview=await api.participantAvatar({id,photoKey});
-  assert.equal(preview.type,'image/jpeg');
-  assert.deepEqual([...new Uint8Array(await preview.arrayBuffer())],[255,216,255,217]);
-  assert.deepEqual(calls.at(-1),{op:'participantAvatar',id,photoKey});
-  response={pixels:'legacy'};
-  await assert.rejects(api.participantAvatar({id,photoKey}));
+  assert.equal(api.participantAvatar,undefined);
+  assert.equal(api.cover,undefined);
   response=item;
   await api.publicProfile(publicId);
   assert.deepEqual(calls.at(-1),{op:'publicProfile',publicId});
@@ -303,11 +298,9 @@ try{
   const data={title:item.title,place:item.place,date:item.date,time:item.time,listed:true,theme:item.theme,
     community:'svfu',district:'october'};
   const image='data:image/bmp;base64,'+'a'.repeat(72)+'testpixels';
-  await assert.rejects(api.save({...data,image},ticket),/обложку/);
-  await assert.rejects(api.save({...data,image},{...ticket,approvedCover:image+'changed'}),/обложку/);
-  await api.save({...data,image},{...ticket,approvedCover:image});
-  assert.equal(calls.at(-1).coverConsent,'__CONTACTS_AGREEMENT__');
-  assert.equal(calls.at(-1).pixels,'testpixels');
+  const signature={name:'Лис',emoji:'🦊',avatarColor:'mint',statusEmoji:'🌿'};
+  await api.save({...data,image,author:{...signature,photoRevision:2,publicId}},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature});
   await api.save({...data,contact:'private@example.com'},ticket);
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
   await api.save({...data,district:null},ticket);

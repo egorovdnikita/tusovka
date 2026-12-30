@@ -1,7 +1,6 @@
 import {telegramErrors} from './contact-fields.mjs';
 import {useEffect,useRef,useState} from '../vendor/ui.js';
 import {pendingChallenge,supportedEmail} from './email-address.js';
-import {photoStorageFeedback} from './identity.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
@@ -17,7 +16,6 @@ const messages={
   address:'Укажи почту этого профиля',
   consent:'Условия изменились',
   emoji:'Выбери один эмодзи',
-  image:'Фото не сохранилось',
   name:'Укажи псевдоним до 40 символов',
   code:'Код не подошёл',
   limit:'Лимит писем исчерпан',
@@ -41,16 +39,11 @@ async function request(route,data={}){
   }
 }
 const photoKey=id=>'tusovki.live.photo.'+id;
-function withPhoto(user){
+function sessionProfile(user){
   if(!user)return null;
-  if(user.syncedPhoto)return user;
-  try{
-    const raw=localStorage.getItem(photoKey(user.id));
-    // Прежнее локальное фото доступно только владельцу. Локальный флаг видимости устарел.
-    const saved=raw?.startsWith('data:')?{photo:raw}:JSON.parse(raw||'null');
-    if(!saved||(saved.revision??0)!==(user.photoRevision??0))return user;
-    return {...user,photo:saved.photo,publicPhoto:false};
-  }catch{return user;}
+  try{localStorage.removeItem(photoKey(user.id));}catch{}
+  const {photo,photoKey:legacyKey,...profile}=user;
+  return profile;
 }
 
 export function useEmail(){
@@ -62,7 +55,7 @@ export function useEmail(){
     try{
       const data=await request('session');
       if(version===generation.current){
-        const user=withPhoto(data.user);
+        const user=sessionProfile(data.user);
         setState(previous=>({...data,user,ownerEmail:data.ownerEmail||
           (previous.user?.id===user?.id&&previous.expires===data.expires?previous.ownerEmail:undefined)}));
       }
@@ -110,7 +103,7 @@ export function useEmail(){
     setState(previous=>previous.user?.id===profileId?{...previous,ownerEmail:data.ownerEmail}:previous);
     channel.current?.postMessage('refresh');
   }
-  async function change(route,data,photo,verifiedAddress){
+  async function change(route,data,verifiedAddress){
     let next;
     try{next=await request(route,data);}
     catch(error){
@@ -144,17 +137,7 @@ export function useEmail(){
       next.telegramAvailable=check.telegramAvailable;
       next.contacts=check.contacts;
     }
-    let feedback={warning:'',reviewPhoto:false};
-    if(next.user&&photo!==undefined&&(editing||route==='profile'||next.created)){
-      try{
-        if(photo&&!next.user.syncedPhoto)localStorage.setItem(photoKey(next.user.id),
-          JSON.stringify({photo,revision:next.user.photoRevision??0}));
-        else localStorage.removeItem(photoKey(next.user.id));
-      }catch{
-        feedback=photoStorageFeedback({user:next.user,photo,route,created:next.created,ownerId:data.id});
-      }
-    }
-    const user=withPhoto(next.user);
+    const user=sessionProfile(next.user);
     // В базе хранится только контрольное значение почты. Адрес показываем самому
     // владельцу в рамках этого входа и никогда не передаём в открытую карточку.
     setState(previous=>({...next,user,
@@ -163,7 +146,7 @@ export function useEmail(){
       ownerEmail:next.ownerEmail||(route==='verify'&&user?verifiedAddress:
         route==='profile'&&user&&previous.user?.id===user.id?previous.ownerEmail:undefined)}));
     channel.current?.postMessage('refresh');
-    return {...feedback,user,created:!!next.created,pending:!!next.expires&&!next.user};
+    return {warning:'',user,created:!!next.created,pending:!!next.expires&&!next.user};
   }
   async function start(data){
     if(!supportedEmail(data.email)){

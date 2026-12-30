@@ -40,7 +40,7 @@ const colleges=[
 
 function section(name,rows){
   return rows.map(([id,short,about,address,aliases=[]])=>({
-    id,name:short,about,address,aliases,section:name,mark:id==='law'?'svfu':id
+    id,name:short,about,address,aliases,section:name
   }));
 }
 export const schools=[...section('Вузы',universities),...section('Колледжи',colleges)];

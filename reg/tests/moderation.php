@@ -26,7 +26,7 @@ $read=['op'=>'directions','id'=>$m,'profileId'=>$mod['user']['id']];
 denied(403,fn()=>$call($read,$mod));
 check(!preg_match('/entrance|floor|room/',json_encode($rows)));
 check($call(['profileId'=>$owner['user']['id']]+$read,$owner)===['entrance'=>'','floor'=>'','room'=>'room-only']);
-check($rows[0]['photo']&&!isset($rows[0]['avatar'])&&!preg_match('/first|second|member_id|email|moderator|token/',json_encode($rows)));
+check(!$rows[0]['photo']&&!isset($rows[0]['avatar'])&&!preg_match('/first|second|member_id|email|moderator|token/',json_encode($rows)));
 $decision=fn($row,$action)=>['op'=>'decide','reportId'=>$row['id'],'meeting'=>$row['meeting'],
     'decision'=>$action,'basis'=>['keep'=>'valid','hide'=>'rules','underage'=>'minor','closed'=>'ended'][$action]??null,'created'=>$row['created'],'profileId'=>$mod['user']['id']];
 $keep=$decision($rows[0],'keep');

@@ -1,4 +1,4 @@
-import {Glyph} from './person.jsx';
+import {Avatar,Glyph} from './person.jsx';
 import {enabled as emailEnabled} from './email.jsx';
 import {ActionBar,Button,Notification} from './product.jsx';
 import {FilterBar} from './feed.jsx';
@@ -10,9 +10,7 @@ import {telegramErrors} from './contact-fields.mjs';
 import {createElement, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
 import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
-import {BottomSheet} from './sheets.jsx';
-import {compact,FloatingField} from './ui.jsx';
-import {MeetingPhotoInput} from './meeting-photo-input.jsx';
+import {FloatingField} from './ui.jsx';
 import {EntryRow} from './create-button.jsx';
 import {AddressPage,PlaceSummary} from './location-picker.jsx';
 import {normalizePoint,normalizeDirections} from './point.mjs';
@@ -43,7 +41,8 @@ function formWarning(reason){
   if(Object.hasOwn(telegramErrors,reason))return {emoji:'📲',message:telegramErrors[reason]};
   if(reason==='consent')return {emoji:'📄',message:'Условия изменились. Обнови страницу.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
-  if(reason==='changed')return {emoji:'📷',message:'Аватар изменился. Проверь профиль и повтори публикацию.'};
+  if(reason==='alias')return {emoji:'👤',message:'Убери контакты и личные данные из псевдонима в профиле.'};
+  if(reason==='changed')return {emoji:'👤',message:'Подпись изменилась. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};
 }
@@ -53,8 +52,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   const review=stage==='review';
   const draftOnly=!emailEnabled;
   const submitLabel=draftOnly?'Сохранить черновик':
-    account.contactsEnabled&&!account.user?'Войти и продолжить':'Опубликовать';
-  const [pendingPhoto,setPendingPhoto]=useState(false);
+    !account.user?'Войти и продолжить':'Опубликовать';
   const list=useRef();
   const [title,setTitle]=useState(seed.title||'');
   const manual=useRef(new Set(seed.draftId?['date','time','place']:[]));
@@ -64,8 +62,6 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   }));
   const placeName=address.place;
   const onAddress=!!editorPage;
-  const [reviewCover,setReviewCover]=useState(null);
-  const [photo,setPhoto]=useState(seed.image||'');
   // При быстром вводе theme — первая подсказка, её можно пересчитать при правке заголовка.
   const [category,setCategory]=useState(seed.draftId?seed.theme:undefined);
   const theme=selectedTheme(title,category);
@@ -75,7 +71,6 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   const [conflict,setConflict]=useState(seed.conflict);
   const contacts=useContactFields(account,{meeting:true,disabled:busy,onChange:()=>setError(null),
     visible:review&&!conflict&&!draftOnly&&!!account.user?.school});
-  const fileInput = useRef(),fromEntry=useRef(false);
   const [date,setDate]=useState(seed.date||'');
   const [time,setTime]=useState(seed.time||'');
   const ready=canAdvance(stage,{title,place:placeName,date,time});
@@ -84,7 +79,6 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     backRef.current=canGoBack?()=>{
       if(busy||conflict)return;
       setError(null);
-      setPendingPhoto(false);
       setStage(review?'schedule':'title');
     }:null;
     return ()=>{backRef.current=null;};
@@ -101,12 +95,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     manual.current.add('place');
     setAddress(value);
     setError(null);
-    setPendingPhoto(false);
     if(!review)setStage('schedule');
     history.back();
-  }
-  function clearPhoto(){
-    setPhoto('');setPendingPhoto(false);setError(null);
   }
   function submit(event){
     event.preventDefault();
@@ -123,12 +113,10 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     }
     if(stage==='place'){openEditorPage('address');return;}
     if(review){
-      if(!event.nativeEvent.submitter||reviewCover||!contacts.ready)return;
-      if(photo&&!draftOnly&&account.user?.school)setReviewCover({photo,owner:account.user.id});
-      else create();
+      if(!event.nativeEvent.submitter||!contacts.ready)return;
+      create();
       return;
     }
-    setPendingPhoto(false);
     setError(null);
     setStage(stage==='title'?(manual.current.has('place')?'schedule':'place'):'review');
   }
@@ -148,13 +136,13 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     if(free('date'))setDate(found.date||'');
     if(free('place'))setAddress(prev=>({...prev,place:found.place||''}));
   }
-  async function create(approvedCover) {
+  async function create() {
     if(!contacts.ready)return;
     setBusy(true);
     setError(null);
     try {
-      const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim(),image:photo});
-      await publish({...details,theme,point:address.point,...address.directions},contacts.payload,false,approvedCover);
+      const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim()});
+      await publish({...details,theme,point:address.point,...address.directions},contacts.payload);
     } catch(error) {
       if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
       if(error.code==='consent')contacts.revoke();
@@ -170,23 +158,9 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   </div>;
   if(onAddress)return <AddressPage key="address" value={address} page={editorPage} open={openEditorPage}
     hidden={hidden} save={saveAddress}/>;
-  const attached=!!photo&&!pendingPhoto;
   return <form id="form" data-stage={stage} aria-busy={busy} hidden={hidden} ref={formRef}
     noValidate onSubmit={submit} onKeyDown={onKeyDown} onInput={()=>setError(null)}>
-    <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
-      setError={message=>setError(message?{message,emoji:'📷'}:null)}
-      onPhoto={image=>{setPhoto(image);setPendingPhoto(fromEntry.current);}}/>
     <div className="creation-fields form-scroll" ref={list}>
-      <div className="upload" data-picture={attached}>
-        <button type="button" className="choose-photo" disabled={busy||!!conflict}
-          aria-label={attached?'Заменить фото':'Добавить фото'} onClick={()=>{fromEntry.current=false;fileInput.current.click();}}>
-          {attached?<img src={photo} alt="Предпросмотр фото"/>:<Glyph name="add" size={24}/>}
-        </button>
-        {attached&&<button type="button" className="remove-photo" aria-label="Убрать фото"
-          disabled={busy||!!conflict} onClick={clearPhoto}>
-          <Glyph name="close" size={16}/>
-        </button>}
-      </div>
       {stage!=='title'&&<fieldset disabled={busy||!!conflict}>
         <FloatingField name="title" label="Что будем делать?" required maxLength={90} enterKeyHint="next"
           value={title} onChange={e=>suggest(e.target.value)}/>
@@ -195,6 +169,12 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
       </fieldset>}
       {stage!=='title'&&!conflict&&<FilterBar topic={theme} setTopic={value=>{setCategory(value);setError(null);}} disabled={busy}/>}
       {contacts.fields}
+      {review&&!conflict&&account.user?.school&&<p className="publish-alias">
+        <Avatar person={account.user}/>
+        <span><strong>{account.user.name}</strong> · Видно всем<br/>
+          Используй псевдоним без личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
+        </span>
+      </p>}
     </div>
     {(stage!=='place'||error)&&<ActionBar className={'form-actions create-actions'+(review?'':' creation-entry')}>
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
@@ -203,9 +183,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           onClick={()=>window.open('/#meeting-'+encodeURIComponent(conflict.id),'_blank','noopener,noreferrer')}>Открыть публикацию</Button>
         <Button fullWidth family="neutral" disabled={busy} onClick={discardConflict}>Отменить правки</Button>
       </div>}
-      {!review&&stage!=='place'&&<EntryRow busy={busy} ready={ready} photo={pendingPhoto?photo:''} attached={attached} removePhoto={clearPhoto}
-        nextLabel={stage==='title'?'Продолжить':'Проверить встречу'}
-        choosePhoto={()=>{fromEntry.current=true;fileInput.current.click();}}>
+      {!review&&stage!=='place'&&<EntryRow busy={busy} ready={ready}
+        nextLabel={stage==='title'?'Продолжить':'Проверить встречу'}>
         {stage==='title'?<input name="title" id="event-title" value={title} onChange={e=>suggest(e.target.value)}
           required maxLength={90} enterKeyHint="next" aria-label="Что будем делать?" placeholder="Что будем делать?"/>:
           schedule}
@@ -214,26 +193,5 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         {submitLabel}
       </Button>}
     </ActionBar>}
-    {reviewCover&&review&&reviewCover.photo===photo&&account.user?.id===reviewCover.owner&&!hidden&&
-      <BottomSheet label="Опубликовать обложку?" close={()=>setReviewCover(null)} centered={!compact.matches}>
-        {(_,exit)=><section className="action-sheet photo-permission">
-          <img src={photo} alt="Обложка встречи"/>
-          <div className="sheet-copy">
-            <h2>Опубликовать обложку?</h2>
-            <p>Обложку увидят все, даже без входа. Её можно переслать вместе с приглашением.</p>
-            <p>Подтверждаю, что у меня есть права на публикацию и пересылку снимка. На нём нет узнаваемых людей и личных данных. <a href="/requisites.html#cover" target="_blank" rel="noopener noreferrer">Правила</a></p>
-          </div>
-          <div className="sheet-actions">
-            <Button type="button" fullWidth onClick={()=>exit(()=>{
-              setReviewCover(null);
-              create(reviewCover.photo);
-            })}>Подтверждаю и публикую</Button>
-            <Button type="button" family="neutral" fullWidth onClick={()=>exit(()=>{
-              setReviewCover(null);
-              clearPhoto();
-            })}>Убрать обложку</Button>
-          </div>
-        </section>}
-      </BottomSheet>}
   </form>;
 }

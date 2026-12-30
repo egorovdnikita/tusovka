@@ -3,7 +3,6 @@ import {publicIssue} from './public-fields.mjs';
 import {creationWarning} from './meeting-form.mjs';
 import {Button,Notification} from './product.jsx';
 import {Glyph} from './person.jsx';
-import {MeetingPhotoInput} from './meeting-photo-input.jsx';
 
 // Обе фазы занимают одну строку. Меняем ширину оболочки, не растягивая текст
 // и не откладывая фокус до завершения анимации клавиатуры.
@@ -51,34 +50,14 @@ export function CreateButton({newDraft,resume,label='Создать'}){
   </div>;
 }
 
-export function EntryRow({photo,attached,removePhoto,choosePhoto,busy,ready,nextLabel,children}){
-  const row=useRef();
-  useLayoutEffect(()=>{
-    if(!ready||!photo)return;
-    const input=row.current.querySelector('input[name=title],input[name=place]');
-    // Системный выбор фото снимает фокус и может прокрутить текст в начало.
-    // Не перехватываем фокус и не сдвигаем введённую пользователем каретку.
-    if(input&&(input!==document.activeElement||input.selectionStart===input.value.length)){
-      input.scrollLeft=input.scrollWidth;
-    }
-  },[photo,ready]);
+export function EntryRow({busy,ready,nextLabel,children}){
   function advance(event){
     if(event.key!=='Enter'||event.nativeEvent.isComposing||event.target.type!=='text')return;
     event.preventDefault();
     if(ready&&!busy&&!event.repeat)event.target.form.requestSubmit();
   }
   return <div className="quick-title" onKeyDown={advance}>
-    {photo&&<div className="quick-photo">
-      <img src={photo} alt="Фото встречи"/>
-      <button type="button" disabled={busy} aria-label="Убрать фото" onClick={removePhoto}>
-        <Glyph name="close" size={16}/>
-      </button>
-    </div>}
-    <div className="quick-row" ref={row}>
-      <button type="button" aria-label={photo||attached?'Заменить фото':'Добавить фото'}
-        disabled={busy||!choosePhoto} onClick={choosePhoto}>
-        <Glyph name="add" size={24}/>
-      </button>
+    <div className="quick-row">
       {children}
       {ready&&<button type="submit" className="send-title" disabled={busy} aria-label={nextLabel}>
         <Glyph name="arrow-right" size={24}/>
@@ -88,8 +67,8 @@ export function EntryRow({photo,attached,removePhoto,choosePhoto,busy,ready,next
 }
 
 function QuickTitle({newDraft,cancel}){
-  const root=useRef(),fileInput=useRef(),titleInput=useRef();
-  const [title,setTitle]=useState(''),[photo,setPhoto]=useState('');
+  const root=useRef(),titleInput=useRef();
+  const [title,setTitle]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState(null);
   useLayoutEffect(()=>{titleInput.current.focus({preventScroll:true});},[]);
   useEffect(()=>{
@@ -109,20 +88,15 @@ function QuickTitle({newDraft,cancel}){
       titleInput.current.focus({preventScroll:true});
       return;
     }
-    newDraft(value,photo);
+    newDraft(value);
   }} onKeyDown={event=>{
     if(event.key!=='Escape')return;
     event.stopPropagation();
     cancel();
     requestAnimationFrame(()=>document.getElementById('create')?.focus({preventScroll:true}));
   }}>
-    <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
-      setError={message=>setError(message?{message,emoji:'📷'}:null)} onPhoto={setPhoto}/>
     {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
-    <EntryRow {...{photo,busy}} ready={!!value} nextLabel="Продолжить создание встречи"
-      choosePhoto={()=>fileInput.current.click()} removePhoto={()=>{
-        setPhoto('');setError(null);titleInput.current.focus({preventScroll:true});
-      }}>
+    <EntryRow busy={busy} ready={!!value} nextLabel="Продолжить создание встречи">
       <input ref={titleInput} name="title" maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
         enterKeyHint="next" value={title} onChange={event=>{setError(null);setTitle(event.target.value);}}/>
     </EntryRow>

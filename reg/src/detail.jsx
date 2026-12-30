@@ -2,7 +2,6 @@ import {createElement,Fragment,useState,useEffect,useRef} from '../vendor/ui.js'
 import {CheckMark,Glyph} from './person.jsx';
 import {Button,ActionBar} from './product.jsx';
 import {CategoryIcon} from './ui.jsx';
-import {Cover} from './cards.jsx';
 import {ParticipantList} from './participants.jsx';
 import {meetingMapLink} from './event-model.mjs';
 import {ended} from './experience.mjs';
@@ -81,7 +80,6 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
   },[past]);
   return <section id="detail" aria-labelledby="event-title">
     <div className="event-body">
-      {item.photo&&<Cover item={item}/>}
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>

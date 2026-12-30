@@ -41,9 +41,9 @@ export function remainingTime(seconds){
 }
 
 // Первое «Знакомство» уже связано с подтверждённой почтой через pendingId.
-export function profileNeedsCode(original,name,emoji,school=original?.school,photoEdit=false){
+export function profileNeedsCode(original,name,emoji,school=original?.school,appearanceEdit=false){
   return !!original&&(original.name!==name.trim().replace(/\s+/gu,' ')||original.emoji!==emoji||
-    (original.school||'')!==(school||'')||photoEdit);
+    (original.school||'')!==(school||'')||appearanceEdit);
 }
 
 // Код входа нельзя повторно использовать для редактирования, и наоборот.

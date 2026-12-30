@@ -1,12 +1,13 @@
 import {createElement, useLayoutEffect, useState, useRef} from '../vendor/ui.js';
 import {Button} from './product.jsx';
 import {compact} from './ui.jsx';
-import {Avatar,Glyph} from './person.jsx';
+import {Avatar,Glyph,palette,avatarStyle} from './person.jsx';
 import {validEmoji} from './identity.js';
 import {BottomSheet} from './sheets.jsx';
 import {emojiGroups,quickEmojis,tones} from './emoji-groups.js';
 
-function EmojiSheet({emoji,select,close}){
+function EmojiSheet({emoji,select,close,status}){
+  const title=status?'Выбрать статус':'Выбрать эмодзи';
   const [value,setValue]=useState('');
   const custom=value.trim();
   const [group,setGroup]=useState(()=>emojiGroups.find(section=>section.variants.some(row=>row.includes(emoji)))||emojiGroups[0]);
@@ -30,10 +31,10 @@ function EmojiSheet({emoji,select,close}){
     list.children[next]?.focus();
   }
   const invalid=!!custom&&!validEmoji(custom);
-  return <BottomSheet label="Выбрать эмодзи" centered={!compact.matches} close={close}>{hide=>
+  return <BottomSheet label={title} centered={!compact.matches} close={close}>{hide=>
     <section className="emoji-picker">
       <div className="emoji-illustration" aria-hidden="true">😊</div>
-      <h2 id="emoji-title" aria-live="polite">{invalid?'Выбери один эмодзи':'Выбрать эмодзи'}</h2>
+      <h2 id="emoji-title" aria-live="polite">{invalid?'Выбери один эмодзи':title}</h2>
       <div className="emoji-input" data-error={invalid}>
         <input aria-label="Свой эмодзи" aria-invalid={invalid} aria-describedby="emoji-title" autoComplete="off" placeholder="Вставьте свой эмодзи" value={value}
           onChange={event=>setValue(event.target.value)} maxLength={64}
@@ -62,12 +63,12 @@ function EmojiSheet({emoji,select,close}){
   }</BottomSheet>;
 }
 
-export function AvatarEditor({emoji,photo,photoSelected,busy,setEmoji,removePhoto,choose}){
+export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmoji,setStatus}){
   const [open,setOpen]=useState(false);
-  const file=useRef(),strip=useRef(),trigger=useRef(),opener=useRef();
+  const strip=useRef(),trigger=useRef(),opener=useRef();
   function show(event){
     opener.current=event.currentTarget;
-    setOpen(true);
+    setOpen('face');
   }
   useLayoutEffect(()=>{
     if(!open&&!busy&&opener.current){
@@ -96,27 +97,30 @@ export function AvatarEditor({emoji,photo,photoSelected,busy,setEmoji,removePhot
   return <div className="avatar-editor">
     <div className="avatar-controls">
       <button type="button" className="emoji-trigger" ref={trigger} aria-label={'Выбрать эмодзи. Сейчас '+emoji}
-        aria-haspopup="dialog" aria-expanded={open} disabled={busy} onClick={show}>
-        <Avatar person={{emoji,photo}} large/>
+        aria-haspopup="dialog" aria-expanded={open==='face'} disabled={busy} onClick={show}>
+        <Avatar person={{emoji,avatarColor,statusEmoji}} large/>
       </button>
-      {photo&&<button type="button" className="avatar-remove" aria-label="Убрать фото" disabled={busy}
-        onClick={()=>{removePhoto();trigger.current.focus({preventScroll:true});}}><Glyph name="close" size={16}/></button>}
     </div>
-    <input ref={file} type="file" hidden disabled={busy} onCancel={()=>{opener.current=null;}} accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
-    <Button size="xs" className="soft-pill avatar-action" data-has-photo={!!photo} family="neutral" type="button" disabled={busy} startIcon={<Glyph name={photo?'pen':'add'} size={20}/>}
-      onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Изменить фото':'Добавить фото'}</Button>
-    {photo&&photoSelected&&<p className="avatar-audience">
-      Показ фото участникам разрешён.{' '}
-      <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
-    </p>}
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}
         onClick={()=>setEmoji(face)}>{face}</button>)}
       </div>
-      <button className="more-emoji" type="button" disabled={busy} aria-label="Все эмодзи" title="Все эмодзи" aria-expanded={open} aria-haspopup="dialog"
+      <button className="more-emoji" type="button" disabled={busy} aria-label="Все эмодзи" title="Все эмодзи" aria-expanded={open==='face'} aria-haspopup="dialog"
         onClick={show}><Glyph name="menu-dots" size={24}/></button>
     </div>
-    {open&&<EmojiSheet emoji={emoji} select={setEmoji} close={()=>setOpen(false)}/>}
+    <div className="avatar-palette" role="group" aria-label="Цвет фона">
+      {[['','Авто'],...palette].map(([id,label])=><button key={id} type="button" aria-label={label} title={label}
+        disabled={busy} aria-pressed={avatarColor===id} style={avatarStyle(id,emoji)}
+        onClick={()=>setColor(id)}>{!id?'А':avatarColor===id?<Glyph name="check"/>:null}</button>)}
+    </div>
+    <div className="avatar-status">
+      <Button type="button" size="xs" family="neutral" className="soft-pill" disabled={busy}
+        aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
+          opener.current=event.currentTarget;setOpen('status');
+        }}>{statusEmoji?'Статус '+statusEmoji:'Добавить статус'}</Button>
+      {statusEmoji&&<button type="button" disabled={busy} aria-label="Убрать статус" onClick={()=>setStatus('')}><Glyph name="close"/></button>}
+    </div>
+    {open&&<EmojiSheet status={open==='status'} emoji={open==='status'?statusEmoji:emoji} select={open==='status'?setStatus:setEmoji} close={()=>setOpen(false)}/>}
   </div>;
 }

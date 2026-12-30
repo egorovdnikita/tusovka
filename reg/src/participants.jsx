@@ -1,5 +1,5 @@
 import {createElement,useEffect,useRef,useState} from '../vendor/ui.js';
-import {Avatar,Author,Glyph,ParticipantPhoto} from './person.jsx';
+import {Avatar,Author,Glyph} from './person.jsx';
 import {ProfileMeetingList} from './cards.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Button,IconButton,ActionBar,EmptyState} from './product.jsx';
@@ -9,11 +9,9 @@ import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
-function ParticipantRow({person,photoMeeting,children}){
+function ParticipantRow({person,children}){
   return <li className="participant-row" data-self={person.mine||undefined}>
-    {photoMeeting&&person.photoKey
-      ?<ParticipantPhoto key={person.photoKey} id={photoMeeting} photoKey={person.photoKey} face={person.emoji}/>
-      :<Avatar person={{emoji:person.emoji}}/>}
+    <Avatar person={person}/>
     <Author person={person}/>
     {children}
   </li>;
@@ -55,7 +53,7 @@ export function ParticipantList({item,user,reload,past}){
       if(data.interest!==item.interest||data.liked!==item.liked||
         (item.interest>0&&eligible!==(data.participantPhotos===true)))reload?.();
       let result=participantPage(cursor==null?null:page,data);
-      // Обновляем и уже пролистанные страницы, чтобы не оставлять заменённые фото.
+      // Обновляем и уже пролистанные страницы, чтобы не оставлять прежние статусы.
       const depth=more?0:(current.current?.members.length||0);
       while(result?.photos&&result.next!=null&&result.members.length<depth){
         const next=await api.participants(item.id,result.next,task.signal);
@@ -116,7 +114,7 @@ export function ParticipantList({item,user,reload,past}){
       <h3 id="member-title">{participantTitle(page,error)}</h3>
     </div>
     {eligible&&page?.photos&&page.members.length>0&&<ul>{page.members.map(person=>
-      <ParticipantRow key={person.publicId} person={person} photoMeeting={eligible&&page.photos?item.id:null}>
+      <ParticipantRow key={person.publicId} person={person}>
         {organizer&&!past&&person.blockId&&(person.blocked?
           <Button size="xs" family="neutral" appearance="ghost" className="contact-restore"
             aria-haspopup="dialog" aria-label={'Вернуть доступ · '+person.name}

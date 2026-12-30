@@ -1,29 +1,9 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Avatar, Author, CheckMark} from './person.jsx';
-import {photoSource} from '../src/artwork.mjs';
 import {meetingAuthor} from './identity.js';
-import {useBoardImage} from './board-image.js';
 import {createElement, Fragment, createContext, useContext, useState, useRef, useLayoutEffect} from '../vendor/ui.js';
 import {timing, interestStats} from '../src/experience.mjs';
 import {when} from '../src/meetings.mjs';
-import {board} from './ui.jsx';
-
-function BoardCover({item}){
-  const {root,source,failed}=useBoardImage(item,'cover');
-  if(source===null)return null;
-  return <div className="cover" ref={root}>
-    {source&&<img src={source} alt="" onError={failed}/>}
-  </div>;
-}
-export function Cover({item}) {
-  const src=board?item.image:photoSource(item);
-  const [failed,setFailed]=useState(null);
-  if(board && item.photo)return <BoardCover key={item.id+":"+item.version} item={item}/>;
-  if(!src || failed===src)return null;
-  return <div className="cover">
-    <img src={src} alt="" onError={()=>setFailed(src)}/>
-  </div>;
-}
 function MeetingMeta({item}) {
   const now=Date.now(),label=timing(item,now),place=item.place||item.shortPlace;
   return <div className="event-meta">

@@ -207,21 +207,17 @@ img{max-width:100%}
 .choice-row,.face-options{mask-image:linear-gradient(to right,transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
 .menu-list,.emoji-grid{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
 
-/* Аватар. Отверстие под эмодзи вырезается непосредственно в фотографии. */
+/* Аватар. Статус без отдельной подложки. */
 .person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:var(--spacing-4xs);--offset:0px;
   display:inline-grid;place-items:center;position:relative;flex:none;width:var(--face);height:var(--face);border-radius:50%;font-size:var(--glyph);line-height:1;background:var(--avatar-color,transparent)}
 @media(prefers-color-scheme:dark){
   .person-avatar[data-face="🐙"]{--avatar-dark:#522937}
   .person-avatar:is([data-face="😀"],[data-face="🦊"],[data-face="🍊"],[data-face="🌻"]){--avatar-dark:#594014}
-  .person-avatar:not([data-photo]){background:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}
+  .person-avatar{background:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}
 }
 .profile-link .person-avatar{--face:var(--size-40);--glyph:var(--size-24);--offset:calc(-1 * var(--spacing-4xs))}
 .person-title .person-avatar{--face:var(--size-32);--glyph:var(--size-20);--badge:var(--size-12);--cut:var(--spacing-min)}
 .person-avatar.large-face{--face:calc(2 * var(--size-64));--glyph:var(--size-80);--badge:var(--size-40);--cut:var(--size-14);--offset:calc(-1 * var(--spacing-6))}
-.person-avatar img{--center:calc(100% - var(--badge) / 2 - var(--offset));
-  width:100%;height:100%;object-fit:cover;border-radius:50%;
-  --badge-mask:radial-gradient(circle at var(--center) var(--center),transparent calc(var(--badge) / 2 + var(--cut)),currentColor calc(var(--badge) / 2 + var(--cut) + 1px));
-  mask-image:var(--badge-mask)}
 .face-tag{position:absolute;display:grid;place-items:center;bottom:var(--offset);right:var(--offset);font-size:var(--badge);width:var(--badge);height:var(--badge)}
 .face-fallback{display:block}
 .author,.verified,.event-top,.attendance,.event-meta,.category{display:flex;align-items:center;min-width:0;gap:var(--spacing-4xs)}
@@ -233,19 +229,14 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 
 /* Каталог лент и фильтры. */
 .select-community{display:flex;align-items:center;gap:var(--spacing-4xs);padding-right:var(--spacing-2xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}
-.select-community>span:not(.place-mark){flex-grow:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+.select-community>span{flex-grow:1;min-width:0;overflow-wrap:anywhere;text-align:left}
 .select-community>svg{flex:none}
 .select-community[aria-expanded=true]>svg{scale:1 -1}
 .feed-title[data-length=long] .select-community{font:var(--label)}
-.place-mark{
-  --mark-size:var(--size-40);width:var(--mark-size);height:var(--mark-size);border-radius:50%;object-fit:contain;display:block;flex:none;
-  background:var(--system-color-white-base);
-}
-/* У ЯККиИ слева от текстовой части логотипа расположен отдельный знак. */
-.place-mark[data-school=yakki]{object-fit:cover;object-position:left center;padding-inline:calc(var(--mark-size) * .08)}
-.place-mark:is([data-school=music],[data-school=yahu],[data-school=ayar],[data-school=iga],[data-school=yupk],[data-school=yaepi],[data-school=synergy]){padding:calc(var(--mark-size) / 10)}
-.place-mark[data-school=music]{background:#56030b}
-.select-community .place-mark{margin-right:var(--spacing-4xs)}
+.feed-title h1{margin:0;flex:none}
+.feed-brand{display:block;width:var(--size-40);height:var(--size-40);
+  mask:url(/favicon.svg) center/contain no-repeat;background:radial-gradient(closest-side,#00efd4,#00a4ff)}
+.feed-title .select-community{padding-inline:var(--spacing-2xs)}
 .profile-link[data-guest]{position:relative}
 .guest-ring{position:absolute;inset:0;color:var(--system-color-neutral-alpha-24)}
 .communities{display:flex;flex-direction:column;padding:0 var(--inset) var(--bottom)}
@@ -276,7 +267,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
   text-align:left;font:var(--body);border-radius:var(--rounding-none);background:var(--system-color-transparent);
 }
 .communities button:focus-visible{outline-offset:calc(-1 * var(--size-2))}
-.communities button>span:not(.place-mark){flex:1;overflow-wrap:anywhere}
+.communities button>span{flex:1;overflow-wrap:anywhere}
 .communities button>svg{color:var(--system-color-positive-500)}
 .communities small{display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
 .choice-rail{position:relative;min-width:0}

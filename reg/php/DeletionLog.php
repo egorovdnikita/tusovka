@@ -12,6 +12,7 @@ final class DeletionLog {
         'email_challenges'=>['email_hash','Проверка почты'],
         'email_sends'=>['email_hash','Отправка кода'],
         'request_limits'=>['bucket','Ограничение запросов'],
+        'profile_appearance'=>['user_id','Цвет аватара и эмодзи статуса'],
         'profile_schools'=>['user_id','Учебное заведение'],
         'age_access'=>['user_id','Возрастная отметка и ограничения'],
         'registration_consents'=>['user_id','Принятие документов'],
@@ -68,6 +69,16 @@ final class DeletionLog {
                     END;";
             }
         }
+        if (isset($columns['tvs_board_meetings']['cover'],$columns['tvs_board_meetings']['avatar'])) {
+            $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_picture_cleanup AFTER UPDATE OF cover,avatar ON main.tvs_board_meetings
+                WHEN OLD.owner_id<>'' AND NEW.owner_id=OLD.owner_id BEGIN
+                INSERT INTO deletion_queue SELECT 'profile',OLD.owner_id,'Обложка',OLD.id,'clear' WHERE OLD.cover IS NOT NULL AND NEW.cover IS NULL;
+                INSERT INTO deletion_queue SELECT 'profile',OLD.owner_id,'Копия аватара',OLD.id,'clear' WHERE OLD.avatar IS NOT NULL AND NEW.avatar IS NULL;
+                END;";
+        }
+        if (isset($columns['tvs_profile_appearance']['status'])) $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_appearance_change
+            AFTER UPDATE ON main.tvs_profile_appearance WHEN OLD.color<>NEW.color OR OLD.status<>NEW.status
+            BEGIN INSERT INTO deletion_queue VALUES('profile',OLD.user_id,'Цвет аватара и эмодзи статуса','','replace'); END;";
         // Связанные записи могут удаляться явно либо каскадно. При каскаде родитель
         // уже недоступен, поэтому отмечаем их до удаления встречи.
         foreach (['board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса'] as $table=>$category) {

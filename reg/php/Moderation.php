@@ -71,7 +71,7 @@ trait Moderation {
         }
         $order=$ascending?'ASC':'DESC';
         $rows=$this->query("SELECT r.id,r.reason,r.created,r.meeting_id,m.starts,m.title,m.place,
-            m.cover IS NOT NULL AS photo,u.name,u.emoji,d.verdict,d.decided,
+            0 AS photo,u.name,u.emoji,d.verdict,d.decided,
             (SELECT basis FROM tvs_case_events WHERE report_id=r.id AND action IN ('keep','hide','closed','underage') ORDER BY seq LIMIT 1) AS basis
             FROM tvs_board_reports r JOIN tvs_board_meetings m ON m.id=r.meeting_id
             LEFT JOIN tvs_email_users u ON u.id=m.owner_id

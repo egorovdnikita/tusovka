@@ -1,6 +1,6 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
-import {guestEmoji,avatarPhoto,profilePhotoUpdate} from './identity.js';
+import {guestEmoji} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
 import {useContactFields} from './phone.jsx';
@@ -69,7 +69,7 @@ export function AdultAccess({account}){
   </section></main>;
 }
 
-const alerts={address:'✉️',emailDomain:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',image:'📷',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
+const alerts={address:'✉️',emailDomain:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
 
 function SchoolField({choice,disabled,select}){
   const [open,setOpen]=useState(false);
@@ -96,12 +96,10 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const registration=step==='intro',login=step==='email';
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
-  // До отдельного разрешения снимок живёт только в предпросмотре.
-  const [preview,previewPhoto]=useState('');
-  const [{photo,photoSelected},setAvatar]=useState(()=>({photo:initial?.photo||'',photoSelected:false}));
+  const [avatarColor,setColor]=useState(initial?.avatarColor||'');
+  const [statusEmoji,setStatus]=useState(initial?.statusEmoji||'');
   const [busy,setBusy]=useState(false);
-  const [storageNotice,showStorageNotice]=useState('');
-  const locked=busy||!!storageNotice||!!preview;
+  const locked=busy;
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
   const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
@@ -116,8 +114,8 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
   const contacts=useContactFields(account,{visible:!!initial,disabled:locked,onChange:()=>setNotice(null)});
-  const photoEdit=!!initial&&(photoSelected||photo!==(original?.photo||''));
-  const changingIdentity=profileNeedsCode(original,name,emoji,school,photoEdit)||!!initial&&contacts.changed;
+  const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||'')||statusEmoji!==(original.statusEmoji||''));
+  const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit)||!!initial&&contacts.changed;
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
@@ -149,22 +147,6 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       setStep('account');
     }
   },[step,busy,contacts.changed,contacts.expired]);
-  async function choose(e){
-    const file=e.currentTarget.files[0];
-    if(!file||locked||running.current)return;
-    e.currentTarget.value='';
-    const version=active.current;
-    setBusy(true);
-    try{
-      const preview=await avatarPhoto(file);
-      if(version===active.current){previewPhoto(preview);setNotice(null);}
-    }catch{
-      if(version===active.current)inform('Фото не загрузилось','image');
-    }finally{setBusy(false);}
-  }
-  function removePhoto(){
-    setAvatar({photo:'',photoSelected:false});
-  }
   async function run(fn){
     if(busy||running.current)return;
     running.current=true;
@@ -181,7 +163,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       }
       if(error.reason==='consent')clearConsent();
       if(error.reason==='contactsChanged'||Object.hasOwn(telegramErrors,error.reason))contacts.reset();
-      if((confirm&&['consent','name','emoji','school','image','changed','address','emailDomain','contactsChanged',...Object.keys(telegramErrors)].includes(error.reason))||error.status===401){
+      if((confirm&&['consent','name','emoji','school','changed','address','emailDomain','contactsChanged',...Object.keys(telegramErrors)].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -213,7 +195,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       if(step==='code'){
         // Вход не отправляет имя, аватар и согласия. Ветку выбирает сервер
         // только после проверки кода, в том числе при публикации черновика.
-        const result=await account.change('verify',{id:challenge.id,code,rememberEmail:challenge.email},undefined,challenge.email);
+        const result=await account.change('verify',{id:challenge.id,code,rememberEmail:challenge.email},challenge.email);
         if(!current())return;
         if(result.pending)setStep('intro');
         else await finish(result.warning,result.user,false);
@@ -225,9 +207,8 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         if(!current())return;
         return finish('Почта сохранена');
       }
-      const details={name:name.trim(),emoji,school,...contacts.payload};
+      const details={name:name.trim(),emoji,avatarColor,statusEmoji,school,...contacts.payload};
       const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
-      if(details.name)Object.assign(details,profilePhotoUpdate(original,photo,privacy,photoSelected));
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
@@ -235,13 +216,12 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
         details.agreement=account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__';
         details.privacy=privacy;
       }
-      const {warning,user,created,reviewPhoto}=confirm
-        ?await account.change('verify',{id:challenge.id,code,...scope,...details},photo,email)
-        :await account.change('profile',details,photo);
+      const {warning,user,created}=confirm
+        ?await account.change('verify',{id:challenge.id,code,...scope,...details},email)
+        :await account.change('profile',details);
       if(current()){
         setCode('');
-        if(reviewPhoto&&!publishing)showStorageNotice(warning);
-        else await finish(warning,user,created);
+        await finish(warning,user,created);
       }
     });
   }
@@ -264,9 +244,9 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
     (challenge&&seconds?'Продолжить':'Получить код'):
     initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
-    <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration} data-saved={!!storageNotice}>
+    <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration}>
       {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
-        <AvatarEditor busy={locked} {...{emoji,photo,photoSelected,setEmoji,removePhoto,choose}}/>
+        <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
         <FloatingField name="nickname" label="Ваш псевдоним"
           autoComplete="nickname" showLabel={!!initial} maxLength={40} required disabled={locked} value={name}
           aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
@@ -286,37 +266,11 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       {registration&&<RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>}
     </div>
     <ActionBar className="form-actions">
-      {storageNotice?<Fragment>
-        <Notification message={storageNotice} emoji="📷" duration={0}/>
-        <Button key="acknowledge" autoFocus type="button" className="primary-pill" onClick={()=>setStep('view')}
-          endIcon={<Glyph name="check" size={24}/>}>Готово</Button>
-      </Fragment>:<Fragment>
         {warning}
         <Button family="static" className="primary-pill" type="submit" loading={busy}
           disabled={!enabled||locked||invalid||missingConsent||waiting||(needsCode&&!address.trim())||incomplete}
           endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
-      </Fragment>}
     </ActionBar>
-    {preview&&<BottomSheet label="Показывать фото участникам?" close={()=>previewPhoto('')} centered={!compact.matches}>
-      {(_,exit)=><section className="action-sheet photo-permission">
-        <img src={preview} alt="Выбранное фото профиля"/>
-        <div className="sheet-copy">
-          <h2>Показывать фото участникам?</h2>
-          <p>Фото увидят организатор и участники твоих встреч. Записаться может любой пользователь без одобрения.</p>
-          <p>Выбирай своё фото без других людей. Снимок можно убрать в профиле. <DocumentLink id="avatar">Условия показа</DocumentLink></p>
-        </div>
-        <div className="sheet-actions">
-          <Button type="button" fullWidth onClick={()=>exit(()=>{
-            setAvatar({photo:preview,photoSelected:true});
-            previewPhoto('');
-          })}>Разрешить показ</Button>
-          <Button type="button" family="neutral" fullWidth onClick={()=>exit(()=>{
-            removePhoto();
-            previewPhoto('');
-          })}>Оставить эмодзи</Button>
-        </div>
-      </section>}
-    </BottomSheet>}
   </form>;
 }
 

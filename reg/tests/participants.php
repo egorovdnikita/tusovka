@@ -101,9 +101,7 @@ check($board->handle($members,$guest['token'])['participants'][0]===array_replac
 denied(400,fn()=>$public($person['publicId']));
 denied(404,fn()=>$public($guestKey));
 // Частная картинка профиля никогда не выдаётся в списке.
-$picture='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
-confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
-    'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0],$box);
+confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя','avatarColor'=>'sky','statusEmoji'=>'🦊'],$box);
 $private=$board->handle($members,$host['token'])['participants'][0];
 check($private['name']==='Новое имя'&&!isset($private['avatarMeeting']));
 foreach ([$card,$organizer,$board->handle($members,''),$board->handle(['op'=>'list'],''),
@@ -115,103 +113,57 @@ foreach ([$card,$organizer,$board->handle($members,''),$board->handle(['op'=>'li
 $second=$login('member','Повторный вход');
 check($board->handle($detail,$second['token'])['liked']);
 check($board->handle($read,$second['token'])===$where);
-// Личное фото не открывается даже организатору. Сохраняем конкретный снимок на новых условиях.
+check($private['avatarColor']==='sky'&&$private['statusEmoji']==='🦊');
 check($board->handle($members,$host['token'])['participants']===[$private]);
-$change=['school'=>'svfu','name'=>'Новое имя','syncPhoto'=>true,'profilePhoto'=>$picture,
-    'photoPrivacy'=>Accounts::PRIVACY,'avatarConsent'=>Accounts::AVATAR];
-confirmedEdit($accounts,$db,$guest,mailbox('member'),['photoRevision'=>1]+$change,$box);
-denied(404,fn()=>$public($guestKey));
-$photoRequest=fn($key)=>['op'=>'participantAvatar','id'=>$id,'photoKey'=>$key];
-$expectedPhoto=['jpeg'=>substr($picture,strlen('data:image/jpeg;base64,'))];
-$ownerPage=$board->handle($members,$host['token']);
-check($ownerPage['participantPhotos']===true);
-$hostPhoto=$photoRequest($ownerPage['participants'][0]['photoKey']);
-check($board->handle($hostPhoto,$host['token'])===$expectedPhoto);
-check(!preg_match('/avatarMeeting|avatar_meeting|photo_revision|jpeg|pixels/',json_encode($ownerPage)));
-denied(401,fn()=>$board->handle($hostPhoto,''));
-denied(403,fn()=>$board->handle($hostPhoto,$other['token']));
-denied(404,fn()=>$board->handle($hostPhoto,$second['token']));
-denied(400,fn()=>$board->handle(['photoKey'=>$guestKey]+$hostPhoto,$host['token']));
+$hostPhoto=['op'=>'participantAvatar','id'=>$id,'photoKey'=>'0.'.str_repeat('a',32)];
+foreach (['',$guest['token'],$host['token'],$other['token']] as $who)
+    denied(404,fn()=>$board->handle($hostPhoto,$who));
 foreach(['',$other['token']] as $token){
     $anonymousPage=$board->handle($members,$token);
     check(!isset($anonymousPage['participantPhotos'])&&$anonymousPage['participants']===[]);
 }
-// Имя и фото организатора также принадлежат только общей встрече.
-$hostChange=['school'=>'svfu','name'=>'Только для встречи','syncPhoto'=>true,'profilePhoto'=>$picture,
-    'photoPrivacy'=>Accounts::PRIVACY,'avatarConsent'=>Accounts::AVATAR];
-confirmedEdit($accounts,$db,$host,mailbox('host'),['photoRevision'=>0]+$hostChange,$box);
+confirmedEdit($accounts,$db,$host,mailbox('host'),['school'=>'svfu','name'=>'Только для встречи'],$box);
 $inside=$board->handle($detail,$guest['token']);
-check($inside['author']['name']==='Только для встречи'&&$inside['hasAvatar']);
+check($inside['author']['name']==='Только для встречи'&&!$inside['hasAvatar']);
 $hostKey=$inside['author']['publicId'];
-$portrait=$photoRequest($inside['author']['photoKey']);
-check($board->handle($portrait,$guest['token'])===$expectedPhoto);
-require_once __DIR__.'/incident-fixture.php';
-withPause($db,$key,$host,static function()use($board,$guest,$host,$hostPhoto,$portrait,$getAuthor,$hostKey,$members){
-    denied(503,fn()=>$board->handle($hostPhoto,$host['token']));
-    denied(503,fn()=>$board->handle($portrait,$guest['token']));
-    check(!isset($getAuthor($hostKey,$guest)['photoKey']));
-    check(!str_contains(json_encode($board->handle($members,$host['token'])),'photoKey'));
-});
-check($getAuthor($hostKey,$guest)['photoKey']===$portrait['photoKey']);
+check(!isset($getAuthor($hostKey,$guest)['photoKey']));
 foreach (['',$other['token'],$guest['token']] as $outside) {
     $separate=$board->handle(['id'=>$m['id']]+$detail,$outside);
     check(!$separate['hasAvatar']&&$separate['author']===['name'=>'Организатор','emoji'=>'📋']);
     denied(404,fn()=>$board->handle(['op'=>'avatar','id'=>$id],$outside));
 }
-denied(401,fn()=>$board->handle($portrait,''));
-denied(403,fn()=>$board->handle($portrait,$other['token']));
-denied(403,fn()=>$board->handle(['id'=>$m['id']]+$portrait,$guest['token']));
 denied(404,fn()=>$public($hostKey));
 denied(404,fn()=>$getAuthor($hostKey,$other));
 $otherJoin=['profileId'=>$otherId]+$join;
 $otherLeave=['liked'=>false]+$otherJoin;
 $board->handle(['profileId'=>$otherId]+$legacy,$other['token']);
 check($board->handle($members,$other['token'])['participants']===[]);
-denied(403,fn()=>$board->handle($hostPhoto,$other['token']));
 $board->handle($otherJoin,$other['token']);
 $otherPage=$board->handle($members,$other['token']);
 check($otherPage['participantPhotos']&&!isset($otherPage['participants'][1]['avatarMeeting']));
-$otherPhoto=$photoRequest($otherPage['participants'][1]['photoKey']);
-check(dispatch($accounts,$board,'/board.php',$otherPhoto,$other['token'],'192.0.2.2')===$expectedPhoto);
-$otherPortrait=$photoRequest($board->handle($detail,$other['token'])['author']['photoKey']);
-check($board->handle($otherPortrait,$other['token'])===$expectedPhoto);
-denied(404,fn()=>$board->handle($portrait,$other['token']));
+check($otherPage['participants'][1]['statusEmoji']==='🦊');
 $accounts->prepareContactBlocks();
 $db->prepare('INSERT INTO tvs_contact_blocks VALUES (?,?,?)')->execute([$hostId,$otherId,time()]);
 check($board->handle($members,$other['token'])['participants']===[]);
-denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
-denied(403,fn()=>$board->handle($otherPortrait,$other['token']));
 denied(404,fn()=>$getAuthor($hostKey,$other));
 $db->prepare('DELETE FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?')->execute([$hostId,$otherId]);
 $db->prepare('UPDATE tvs_age_access SET confirmed_at=NULL WHERE user_id=?')->execute([$otherId]);
 check(!isset($board->handle($members,$other['token'])['participantPhotos']));
-denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
 $accounts->confirmAge($other['token'],['profileId'=>$otherId,'adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY]);
-check($board->handle($otherPhoto,$other['token'])===$expectedPhoto);
-denied(403,fn()=>$board->handle(['id'=>$m['id']]+$otherPhoto,$other['token']));
+check($board->handle($members,$other['token'])['participants'][1]['avatarColor']==='sky');
 $board->handle($otherLeave,$other['token']);
 denied(404,fn()=>$getAuthor($hostKey,$other));
-denied(403,fn()=>$board->handle($otherPortrait,$other['token']));
-confirmedEdit($accounts,$db,$host,mailbox('host'),['photoRevision'=>1]+$hostChange,$box);
-denied(404,fn()=>$board->handle($portrait,$guest['token']));
-$freshPortrait=$photoRequest($board->handle($detail,$guest['token'])['author']['photoKey']);
-check($freshPortrait!==$portrait);
-confirmedEdit($accounts,$db,$host,mailbox('host'),['school'=>'svfu','name'=>'Только для встречи','syncPhoto'=>false,'photoRevision'=>2],$box);
-denied(404,fn()=>$board->handle($freshPortrait,$guest['token']));
-check(!$board->handle($detail,$guest['token'])['hasAvatar']);
-denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
 check($board->handle($members,$other['token'])['participants']===[]);
 $board->handle(['id'=>$m['id']]+$otherJoin,$other['token']);
 $board->handle($otherJoin,$other['token']);
-$visible=$board->handle(['profileId'=>$guestId,'avatar'=>base64_encode(str_repeat('a',96*96*3))]+$save,$second['token']);
+$visible=$board->handle(['profileId'=>$guestId]+$save,$second['token']);
 // Карточка организатора открыта, связь участника с этой карточкой не выдаётся.
 check($visible['author']['publicId']===$guestKey);
 denied(404,fn()=>$public($guestKey));
-check($board->handle($hostPhoto,$host['token'])===$expectedPhoto);
+check($board->handle($members,$host['token'])['participants'][0]===$private);
 $board->handle(['id'=>$visible['id'],'replaceId'=>$id]+$otherJoin,$other['token']);
-denied(403,fn()=>$board->handle($otherPhoto,$other['token']));
+check(!$board->handle($members,$other['token'])['participants']);
 foreach([$m['id'],$visible['id']] as $away)$board->handle(['id'=>$away]+$otherLeave,$other['token']);
-echo "Фото доступны только организатору и записавшимся, ключ проверяется при загрузке, отказе и замене.\n";
 // Пока отклик в чужой встрече активен, собственная публикация может исчезнуть из ленты.
 $start=$db->prepare('SELECT starts FROM tvs_board_meetings WHERE id=?');
 $start->execute([$visible['id']]);
@@ -219,38 +171,13 @@ $starts=(int)$start->fetchColumn();
 $start->closeCursor();
 $reschedule=$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?');
 $reschedule->execute([time()-1800,$id]);
-denied(403,fn()=>$board->handle($hostPhoto,$host['token']));
 denied(404,fn()=>$board->handle($ownerRead,$host['token']));
 denied(404,fn()=>$board->handle($read,$guest['token']));
 $reschedule->execute([$starts,$id]);
 $reschedule->execute([time()-1800,$visible['id']]);
-check($board->handle($hostPhoto,$host['token'])===$expectedPhoto);
 denied(404,fn()=>$public($guestKey));
 check($board->handle($members,'')['participants']===[]);
 $reschedule->execute([$starts,$visible['id']]);
-// Новая версия фото закрывает старую ссылку, даже если файл выбран повторно.
-confirmedEdit($accounts,$db,$guest,mailbox('member'),['photoRevision'=>2]+$change,$box);
-denied(404,fn()=>$board->handle($hostPhoto,$host['token']));
-$newPhoto=$photoRequest($board->handle($members,$host['token'])['participants'][0]['photoKey']);
-check($newPhoto!==$hostPhoto&&$board->handle($newPhoto,$host['token'])===$expectedPhoto);
-$previousPage=file_get_contents(__DIR__.'/../../.data/reg/requisites-v13.html');
-check(preg_match('~<section id="avatar">.*?</section>~s',$previousPage,$section)===1);
-$setConsent=$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=? WHERE user_id=?');
-$setConsent->execute([Accounts::V17_AVATAR,$guestId]);
-check($board->handle($newPhoto,$host['token'])===$expectedPhoto);
-$setConsent->execute([hash('sha256',$section[0]),$guestId]);
-check($accounts->current($guest['token'])['user']['publicPhoto']===true);
-check($board->handle($members,$host['token'])['participants']===[$private]);
-denied(404,fn()=>$board->handle($newPhoto,$host['token']));
-$setConsent->execute([Accounts::AVATAR,$guestId]);
-confirmedEdit($accounts,$db,$guest,mailbox('member'),['school'=>'svfu','name'=>'Новое имя',
-    'syncPhoto'=>false,'photoRevision'=>3],$box);
-$audit=$db->prepare('SELECT * FROM tvs_avatar_revocations WHERE user_id=? AND photo_revision=3');
-$audit->execute([$guestId]);
-$proof=$audit->fetch(PDO::FETCH_ASSOC);
-$audit->closeCursor();
-check($proof['avatar_version']===Accounts::AVATAR&&$proof['accepted_at']<=$proof['revoked_at']&&!isset($proof['jpeg']));
-denied(404,fn()=>$board->handle($newPhoto,$host['token']));
 check($board->handle($members,$host['token'])['participants']===[$private]);
 denied(404,fn()=>$public($guestKey));
 $board->handle(['op'=>'stop','id'=>$visible['id'],'profileId'=>$guestId],$second['token']);

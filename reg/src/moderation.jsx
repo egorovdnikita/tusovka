@@ -3,7 +3,6 @@ import {Loader} from './ui.jsx';
 import {api} from './api.mjs';
 import {Button} from './product.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef} from '../vendor/ui.js';
-import {Cover} from './cards.jsx';
 import {Deadline,Basis,basisLabel,CaseCard,CaseDialog} from './casework.jsx';
 import {Incidents,IncidentDialog} from './incidents.jsx';
 import {Avatar} from './person.jsx';
@@ -16,7 +15,7 @@ const warnings={
   underage:'Только если подтверждено, что организатору нет 18 лет. Все его активные встречи и записи на встречи будут сняты без возможности восстановления. Доступ к профилю можно вернуть в истории.',
   restoreAge:'После подтверждения возраста пользователь сможет вернуться. Встречи и отклики не восстановятся.',
   keep:'Эта жалоба закроется. Встреча останется в ленте. Другие жалобы будут рассмотрены отдельно.',
-  hide:'Встреча и её фото перестанут открываться у всех. Все открытые жалобы на встречу закроются. Вернуть её в ленту нельзя.',
+  hide:'Встреча перестанет открываться у всех. Все открытые жалобы на встречу закроются. Вернуть её в ленту нельзя.',
   closed:'Все открытые жалобы на эту встречу закроются. Встреча уже недоступна.'
 };
 
@@ -50,7 +49,6 @@ function Report({row,choose,now}){
       <Avatar person={row.author}/>
       <span>{row.author.name}</span>
     </div>}
-    {row.photo&&<Cover item={item}/>}
     {row.active?<strong>{row.title}</strong>:<p>Встреча больше не показывается</p>}
     {row.place&&<p>{row.place} · {stamp(row.starts)}</p>}
     {choose?<div className="case-actions">
@@ -166,7 +164,7 @@ function Cases({user}){
         </button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
     </div>
-    {result?.security?.paused&&<strong className="case-error" role="status">Выдача фото и контактов приостановлена на всём сайте</strong>}
+    {result?.security?.paused&&<strong className="case-error" role="status">Выдача контактов приостановлена на всём сайте</strong>}
     {!safety&&result?.security&&(result.security.signals>0||result.security.open>0)&&
       <Button family="neutral" size="s" disabled={saving} onClick={()=>change('incidents')}>
         Инциденты · {result.security.open}　Сигналы · {result.security.signals}

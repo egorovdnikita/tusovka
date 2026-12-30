@@ -31,84 +31,35 @@ $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
 $image='data:image/jpeg;base64,'.base64_encode(file_get_contents(__DIR__.'/profile-test.jpg'));
 $edit=['id'=>$x['user']['id'],'school'=>'svfu','name'=>'first','emoji'=>$x['user']['emoji']];
 $upload=$edit+['syncPhoto'=>true,'profilePhoto'=>$image,'photoPrivacy'=>Accounts::PRIVACY,'photoRevision'=>0];
-check(parseRequest('/auth-api/profile',json_encode($upload,JSON_UNESCAPED_SLASHES))===$upload);
+denied(413,fn()=>parseRequest('/auth-api/profile',json_encode($upload,JSON_UNESCAPED_SLASHES)));
 denied(413,fn()=>parseRequest('/auth-api/start',json_encode($upload)));
 denied(413,fn()=>parseRequest('/auth-api/profile',json_encode(['extra'=>str_repeat('z',4096)]+$upload)));
-denied(409,fn()=>$a->profile($y['token'],$upload));
-denied(403,fn()=>$a->profile($x['token'],$upload));
+denied(409,fn()=>$a->profile($y['token'],$edit));
+denied(403,fn()=>$a->profile($x['token'],$edit));
 $verified=static function(array $fields)use($a,$db,$x,&$editCode){
     unset($fields['id']);
     return confirmedEdit($a,$db,$x,mailbox('first'),$fields,$editCode);
 };
 denied(400,fn()=>$verified($edit+['profilePhoto'=>$image]));
-denied(400,fn()=>$verified($edit+['avatarConsent'=>Accounts::AVATAR]));
-denied(400,fn()=>$verified(['profilePhoto'=>str_repeat('x',5000)]+$upload));
-denied(422,fn()=>$verified(['photoPrivacy'=>'old']+$upload));
-check(!isset($a->current($x['token'])['user']['photo']));
-$stored=$verified($upload)['user'];
-check($stored['photo']===$image&&$stored['syncedPhoto']&&$stored['photoRevision']===1);
-check(empty($stored['publicPhoto'])&&!isset($stored['avatarAcceptedAt']));
-check(!isset($a->current($y['token'])['user']['photo']));
-check(!isset($a->current('')['user']['photo']));
-check($verified($edit)['user']['photo']===$image);
-$off=$edit+['syncPhoto'=>false,'photoRevision'=>1];
-denied(422,fn()=>$verified($off+['avatarConsent'=>Accounts::AVATAR]));
-check(!isset($verified($off)['user']['photo']));
-denied(409,fn()=>$verified($upload));
-$allow=['avatarConsent'=>Accounts::AVATAR];
-$public=$verified(['photoRevision'=>2]+$upload+$allow)['user'];
-check($public['publicPhoto']===true&&$public['photoRevision']===3&&$public['avatarConsent']===Accounts::AVATAR);
-check(!isset($a->current($y['token'])['user']['publicPhoto']));
-check(!isset($a->current($x['token'],false)['user']['publicPhoto']));
-// Даже при редактировании предыдущей версией PHP разрешение не переносится.
-$db->beginTransaction();
-$db->exec("UPDATE tvs_avatar_consents SET avatar_version='previous'");
-check(empty($a->current($x['token'])['user']['publicPhoto'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
-$db->rollBack();
-// Существующее разрешение остаётся в своей редакции. Снова выдать его по старому тексту нельзя.
-$previous='9a5a207ba5fe53ee0cccd3a075c177ec2cb4488916b27fece328a645a3819fea';
-$accepted=$public['avatarAcceptedAt']-3600;
-$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=?,accepted_at=? WHERE user_id=?')
-    ->execute([$previous,$accepted,$edit['id']]);
-denied(422,fn()=>$verified(['photoRevision'=>3,'avatarConsent'=>$previous]+$upload));
-$preserved=$verified($edit)['user'];
-check($preserved['publicPhoto']===true&&$preserved['photoRevision']===3&&$preserved['photo']===$image);
-check($preserved['avatarConsent']===$previous&&$preserved['avatarAcceptedAt']===$accepted);
-check($a->avatarAcceptedAt($edit['id'],3)===$accepted&&$a->avatarAcceptedAt($edit['id'],2)===null);
-check($a->avatarAcceptedAt($y['user']['id'],3)===null);
-$db->beginTransaction();
-$db->exec('UPDATE tvs_profile_photos SET revision=revision+1');
-check(empty($a->current($x['token'])['user']['publicPhoto'])&&$a->avatarAcceptedAt($edit['id'],3)===null&&$a->avatarAcceptedAt($edit['id'],4)===null);
-$db->rollBack();
-$db->beginTransaction();
-$db->exec('UPDATE tvs_profile_photos SET jpeg=NULL');
-check(!isset($a->current($x['token'])['user']['photo'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
-$db->rollBack();
+denied(400,fn()=>$verified($upload));
+$styled=$verified($edit+['avatarColor'=>'iris','statusEmoji'=>'🌻']);
+check($styled['user']['statusEmoji']==='🌻');
+check(empty($a->current($y['token'])['user']['statusEmoji']));
 $own=['profileId'=>$x['user']['id']];
 $other=['profileId'=>$y['user']['id']];
 $save=['op'=>'save','title'=>'Проверка','place'=>'Парк','community'=>'svfu','district'=>null,'listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
-    'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('p',256*256*3)),'avatar'=>base64_encode(str_repeat('a',96*96*3))];
-$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','avatarRevision'=>3,
+    ];
+$draft=['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0',
     'entrance'=>'2а','floor'=>'0','room'=>'owner-only','point'=>['lat'=>62.10101,'lng'=>129.523456]]+$save+$own;
 denied(400,fn()=>$call(['avatarRevision'=>'3']+$draft,$x));
 denied(400,fn()=>$call(['avatar'=>'']+$draft,$x));
-denied(409,fn()=>$call(['avatarRevision'=>1]+$draft,$x));
-denied(409,fn()=>$call($other+$draft,$y));
+denied(400,fn()=>$call(['avatarRevision'=>1]+$draft,$x));
 $first=$call($draft,$x)['id'];
-// Замена даже на те же байты без отдельного согласия не переносит разрешение.
-$private=$verified(['photoRevision'=>3]+$upload)['user'];
-check($private['photoRevision']===4&&empty($private['publicPhoto']));
-check(!isset($private['avatarConsent'])&&!isset($private['avatarAcceptedAt'])&&$a->avatarAcceptedAt($edit['id'],3)===null);
-check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 check($call($draft,$x)['id']===$first);
 denied(404,fn()=>$call(['op'=>'avatar','id'=>$first],null));
 $next=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0']+$draft;
-denied(409,fn()=>$call($next,$x));
-denied(409,fn()=>$call(['avatarRevision'=>4]+$next,$x));
-$verified(['photoRevision'=>4]+$upload+$allow);
-$second=$call(['avatarRevision'=>5]+$next,$x)['id'];
-// Старый клиент отдельно передавал публичное изображение без ревизии.
+$second=$call($next,$x)['id'];
 $third=$call(['draftId'=>$draft['draftId'],'room'=>'other-only','point'=>['lat'=>62,'lng'=>129.6]]+$other+$save,$y)['id'];
 // Моделируем прежние районные записи для проверки выгрузки и очистки.
 $db->exec('CREATE TABLE tvs_board_districts (meeting_id TEXT PRIMARY KEY NOT NULL
@@ -154,14 +105,12 @@ foreach ($copy['meetings'] as $item) {
 check(!str_contains(json_encode($call(['op'=>'export']+$other,$y)),'owner-only'));
 check($copy['meetings'][0]['stopped']>0&&$copy['registration']['accepted_at']>0);
 check($copy['profile']['school']==='svfu');
-check($copy['profile']['avatarConsent']===Accounts::AVATAR&&$copy['profile']['photoRevision']===5);
+check($copy['profile']['statusEmoji']==='🌻'&&$copy['profile']['avatarColor']==='iris');
 check(count($copy['reports'])===1&&$copy['reports'][0]['meeting_id']===$third&&$copy['reactions']===[$third]);
 check(!preg_match('/second|email_hash|proof|token|source|member_id|pixels|owner_id/',json_encode($copy)));
 $age=fn()=>$db->exec('UPDATE tvs_email_sends SET sent=sent-61');
 $age();$secondSession=$login('first');
-check($secondSession['user']['photo']===$image);
-check($secondSession['user']['publicPhoto']===true);
-check($a->current($secondSession['token'])['user']['photo']===$image);
+check($a->current($secondSession['token'])['user']['statusEmoji']==='🌻');
 check(!str_contains(json_encode($copy,JSON_UNESCAPED_SLASHES),'data:image'));
 check(!str_contains(json_encode($call(['op'=>'list'],null)),'data:image'));
 denied(429,fn()=>$call($request,$x));
@@ -187,27 +136,19 @@ $age();
 $remove['id']=$call($request,$x)['id'];$remove['code']=end($box)[0];
 $removedCount=fn()=>(int)$db->query("SELECT count(*) FROM tvs_deletions WHERE reason='Подтверждённое удаление профиля'")->fetchColumn();
 check($removedCount()===0);
-check((int)$db->query("SELECT count(*) FROM tvs_deletions WHERE category='Фото профиля' AND method='clear'")->fetchColumn()===1);
 $db->exec("CREATE TRIGGER fail BEFORE DELETE ON tvs_email_users BEGIN SELECT RAISE(ABORT,'test'); END");
 try{$call($remove,$x);throw new RuntimeException('Нет отката');}catch(PDOException){}
 check($call($export,$x)===$copy);
 check($removedCount()===0);
 $db->exec('DROP TRIGGER fail');
 check($call($remove,$x)===['removed'=>true]);
-check($a->photo($edit['id'])===[]);
+check($a->appearance($edit['id'])===[]);
 check($removedCount()>0);
-foreach (['Профиль и связь с почтой','Фото профиля с метаданными','Уточнения адреса','Координаты встречи','Отклик'] as $category)
+foreach (['Профиль и связь с почтой','Цвет аватара и эмодзи статуса','Уточнения адреса','Координаты встречи','Отклик'] as $category)
     check((bool)$db->query("SELECT 1 FROM tvs_deletions WHERE reason='Подтверждённое удаление профиля' AND category='$category'")->fetchColumn());
 check((bool)$db->query("SELECT 1 FROM tvs_deletions WHERE method='clear' AND category LIKE 'Встреча%'")->fetchColumn());
 check(!str_contains(json_encode($copy),'tvs_deletions'));
-foreach (['tvs_avatar_revocations','tvs_cover_confirmations'] as $table) {
-    $removed=$db->prepare("SELECT COUNT(*) FROM $table WHERE user_id=?");
-    $removed->execute([$edit['id']]);
-    check((int)$removed->fetchColumn()===0);
-    $removed->closeCursor();
-}
 check($db->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===[$y['user']['id']=>'svfu']);
-check((int)$db->query('SELECT COUNT(*) FROM tvs_avatar_consents')->fetchColumn()===0);
 denied(401,fn()=>$call($remove,$x));
 check(!$a->current($secondSession['token'])['user']&&!$a->current($x['token'])['user']);
 check($call(['op'=>'get','id'=>$third],$y)['mine']);
@@ -221,4 +162,4 @@ foreach(['tvs_email_users'=>1,'tvs_registration_consents'=>1,'tvs_email_sessions
     check((int)$db->query("SELECT COUNT(*) FROM $table")->fetchColumn()===$count);
 check((int)$db->query("SELECT COUNT(*) FROM tvs_board_meetings WHERE cover IS NOT NULL OR avatar IS NOT NULL OR title<>''")->fetchColumn()===1);
 check(count($call(['op'=>'export']+$other,$y)['reports'])===1);
-echo "Снятие, фото, повтор, права, выгрузка, отдельный код, лимиты, откат и удаление по двум сессиям проверены\n";
+echo "Снятие, статус, повтор, права, выгрузка, отдельный код, лимиты, откат и удаление по двум сессиям проверены\n";

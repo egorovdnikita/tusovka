@@ -29,6 +29,5 @@ $call=fn($data,$user)=>dispatch($a,$b,'/board.php',
     in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'','192.0.2.3');
 $save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','room'=>'room-only','community'=>'svfu','district'=>null,'listed'=>true,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
-    'profileId'=>$owner['user']['id'],'avatar'=>base64_encode(str_repeat('a',96*96*3)),
-    'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('p',256*256*3))];
+    'profileId'=>$owner['user']['id']];
 $create=fn($n)=>$call(['draftId'=>sprintf('%08x-1234-4000-8000-123456789abc',$n)]+$save,$owner)['id'];

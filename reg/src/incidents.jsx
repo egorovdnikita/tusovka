@@ -16,7 +16,7 @@ const events={...stages,register:'Зарегистрировано',registerFroz
 const format=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
 const stamp=s=>format.format(s*1000);
 const local=s=>new Date((s+32400)*1000).toISOString().slice(0,16);
-const warning='На всём сайте временно прекратится выдача обложек, аватаров встреч и контактов организаторов. Уже полученные копии останутся у пользователей.';
+const warning='На всём сайте временно прекратится показ публичных подписей и выдача контактов организаторов. Уже полученные копии останутся у пользователей.';
 const instructions={
   register:'Укажи фактическое время выявления. Сроки считаются с него, даже если запись создана позже.',
   review:'Сначала разберись в причине и при необходимости зарегистрируй инцидент. Сигнал останется в архиве до очистки.',

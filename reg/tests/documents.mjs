@@ -1,3 +1,4 @@
+import {emojiDocuments} from '../emoji-documents.mjs';
 import {publicationDocuments} from '../publication-documents.mjs';
 import {incidentDocuments} from '../incident-documents.mjs';
 import {caseDocuments} from '../case-documents.mjs';
@@ -137,14 +138,17 @@ const edition20=read('.data/reg/requisites-v20.html');
 assert.equal(caseDocuments(edition19),edition20);
 const edition21=read('.data/reg/requisites-v21.html');
 assert.equal(incidentDocuments(edition20),edition21);
-assert.equal(publicationDocuments(edition21),launch);
+const edition22=read('.data/reg/requisites-v22.html');
+assert.equal(publicationDocuments(edition21),edition22);
+assert.equal(emojiDocuments(edition22),launch);
+assert.throws(()=>emojiDocuments(launch),/исходную редакцию/);
 assert.throws(()=>publicationDocuments(launch),/исходную редакцию/);
-assert.match(launch,/открытой карточке видны подпись «Организатор», эмодзи/);
+assert.match(launch,/включая гостей по ссылке/);
 assert.match(launch,/поле «Ваш псевдоним»/);
 assert.match(launch,/Само заполнение этого поля не даёт разрешения показывать его всем посетителям/);
 assert.match(launch,/Автоматическая проверка распознаёт только часть/);
 assert.match(launch,/подтверждённый контакт Telegram можно открыть отдельно для участников конкретной встречи/);
-for(const id of ['avatar','contacts']){
+for(const id of ['contacts']){
   const part=html=>html.split('<section id="'+id+'">')[1].split('</section>')[0];
   assert.equal(part(launch),part(edition21));
 }
@@ -157,15 +161,13 @@ assert.match(launch,/Просрочка не означает разрешени
 assert.throws(()=>deletionDocuments(launch),/исходную редакцию/);
 assert.match(launch,/Учёт удаления/);
 assert.throws(()=>photoDocuments(launch),/исходную редакцию/);
-assert.match(launch,/id="cover"/);
-assert.match(launch,/без узнаваемых людей/);
-assert.match(launch,/Разрешить показ/);
-assert.match(launch,/время прекращения разрешения/);
+assert.doesNotMatch(launch,/id="cover"|id="image"|Разрешить показ|Фото профиля необязательно/);
+assert.match(launch,/Удаляем прежние фото/i);
+assert.match(launch,/включая связанные снимки/);
 assert.doesNotMatch(launch.split('<section id="distribution"')[1].split('</section>')[0],/□ (?:Снимок профиля|Изображение встречи|Отображаемое имя|Отметка о подтверждении Telegram)/);
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
-assert.match(client,/Подтверждаю и публикую/);
-assert.match(client,/Разрешить показ/);
-assert.match(client,/Оставить эмодзи/);
+assert.doesNotMatch(client,/Подтверждаю и публикую|Разрешить показ|Оставить эмодзи|Добавить фото|Изменить фото/);
+assert.match(client,/Добавить статус/);
 assert.equal(launch.split('<section id="contacts">')[1].split('</section>')[0],edition17.split('<section id="contacts">')[1].split('</section>')[0]);
 assert.throws(()=>visibilityDocuments(launch),/исходную редакцию/);
 assert.doesNotMatch(launch,/список участников доступен без входа|галочка рядом с именем видна всем|публичный аватар|всем видны ваши имя/i);
@@ -175,7 +177,7 @@ assert.match(launch,/Каждое включение требует отдель
 assert.match(launch,/Вернуть доступ/);
 assert.doesNotMatch(launch,/Блокировка действует между профилями до удаления одного/);
 assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
-assert.match(launch,/№ 22/);
+assert.match(launch,/№ 23/);
 assert.match(launch,/id="retention"/);
 assert.match(launch,/Через сутки после окончания показа/);
 assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);
@@ -188,9 +190,8 @@ for(const id of ['contacts','avatar']){
 assert.throws(()=>profileAvatarDocuments(launch),/исходную редакцию/);
 assert.doesNotMatch(launch,/аватар из (?:вашей )?действующей (?:открытой )?публикации/);
 assert.throws(()=>participantPhotoDocuments(launch),/исходную редакцию/);
-for(const id of ['agreement','privacy','avatar']){
+for(const id of ['agreement','privacy']){
   const section=launch.split('<section id="'+id+'"')[1].split('</section>')[0];
-  assert.match(section,/текущее фото профиля/);
   assert.match(section,/видят только организатор и (те, кто записался|записавшиеся) на эту встречу/);
 }
 assert.throws(()=>adultDocuments(launch),/исходную редакцию/);
@@ -252,12 +253,7 @@ assert.doesNotMatch(page,/без списка имён|до перезагруз
 assert.doesNotMatch(read('reg/src/profile.jsx'),/publicPhoto|setPublicPhoto/);
 assert.doesNotMatch(page,/Показ фото в новых встречах разрешается отдельно на каждом устройстве|отдельно отметьте/);
 assert.doesNotMatch(read('reg/src/profile.jsx')+page,/Сделать аватар публичным|AvatarConsent|avatar-consent/);
-assert.match(read('reg/src/profile.jsx'),/setAvatar\(\{photo:preview,photoSelected:true\}\)/);
-for(const [description,label] of [['Добавить публичное фото','Добавить фото'],['Сменить публичное фото','Изменить фото']]){
-  assert.ok(page.includes(description));
-  assert.ok(read('reg/src/avatar-editor.jsx').includes(label));
-  assert.ok(!read('reg/src/avatar-editor.jsx').includes(description));
-}
+assert.doesNotMatch(read('reg/src/avatar-editor.jsx'),/type="file"|фото/i);
 assert.match(page,/зашифрованном cookie/);
 assert.match(page,/После выбора фото и сохранения профиля публичный аватар/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
@@ -278,22 +274,7 @@ assert.match(template,/Сохраните номер обращения/);
 
 assert.doesNotMatch(client+template,/Сохранить фото в профиле на всех устройствах|Этот домен не поддерживается|Подойдёт почта Mail/);
 assert.doesNotMatch(read('reg/src/profile.jsx'),/name="syncPhoto"/);
-const {profilePhotoUpdate,publicationAuthor}=await import('../src/identity.js');
-const photo='data:image/jpeg;base64,dGVzdA==';
-const expected={syncPhoto:true,profilePhoto:photo,photoRevision:0,photoPrivacy:'v4'};
-assert.deepEqual(profilePhotoUpdate(null,photo,'v4'),expected);
-assert.deepEqual(profilePhotoUpdate({photo},photo,'v4'),expected);
-const synced={photo,syncedPhoto:true,photoRevision:2,name:'Тест',emoji:'🍊'};
-assert.deepEqual(profilePhotoUpdate(synced,photo,'v4'),{});
-assert.deepEqual(profilePhotoUpdate(synced,photo+'x','v4'),{...expected,photoRevision:2,profilePhoto:photo+'x'});
-assert.deepEqual(profilePhotoUpdate(synced,'','v4'),{syncPhoto:false,photoRevision:2});
-assert.deepEqual(profilePhotoUpdate(null,'','v4'),{});
-assert.equal(publicationAuthor(synced).photo,undefined);
-assert.equal(publicationAuthor({...synced,publicPhoto:true}).photo,undefined);
-assert.equal(publicationAuthor({...synced,syncedPhoto:false,publicPhoto:true}).photo,undefined);
-assert.equal(publicationAuthor({...synced,publicPhoto:true}).photoRevision,2);
-assert.deepEqual(profilePhotoUpdate(synced,photo,'v4',true),{...expected,photoRevision:2,avatarConsent:'__AVATAR_VERSION__'});
-assert.deepEqual(profilePhotoUpdate(null,photo,'v4',true),{...expected,avatarConsent:'__AVATAR_VERSION__'});
-assert.ok(client.includes(createHash('sha256').update(launch.match(/<section id="avatar">[^]*?<\/section>/)[0]).digest('hex')));
-assert.doesNotMatch(client,/__AVATAR_VERSION__|Показывать фото в новых встречах/);
-console.log('Проверены перенос, замена и удаление фото, показ только внутри встречи');
+const {publicationAuthor}=await import('../src/identity.js');
+const style={name:'Лис',emoji:'🦊',avatarColor:'berry',statusEmoji:'🍊'};
+assert.deepEqual(publicationAuthor({...style,photo:'image',photoRevision:2,syncedPhoto:true,publicPhoto:true}),style);
+console.log('Проверены публичные подписи, отсутствие загрузки фото и обновление документов');

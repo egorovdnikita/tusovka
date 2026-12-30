@@ -44,7 +44,7 @@ export function StopDialog({target,viewer,dismiss,done}){
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol={emoji}/></div>
       <div className="sheet-copy">
         <h2 aria-live="polite">{title}</h2>
-        <p>{caption||'«'+target.item.title+'» исчезнет из ленты. Ссылка и фото перестанут открываться. Вернуть встречу в ленту нельзя.'}</p>
+        <p>{caption||'«'+target.item.title+'» исчезнет из ленты. Ссылка перестанет открываться. Вернуть встречу в ленту нельзя.'}</p>
       </div>
       <div className="sheet-actions">
         <Button family={state==='confirm'?'danger':'static'} fullWidth loading={busy} disabled={busy}
