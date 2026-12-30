@@ -19,7 +19,7 @@ ensure(Accounts::documentsMatch($page));
 $launch=str_replace(['__NAME__','__EMAIL__','__INN__'],['Автор Примера','owner@example.com',str_repeat('0',12)],
     file_get_contents(__DIR__.'/../../.data/reg/requisites-contacts.html'));
 ensure(!Accounts::documentsMatch($page,true)&&!Accounts::documentsMatch($launch));
-ensure(Accounts::documentsMatch($launch,true)&&!Accounts::documentsMatch(str_replace('Telegram','другая служба',$launch),true));
+ensure(Accounts::documentsMatch($launch,true)&&!Accounts::documentsMatch(str_replace('Как меня найти','другая подсказка',$launch),true));
 ensure(Accounts::documentsMatch(str_replace("\n","\r\n",$page)));
 ensure(!Accounts::documentsMatch(str_replace('После нажатия «Я бы пошёл»','Ошибочная редакция',$page)));
 ensure(!Accounts::documentsMatch(str_replace('id="privacy"','id="old"',$page)));
@@ -168,6 +168,6 @@ needConsent(fn()=>$next->verify($nextChallenge+$details+$previousVersion,''));
 $current=['adult'=>true,'agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
 $new=$next->verify($nextChallenge+$details+$current,'');
 ensure($new['created']&&$current['agreement']!==Accounts::AGREEMENT&&$current['privacy']!==Accounts::PRIVACY);
-ensure($next->ownerSession($new['token'],[],null)['contacts']===['telegram'=>'','revision'=>null]);
+ensure(!isset($next->ownerSession($new['token'],[],null)['contacts']));
 ensure(!isset($next->ownerSession($new['token'],['checkBoard'=>true],null)['contacts']));
 echo "Обе регистрации, отказ без отметок, версия, прежний профиль, повторный вход и откат проверены\n";

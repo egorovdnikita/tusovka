@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
-import {organizerContacts,copyContact,contactForm,telegramAccess,canViewTelegram,validBinding,validTelegramLink,watchTelegramDelivery} from '../src/contact-fields.mjs';
 
 // Повторяем только разрешение общих импортов REG-сборки, не меняя DOM и прод.
 const overlay=registerHooks({resolve(specifier,context,next){
@@ -15,145 +14,6 @@ const {meetingLink,meetingMapLink,mergeMembers,stopState,participantPage,partici
 const {api}=await import('../src/api.mjs');
 overlay.deregister();
 
-// Контакты приходят только по запросу. Для копирования не нужен переход в мессенджер.
-{
-  const whatsapp='+12025550123',telegram='test_contact_one';
-  const entries=organizerContacts({whatsapp,telegram,other:'ignored'});
-  assert.deepEqual(entries,[
-    {kind:'telegram',title:'Telegram',label:'@'+telegram,value:'@'+telegram}
-  ]);
-  assert.equal(organizerContacts({telegram})[0].value,'@'+telegram);
-  assert.deepEqual(organizerContacts({whatsapp,telegram:null}),[]);
-  assert.deepEqual(organizerContacts({whatsapp:[whatsapp],telegram:'https://example.com/test_contact_one'}),[]);
-  assert.deepEqual(organizerContacts({whatsapp:'tel:'+whatsapp,telegram:'@@'+telegram}),[]);
-  const writes=[],clipboard={writeText:async value=>writes.push(value)};
-  const env={document:{hidden:false},navigator:{clipboard}}, until=Date.now()+30000;
-  for(const {value} of entries)assert.equal(await copyContact(value,until,env),'copied');
-  assert.equal(await copyContact('@'+telegram,Date.now(),env),'closed');
-  env.document.hidden=true;
-  assert.equal(await copyContact('@'+telegram,until,env),'closed');
-  assert.deepEqual(writes,['@'+telegram]);
-  env.document.hidden=false;
-  clipboard.writeText=async()=>{throw Error('blocked');};
-  assert.equal(await copyContact('@'+telegram,until,env),'manual');
-  delete env.navigator.clipboard;
-  assert.equal(await copyContact('@'+telegram,until,env),'manual');
-}
-
-// Подмена имени, просроченный код и старые поля не дают публиковать контакты.
-const challenge='1'.repeat(64),proof='2'.repeat(64);
-const telegram='test_contact_one',expires=Date.now()+60000;
-const binding={telegram,proof,expires},verified={binding,confirmed:true};
-const linked={telegram,revision:'old'};
-const account={contactsEnabled:true,telegramAvailable:true,contacts:linked,user:{id:'owner'},expires};
-for(const meeting of [true,false]){
-  assert.equal(telegramAccess(account,meeting),'connect');
-  for(const disabled of [
-    {user:null},{user:{}},{user:null,pendingId:'intro'},{contactsEnabled:false},{telegramAvailable:undefined},
-    {telegramAvailable:'true'},{expires:Date.now()},{previousDocuments:true},{checking:true},{error:'offline'}
-  ])assert.equal(telegramAccess({...account,...disabled},meeting),null);
-}
-const paused={...account,telegramAvailable:false};
-assert.equal(telegramAccess(paused,true),null);
-assert.equal(telegramAccess(paused,false),'unlink');
-assert.equal(telegramAccess({...paused,contacts:{}},false),null);
-const joined={author:{telegramVerified:true},liked:true,canContact:true};
-assert.equal(canViewTelegram(account.user,joined),true);
-assert.equal(canViewTelegram(null,joined),false);
-for(const disabled of [{liked:false},{canContact:false},{mine:true},{hidden:true},{author:{}},
-  {author:{verified:true}},{author:{telegramVerified:'true'}}]){
-  assert.equal(canViewTelegram(account.user,{...joined,...disabled}),false);
-}
-const botUrl='https://t.me/TusovkaTechVerifyBot?start=';
-const pairing={challenge,url:botUrl+challenge,expires};
-assert.ok(validTelegramLink(pairing));
-for(const url of [
-  'https://t.me/example_bot?start='+challenge,'https://t.me/TusovkaTechVerifyBot2Bot?start='+challenge,
-  pairing.url.replace('https:', 'http:'),pairing.url.replace('t.me/','t.me.example.com/'),
-  pairing.url.replace('t.me/','t.me@other.example.com/'),pairing.url.replace('t.me/','t.me:443/'),
-  botUrl+proof,pairing.url+'&extra=1',pairing.url+'#extra','javascript:alert(1)'
-])assert.ok(!validTelegramLink({...pairing,url}),url);
-for(const invalid of [challenge.slice(1),challenge+'0','G'.repeat(64),null]){
-  assert.ok(!validTelegramLink({...pairing,challenge:invalid,url:botUrl+invalid}));
-}
-assert.ok(!validTelegramLink({...pairing,expires:Date.now()}));
-// Один запрос за раз, в том числе в фоне. Возврат ускоряет проверку.
-{
-  const doc=new EventTarget(),finished=[];
-  let next,request,total=0;
-  const timers={
-    setTimeout(fn,ms){assert.equal(next,undefined);return next={fn,ms};},
-    clearTimeout(id){if(next===id)next=undefined;}
-  };
-  function tick(ms){
-    assert.equal(next?.ms,ms);
-    const {fn}=next;next=undefined;fn();
-  }
-  function read(signal){
-    total++;
-    return new Promise((resolve,reject)=>{request={signal,resolve,reject};});
-  }
-  const start=()=>watchTelegramDelivery({read,expires,doc,timers,finish:state=>finished.push(state)});
-  const show=()=>{doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));};
-  doc.hidden=true;
-  start();
-  assert.equal(total,1);
-  request.resolve({state:'waiting'});await Promise.resolve();
-  tick(3500);assert.equal(total,2);
-  show();assert.equal(total,2);
-  request.resolve({state:'waiting'});await Promise.resolve();
-  tick(0);assert.equal(total,3);
-  request.resolve({state:'waiting'});await Promise.resolve();
-  show();assert.equal(total,4);
-  request.resolve({state:'accepted'});await Promise.resolve();
-  show();assert.equal(total,4);assert.equal(next,undefined);
-  const cancel=start();cancel();assert.ok(request.signal.aborted);
-  request.resolve({state:'accepted'});await Promise.resolve();
-  for(const state of ['failed','missingUsername','unexpected']){
-    start();request.resolve({state});await Promise.resolve();
-  }
-  for(const code of ['telegramExpired','telegramUnavailable','slowDown']){
-    start();request.reject({code,status:code==='slowDown'?429:410});await Promise.resolve();
-  }
-  start();
-  for(let i=0;i<3;i++){
-    if(i)tick(3500);
-    request.reject(Error('offline'));await Promise.resolve();
-  }
-  assert.equal(next,undefined);
-  assert.deepEqual(finished,['accepted','failed','missingUsername','unavailable','expired','unavailable','unavailable','unavailable']);
-}
-assert.ok(validBinding(binding));
-for(const invalid of [{...binding,proof:''},{...binding,expires:Date.now()},{...binding,telegram:'@x'}]){
-  assert.ok(!validBinding(invalid));
-  const f=contactForm({},{binding:invalid,shareTelegram:true,confirmed:true},true);
-  assert.equal(f.ready,false);
-  assert.equal(f.payload,undefined);
-}
-const raw={telegram,whatsapp:'+12025550123',shareWhatsapp:true,saveWhatsapp:true,confirmed:true};
-assert.equal(contactForm({},raw).payload,undefined);
-assert.equal(contactForm({},raw,true).payload,undefined);
-assert.equal(contactForm({},{...raw,shareTelegram:true},true).ready,false);
-assert.equal(contactForm({},{binding}).ready,false);
-const storedPayload={contactTelegram:telegram,contactRevision:null,contactConsent:'__CONTACTS_VERSION__',telegramProof:proof};
-assert.deepEqual(contactForm({},verified).payload,storedPayload);
-assert.deepEqual(contactForm(linked,{unlink:true}).payload,{contactTelegram:'',contactRevision:'old'});
-assert.equal(contactForm(linked,{confirmed:true},true).payload,undefined);
-assert.equal(contactForm(linked,{shareTelegram:true},true).ready,false);
-assert.deepEqual(contactForm(linked,{shareTelegram:true,saveTelegram:true,confirmed:true},true).payload,
-  {contactTelegram:telegram,contactRevision:'old',contactConsent:'__CONTACTS_VERSION__',saveTelegram:false});
-const saveContact={...verified,shareTelegram:true,saveTelegram:true};
-const approval={proof,token:'8'.repeat(64)};
-for(const invalid of [undefined,{...approval,proof:'0'.repeat(64)},{...approval,token:''}]){
-  const form=contactForm({},{...saveContact,approval:invalid},true);
-  assert.ok(form.needsEmail&&!form.ready&&!form.payload);
-}
-assert.deepEqual(contactForm({},{...saveContact,approval},true).payload,
-  {...storedPayload,saveTelegram:true,telegramSaveApproval:approval.token});
-assert.deepEqual(contactForm({},{...saveContact,approval,saveTelegram:false},true).payload,
-  {...storedPayload,saveTelegram:false});
-assert.equal(contactForm({},{...saveContact,approval,binding:{...binding,expires:Date.now()}},true).payload,undefined);
-
 const id='a'.repeat(32),user='b'.repeat(32),publicId='c'.repeat(32);
 const item={id,listed:true,title:'Вечер игр',place:'У входа',theme:'games',date:'2030-02-11',time:'18:00',
   author:{name:'Участник',emoji:'🐙',publicId},interest:1,liked:false};
@@ -164,11 +24,12 @@ for(const fields of [{listed:false},{hidden:true},{snapshot:true},{id:'../draft'
 assert.throws(()=>meetingLink(item,'file:///index.html'));
 
 // Ссылки на 2ГИС формируются без запросов к картам и без закрытых полей.
-const withAddress={...item,place:'ул. Белинского, 58/1 #вход? a=1&b=2',entrance:'door-only',floor:'floor-only',room:'room-only'};
+const withAddress={...item,landmark:'landmark-private',place:'ул. Белинского, 58/1 #вход? a=1&b=2',entrance:'door-only',floor:'floor-only',room:'room-only'};
 const pin={lat:62.0234563,lng:129.7234568};
 assert.equal(meetingMapLink({...withAddress,point:pin}),'https://2gis.ru/geo/129.723457,62.023456');
 assert.equal(meetingMapLink({...withAddress,place:'Адрес скрыт'}),null);
 const lookup=meetingMapLink(withAddress);
+assert.ok(!lookup.includes('landmark-private'));
 assert.equal(lookup,'https://2gis.ru/search/'+encodeURIComponent('Якутск, '+withAddress.place));
 assert.equal(meetingMapLink({...withAddress,place:'Якутск, '+withAddress.place}),lookup);
 for(const point of [null,{...pin,lng:130},{...pin,extra:'private'}])
@@ -228,9 +89,7 @@ for(const changes of [{interest:35},{anonymous:0},{liked:true}])
 const now=Date.parse('2030-02-11T17:00:00+09:00');
 const member={id:user},going={...item,liked:true};
 assert.ok(canLeaveMeeting(member,going,now));
-assert.ok(!canViewTelegram(member,going));
-assert.ok(canLeaveMeeting(member,{...going,...joined},now));
-assert.ok(canViewTelegram(member,{...going,...joined}));
+assert.ok(canLeaveMeeting(member,{...going,participating:true},now));
 assert.ok(!canLeaveMeeting(null,going,now));
 assert.ok(!canLeaveMeeting(member,going,Date.parse('2030-02-12T00:00:00+09:00')));
 for(const changes of [{liked:false},{mine:true},{hidden:true},{listed:false}])
@@ -262,7 +121,6 @@ try{
   const left=await api.interest(original,false,user);
   assert.equal(left.interest,1);
   assert.ok(!canLeaveMeeting(member,left,now));
-  assert.ok(!canViewTelegram(member,{...joined,...left}));
   assert.deepEqual(calls.at(-1),{op:'interest',id,liked:false,participate:false,profileId:user});
   const oldId='d'.repeat(32);
   const choices={meetings:[{id:oldId,title:'Встреча',date:item.date,time:item.time}],daily:true,leaveOnly:false};
@@ -305,39 +163,15 @@ try{
   await api.save({...data,district:null},ticket);
   assert.equal(calls.at(-1).district,null);
   await assert.rejects(api.save(data,{draftId:ticket.draftId}));
-  response=pairing;
-  assert.deepEqual(await api.telegramStart(user),pairing);
-  assert.deepEqual(calls.at(-1),{op:'telegramStart',profileId:user,contactConsent:'__CONTACTS_VERSION__'});
-  response={state:'waiting'};
-  assert.deepEqual(await api.telegramDelivery(user,challenge),response);
-  assert.deepEqual(calls.at(-1),{op:'telegramDelivery',profileId:user,challenge});
-  await api.telegramCancel(user,challenge);
-  assert.deepEqual(calls.at(-1),{op:'telegramCancel',profileId:user,challenge});
-  response=binding;
-  assert.deepEqual(await api.telegramCheck(user,challenge,'001234'),binding);
-  assert.deepEqual(calls.at(-1),{op:'telegramCheck',profileId:user,challenge,code:'001234'});
-  status=422;response={error:'telegramCode'};
-  await assert.rejects(api.telegramCheck(user,challenge,'001235'),{code:'telegramCode',status:422});
-  status=200;response=item;
-  const contacts={contactTelegram:'test_user',telegramProof:proof,contactRevision:null,saveTelegram:false};
-  await api.save({...data,contactConsent:true},{...ticket,contacts:{...contacts,extra:'discard',contactWhatsapp:'legacy',saveWhatsapp:true}});
-  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,...contacts,contactConsent:'__CONTACTS_VERSION__'});
-  const approvedContacts={...contacts,saveTelegram:true,telegramSaveApproval:approval.token};
-  await api.save(data,{...ticket,contacts:approvedContacts});
-  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,...approvedContacts,contactConsent:'__CONTACTS_VERSION__'});
-  await api.contacts(id,user);
-  assert.deepEqual(calls.at(-1),{op:'contacts',id,profileId:user});
-  await api.revokeContacts(id,user);
-  assert.deepEqual(calls.at(-1),{op:'revokeContacts',id,profileId:user});
-  await api.showContacts(id,user,'initial','demo_user','rev');
-  assert.deepEqual(calls.at(-1),{op:'showContacts',id,profileId:user,visibilityVersion:'initial',
-    contactConsent:'__CONTACTS_VERSION__',contactRevision:'rev',contactTelegram:'demo_user'});
+  for(const key of ['contacts','showContacts','revokeContacts','telegramStart','telegramDelivery','telegramCheck','telegramCancel'])
+    assert.equal(api[key],undefined);
+  await api.save({...data,landmark:'У фонтана',contactTelegram:'ignored'},{...ticket,contacts:{telegramProof:'ignored'}});
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,landmark:'У фонтана'});
   await api.unblockContacts(id,user,blockId);
   assert.deepEqual(calls.at(-1),{op:'unblockContacts',id,profileId:user,member:blockId});
   await api.blockContacts(id,user,blockId);
   assert.deepEqual(calls.at(-1),{op:'blockContacts',id,profileId:user,member:blockId});
   status=403;response={error:'forbidden'};
-  await assert.rejects(api.contacts(id,user),{message:'Контакт больше недоступен.'});
   status=429;response={error:'reportLimit'};
   await assert.rejects(api.report(item,'Другое',user),{code:'reportLimit',status:429});
   status=409;response={error:'account'};

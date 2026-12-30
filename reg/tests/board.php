@@ -65,7 +65,7 @@ deny(400,fn()=>$b->handle(['point'=>$pin,'place'=>'  ']+$draft,$token));
 // Те же примеры, что и у формы. Отказ должен происходить до записи встречи.
 foreach(json_decode(file_get_contents(__DIR__.'/public-fields.json'),true,16,JSON_THROW_ON_ERROR) as $kind=>$samples){
     foreach ($samples as $text) {
-        if ($kind==='ok'||$kind==='contact') {
+        if ($kind==='ok') {
             $card=$b->handle(['title'=>$text,'place'=>$text]+$draft,$token);
             check($card['title']===$text&&$card['place']===$text);
             $db->prepare('DELETE FROM tvs_board_meetings WHERE id=?')->execute([$card['id']]);
@@ -230,8 +230,8 @@ foreach (array_keys($details) as $field) {
 check($b->handle($read,$token)===$details);
 check($b->handle($edge,$token)===$result);
 $list=$b->handle(['op'=>'list'],'');
-check(array_column($list,'hasDirections','id')[$withDetails['id']]===true);
-check(!preg_match('/entrance|floor|room|lat_e6|lng_e6/',json_encode($list)));
+check(array_column($list,'hasDirections','id')[$withDetails['id']]===false);
+check(!preg_match('/entrance|floor|room|landmark|lat_e6|lng_e6/',json_encode($list)));
 $store->exec("CREATE TRIGGER fail BEFORE INSERT ON tvs_board_directions BEGIN SELECT RAISE(ABORT,'test'); END");
 try {
     $b->handle(['draftId'=>'8572fb80-cc3e-435e-956a-2ceff164bce0']+$closed,$token);

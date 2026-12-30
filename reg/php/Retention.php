@@ -11,6 +11,28 @@ final class Retention {
         return (int)$db->query('SELECT max(checked) FROM tvs_cleanup')->fetchColumn();
     }
 
+    public static function contactsReady(PDO $db,int $now):bool {
+        if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_contact_cleanup'")->fetchColumn()) return false;
+        $when=(int)$db->query('SELECT checked FROM tvs_contact_cleanup WHERE id=1')->fetchColumn();
+        return $when>0&&$when<=$now&&$now-$when<900;
+    }
+
+    // Выполняем также на копии перед восстановлением. Блокировки защищают закрытые детали встречи.
+    private static function retireContacts(PDO $db,array $tables,int $now,bool $archive):void {
+        $held=' WHERE NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=';
+        foreach (['tvs_contact_access','tvs_telegram_challenges','tvs_phone_challenges','tvs_phone_sends',
+            'tvs_contact_visibility','tvs_meeting_contacts','tvs_board_contacts','tvs_telegram_links',
+            'tvs_private_contacts','tvs_profile_phones'] as $table) {
+            if (!isset($tables[$table])) continue;
+            $where=in_array($table,['tvs_meeting_contacts','tvs_board_contacts'],true)?$held.$table.'.meeting_id)':'';
+            $db->exec("DELETE FROM $table$where");
+            if ($db->query("SELECT 1 FROM $table$where LIMIT 1")->fetchColumn()) throw new RuntimeException();
+        }
+        $db->exec('CREATE TABLE IF NOT EXISTS tvs_contact_cleanup (id INTEGER PRIMARY KEY, checked INTEGER NOT NULL)');
+        $db->exec('DELETE FROM tvs_contact_cleanup');
+        if (!$archive) $db->exec("INSERT INTO tvs_contact_cleanup VALUES(1,$now)");
+    }
+
     public static function mediaReady(PDO $db,int $now):bool {
         if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_media_cleanup'")->fetchColumn()) return false;
         $when=(int)$db->query('SELECT checked FROM tvs_media_cleanup WHERE id=1')->fetchColumn();
@@ -33,6 +55,7 @@ final class Retention {
             $tables=array_flip($db->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN));
             $today=intdiv($now+32400,self::DAY)*self::DAY-32400;
             $accounts->cleanup($now);
+            self::retireContacts($db,$tables,$now,$archive);
             if (isset($tables['tvs_safety_signals']))
                 $db->exec('DELETE FROM tvs_safety_signals WHERE slot+300<='.($now-30*self::DAY));
             if (isset($tables['tvs_incidents'])&&!$archive)

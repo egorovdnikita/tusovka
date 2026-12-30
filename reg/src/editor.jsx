@@ -5,8 +5,6 @@ import {FilterBar} from './feed.jsx';
 import {publicIssue} from './public-fields.mjs';
 import {meetingIssue,creationWarning,selectedTheme} from './meeting-form.mjs';
 import {boardLastDate} from '../src/validation.mjs';
-import {useContactFields} from './phone.jsx';
-import {telegramErrors} from './contact-fields.mjs';
 import {createElement, useRef, useState, useLayoutEffect} from '../vendor/ui.js';
 import {parseMessage,meetingSubmission} from '../src/experience.mjs';
 import {yakutskNow} from '../src/meetings.mjs';
@@ -37,10 +35,9 @@ function ScheduleField({type,label,value,onChange,compact,...props}) {
 // Если нужно исправить данные или подождать, повторная публикация
 // недоступна до изменения поля или закрытия сообщения об ошибке.
 function formWarning(reason){
-  if(reason==='contactsChanged')return {emoji:'📲',message:'Контакты изменились. Выбери их заново.'};
-  if(Object.hasOwn(telegramErrors,reason))return {emoji:'📲',message:telegramErrors[reason]};
   if(reason==='consent')return {emoji:'📄',message:'Условия изменились. Обнови страницу.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
+  if(reason==='landmark')return {emoji:'📍',message:'Убери контакты из деталей адреса. Для подсказки оставь только ориентир.'};
   if(reason==='alias')return {emoji:'👤',message:'Убери контакты и личные данные из псевдонима в профиле.'};
   if(reason==='changed')return {emoji:'👤',message:'Подпись изменилась. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
@@ -69,8 +66,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   const [error,setError]=useState(()=>seed.conflict?formWarning('conflict'):
     seed.error?formWarning(seed.errorCode):null);
   const [conflict,setConflict]=useState(seed.conflict);
-  const contacts=useContactFields(account,{meeting:true,disabled:busy,onChange:()=>setError(null),
-    visible:review&&!conflict&&!draftOnly&&!!account.user?.school});
+  const [landmark,setLandmark]=useState(seed.landmark||'');
   const [date,setDate]=useState(seed.date||'');
   const [time,setTime]=useState(seed.time||'');
   const ready=canAdvance(stage,{title,place:placeName,date,time});
@@ -113,7 +109,12 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     }
     if(stage==='place'){openEditorPage('address');return;}
     if(review){
-      if(!event.nativeEvent.submitter||!contacts.ready)return;
+      if(!event.nativeEvent.submitter)return;
+      if(publicIssue(landmark)){
+        fields.landmark?.focus();
+        setError({emoji:'📍',message:'Оставь только ориентир без контактов и номеров помещений'});
+        return;
+      }
       create();
       return;
     }
@@ -123,9 +124,9 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   function onKeyDown(event){
     if(event.key!=='Enter'||event.nativeEvent.isComposing||event.target.tagName!=='INPUT')return;
     const input=event.target;
-    if(input.closest('.contact-fields')){event.preventDefault();input.blur();return;}
     if(input.type!=='text'||input.closest('.creation-entry'))return;
     event.preventDefault();
+    if(input.name==='landmark')input.blur();
     if(input.name==='title')openEditorPage('address');
   }
   function suggest(text){
@@ -137,15 +138,12 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     if(free('place'))setAddress(prev=>({...prev,place:found.place||''}));
   }
   async function create() {
-    if(!contacts.ready)return;
     setBusy(true);
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim()});
-      await publish({...details,theme,point:address.point,...address.directions},contacts.payload);
+      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()});
     } catch(error) {
-      if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
-      if(error.code==='consent')contacts.revoke();
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
     } finally {setBusy(false);}
@@ -168,7 +166,11 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         {review&&schedule}
       </fieldset>}
       {stage!=='title'&&!conflict&&<FilterBar topic={theme} setTopic={value=>{setCategory(value);setError(null);}} disabled={busy}/>}
-      {contacts.fields}
+      {review&&!conflict&&<div className="wayfinding">
+        <FloatingField name="landmark" label="Как меня найти" aria-describedby="landmark-hint" autoComplete="off" maxLength={100} enterKeyHint="done"
+          disabled={busy} value={landmark} onChange={e=>setLandmark(e.target.value)}/>
+        <p id="landmark-hint">Необязательно. Подсказку увидят только участники. Например, «У входа, с синим рюкзаком».</p>
+      </div>}
       {review&&!conflict&&account.user?.school&&<p className="publish-alias">
         <Avatar person={account.user}/>
         <span><strong>{account.user.name}</strong> · Видно всем<br/>
@@ -189,7 +191,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           required maxLength={90} enterKeyHint="next" aria-label="Что будем делать?" placeholder="Что будем делать?"/>:
           schedule}
       </EntryRow>}
-      {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled||!contacts.ready} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
+      {review&&!conflict&&<Button className="primary-pill" type="submit" disabled={error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
         {submitLabel}
       </Button>}
     </ActionBar>}

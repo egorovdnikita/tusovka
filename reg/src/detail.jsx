@@ -8,9 +8,6 @@ import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
 import {Rendezvous} from './rendezvous.jsx';
-import {MessengerIcon} from './phone.jsx';
-import {OrganizerContact} from './organizer-contact.jsx';
-import {canViewTelegram} from './contact-fields.mjs';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
 
@@ -34,9 +31,6 @@ function EventInfo({item,user,now,past}){
 
 function EventActions({item,user,like,onLogin,notify,now}){
   const [busy,setBusy]=useState(false);
-  const [showContact,setContact]=useState(false);
-  const contact=canViewTelegram(user,item);
-  useEffect(()=>{if(!contact)setContact(false);},[contact]);
   const [limit,setLimit]=useState(null);
   const pending=useRef(false);
   useEffect(()=>{if(item.liked)setLimit(null);},[item.liked]);
@@ -54,21 +48,15 @@ function EventActions({item,user,like,onLogin,notify,now}){
     }
     finally{pending.current=false;setBusy(false);}
   }
-  if(item.liked&&!contact)return user?.id&&item.participating===true&&!item.hidden?
-    <ActionBar className="event-actions"><Button family="static" fullWidth className="contact-hidden" disabled>
-      Контакты скрыты
-    </Button></ActionBar>:null;
+  if(item.liked)return null;
   return <Fragment><ActionBar className="event-actions">
-    {contact?<Button family="static" fullWidth disabled={busy} aria-haspopup="dialog"
-      startIcon={<MessengerIcon/>} onClick={()=>setContact(true)}>Посмотреть контакты</Button>:
     <Button family="static" fullWidth className="interest" loading={busy} onClick={toggle}>
       Я бы пошёл
       <span className="count" aria-live="polite" aria-atomic="true">
         <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
       </span>
-    </Button>}
+    </Button>
   </ActionBar>
-    {contact&&showContact&&<OrganizerContact id={item.id} profileId={user.id} close={()=>setContact(false)}/>}
     {limit&&!item.liked&&<ParticipationLimit {...{item,like,limit,now,notify}} close={()=>setLimit(null)}/>}
   </Fragment>;
 }

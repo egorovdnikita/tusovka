@@ -24,9 +24,8 @@ export function ParticipantList({item,user,reload,past}){
   const [target,select]=useState(null);
   const ownerKey=[item.id,user?.id].join(':');
   const organizer=!!(user?.id&&item.mine&&!item.hidden);
-  const manage=organizer&&item.canRevokeContacts;
   const eligible=!!user?.id&&!past&&!item.hidden&&(organizer||(item.liked&&item.participating===true&&!!item.author?.publicId));
-  const key=[ownerKey,item.interest,item.liked,manage,eligible].join(':');
+  const key=[ownerKey,item.interest,item.liked,eligible].join(':');
   const page=view?.key===key?view:null;
   const error=failed===key;
   const selected=target?.member&&page?.members.find(p=>p.blockId===target.member);

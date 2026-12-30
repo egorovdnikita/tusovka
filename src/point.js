@@ -10,7 +10,7 @@ export function normalizePoint(point){
 // Эти поля хранятся отдельно от публичного адреса. В черновик и запрос не попадают пустые строки.
 export function normalizeDirections(input){
   const result={};
-  for(const [key,max] of Object.entries({entrance:12,floor:12,room:40})){
+  for(const [key,max] of Object.entries({entrance:12,floor:12,room:40,landmark:100})){
     if(!Object.hasOwn(input,key)||input[key]===undefined)continue;
     if(typeof input[key]!=='string')return null;
     const value=input[key].trim();

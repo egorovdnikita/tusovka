@@ -44,7 +44,7 @@ function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
         $maintenance=false;
-        // Только локальный планировщик и активный выпуск. Обновление 23 → 24
+        // Только локальный планировщик и активный выпуск. Обновление 24 → 25
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
@@ -76,18 +76,7 @@ function runMaintenance(array $args):int {
             if ($operator===''||!Accounts::documentsMatch($html,true)) return 1;
             [$base,$pepper]=privateStorage(dirname(__DIR__,2));
             if ($maintenance) scheduledCleanup($base,$pepper);
-            $bot=TelegramBot::load($base);
-            if (!$bot?->polling) return 0;
-            $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,$operator,true,$bot);
-            TelegramBot::listen($accounts->telegramInbox(...));
-            $accounts->telegramMenu();
-            return 0;
-        }
-        if (str_starts_with($args[1]??'','telegram-')) {
-            if (PHP_SAPI!=='cli'||is_link(__FILE__)||hash_file('sha256',__DIR__.'/index.html')!=='__INDEX_SHA__'||
-                !Accounts::documentsMatch((string)file_get_contents(__DIR__.'/requisites.html'),true)) return 1;
-            [$base]=privateStorage(dirname(__DIR__,2));
-            TelegramBot::setup($base,$args[1],$args[2]??null);
+            // Совместимость со старым именем задания. Только локальная очистка.
             return 0;
         }
         if (count($args)===2&&$args[1]==='app-install') {
@@ -122,34 +111,9 @@ function runMaintenance(array $args):int {
         return 1;
     }
 }
-function telegramWebhook(array $server):void {
-    $web=__DIR__;
-    if (($server['REQUEST_METHOD']??'')!=='POST'||($server['REQUEST_URI']??'')!=='/board.php'||
-        ($server['HTTPS']??'')!=='on'||($server['HTTP_HOST']??'')!=='__REG_HOST__'||
-        ($server['SCRIPT_FILENAME']??'')!==__FILE__||$web!==dirname($web,2).'/www/__REG_HOST__'||
-        rtrim($server['DOCUMENT_ROOT']??'','/')!==$web||is_link($web)||is_link(__FILE__)||stat(__FILE__)['nlink']!==1||
-        !preg_match('~^application/json(?:;.*)?$~iD',$server['CONTENT_TYPE']??'')||
-        isset($server['HTTP_ORIGIN'])||isset($server['HTTP_COOKIE'])) reject(403,'forbidden');
-    $path=$web.'/requisites.html';
-    $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
-    if (hash_file('sha256',$web.'/index.html')!=='__INDEX_SHA__'||!Accounts::documentsMatch($html,true)) reject(503,'paused');
-    [$base,$pepper]=privateStorage(dirname($web,2));
-    $bot=TelegramBot::load($base);
-    $secret=$server['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'];
-    if (!$bot||$bot->polling||!$bot->authentic($secret)) reject(403,'forbidden');
-    $raw=file_get_contents('php://input',false,null,0,32769);
-    $update=is_string($raw)&&strlen($raw)<=32768?json_decode($raw,true,12):null;
-    if (is_array($update)&&isset($update['message'])) {
-        $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,Accounts::operator($html,'__MODERATOR_PIN__'),true,$bot);
-        $accounts->telegramUpdate($secret,$update);
-    }
-    echo '{}';
-}
-
 function runLive():void {
     if (isset($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'])) {
-        telegramWebhook($_SERVER);
-        return;
+        reject(404,'missing');
     }
     $route=validateRequest($_SERVER);
     $size=requestLimit($route);
@@ -186,10 +150,10 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','telegramCancel','contacts','showContacts','unblockContacts','subscribe','notices','readNotices','arrival','rendezvous'],true);
+    $contactFlow=in_array($boardOp,['unblockContacts','subscribe','notices','readNotices','arrival','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge','participantAvatar'],true);
     $contacts=false;
-    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
+    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);
@@ -202,7 +166,7 @@ function runLive():void {
     }
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
-    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$contacts?TelegramBot::load($base):null);
+    $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts);
     $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
@@ -213,6 +177,7 @@ function runLive():void {
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
             $out['backupReady']=Backup::ready($base,time());
             $out['retentionReady']=Retention::ready($db,time());
+            $out['contactCleanupReady']=Retention::contactsReady($db,time());
             $out['mediaCleanupReady']=Retention::mediaReady($db,time());
             $out['deletionLogReady']=DeletionLog::ready($db,time());
         }

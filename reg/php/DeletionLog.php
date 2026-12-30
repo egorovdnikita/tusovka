@@ -29,6 +29,8 @@ final class DeletionLog {
         'board_reports'=>['member_id','Жалоба заявителя','meeting_id'],
         'notice_views'=>['member_id','Просмотр уведомлений'],
         'push_subscriptions'=>['member_id','Подписка на уведомления'],
+        'profile_phones'=>['user_id','Прежний телефон'],
+        'phone_challenges'=>['owner_id','Проверка телефона'],
         'telegram_links'=>['user_id','Привязка Telegram'],
         'telegram_challenges'=>['owner_id','Проверка Telegram'],
         'private_contacts'=>['user_id','Настройки контактов'],
@@ -81,7 +83,7 @@ final class DeletionLog {
             BEGIN INSERT INTO deletion_queue VALUES('profile',OLD.user_id,'Цвет аватара и эмодзи статуса','','replace'); END;";
         // Связанные записи могут удаляться явно либо каскадно. При каскаде родитель
         // уже недоступен, поэтому отмечаем их до удаления встречи.
-        foreach (['board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса'] as $table=>$category) {
+        foreach (['board_contacts'=>'Прежний контакт встречи','board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса'] as $table=>$category) {
             if (!isset($columns['tvs_'.$table]['meeting_id'])) continue;
             $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_parent_$table BEFORE DELETE ON main.tvs_board_meetings
                 WHEN OLD.owner_id<>'' AND EXISTS(SELECT 1 FROM tvs_$table WHERE meeting_id=OLD.id)

@@ -96,7 +96,7 @@ img{max-width:100%}
 .product-button.icon-button{width:var(--size-m);height:var(--size-m);min-width:var(--size-m);padding:0!important}
 .product-button:disabled:not([aria-busy=true]){color:var(--control-appearance-disabled-content);background:var(--interaction-neutral-grayscale-soft-fill-default)}
 /* Подтверждение заполненных данных использует приглушённую основную кнопку. */
-:is(.telegram-check .sheet-actions,.profile-fields[data-expanded=false]:not([data-login])+.form-actions,.create-actions)
+:is(.profile-fields[data-expanded=false]:not([data-login])+.form-actions,.create-actions)
   >.product-button[data-family=static]:disabled:not([aria-busy=true]){
   color:var(--contrast);background:var(--primary);opacity:.34
 }
@@ -220,12 +220,10 @@ img{max-width:100%}
 .person-avatar.large-face{--face:calc(2 * var(--size-64));--glyph:var(--size-80);--badge:var(--size-40);--cut:var(--size-14);--offset:calc(-1 * var(--spacing-6))}
 .face-tag{position:absolute;display:grid;place-items:center;bottom:var(--offset);right:var(--offset);font-size:var(--badge);width:var(--badge);height:var(--badge)}
 .face-fallback{display:block}
-.author,.verified,.event-top,.attendance,.event-meta,.category{display:flex;align-items:center;min-width:0;gap:var(--spacing-4xs)}
+.author,.event-top,.attendance,.event-meta,.category{display:flex;align-items:center;min-width:0;gap:var(--spacing-4xs)}
 .author strong{font:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.verified{flex:none;color:var(--verified)}
 h3 .author{max-width:100%}
 h3 .author strong{white-space:normal;overflow-wrap:anywhere}
-h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 
 /* Каталог лент и фильтры. */
 .select-community{display:flex;align-items:center;gap:var(--spacing-4xs);padding-right:var(--spacing-2xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}

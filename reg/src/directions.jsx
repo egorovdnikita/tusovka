@@ -1,13 +1,12 @@
 import {createElement,useLayoutEffect,useRef,useState} from '../vendor/ui.js';
 import {api} from './api.mjs';
 
-const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Кабинет','Комната или кабинет']];
+const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Кабинет','Комната или кабинет'],['landmark','Как меня найти']];
 
 export function MeetingDirections({item,user,joined}){
   if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||(joined===true&&item.participating!==false)))return null;
   // Даже до запуска эффекта другая встреча или другой профиль не увидят старые данные.
-  // Отзыв контактов требует новой проверки доступа к адресу на сервере.
-  return <Directions key={[item.id,user.id,item.mine,joined,item.canContact].join(':')} id={item.id} profileId={user.id}/>;
+  return <Directions key={[item.id,user.id,item.mine,joined].join(':')} id={item.id} profileId={user.id}/>;
 }
 
 function Directions({id,profileId}){
@@ -33,7 +32,7 @@ function Directions({id,profileId}){
       try{
         const data=await api.directions(id,profileId,signal);
         if(signal.aborted||document.hidden)return;
-        const rows=fields.map(([key,label,fullLabel])=>[label,data[key]?.trim(),fullLabel]).filter(([,value])=>value);
+        const rows=fields.map(([key,label,fullLabel])=>[key,label,data[key]?.trim(),fullLabel]).filter(([,,value])=>value);
         if(rows.length)setDetails({version:++version,rows,signal});
       }catch{
         // До подтверждения доступа закрытые поля не показываем.
@@ -52,6 +51,6 @@ function Directions({id,profileId}){
   },[id,profileId]);
   if(!details||details.signal.aborted)return null;
   return <dl key={details.version} ref={list} className="meeting-directions">
-    {details.rows.map(([label,value,fullLabel])=><div key={label}><dt aria-label={fullLabel}>{label}</dt><dd>{value}</dd></div>)}
+    {details.rows.map(([key,label,value,fullLabel])=><div key={key} className={key==='landmark'?'landmark':undefined}><dt aria-label={fullLabel}>{label}</dt><dd>{value}</dd></div>)}
   </dl>;
 }

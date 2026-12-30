@@ -7,8 +7,7 @@ const phone=String.raw`(?:[+＋]${digit}(?:${digit}){6,14}|[0-9](?:${digit}){9,1
 const shortPhone=String.raw`(?:телефон|тел[.]?|звони(?:ть|те)?|номер для связи|ватсап|вотсап|телеграм|тг)\s*[:+–—-]?\s*(?:${digit}){5,}`;
 const unit=String.raw`(?:кв(?:артира|артире|артиру)?|комн(?:ата|ате|ату)?|каб(?:инет[ае]?)?|ауд(?:итори[яию])?|под[ъь]?езд[ае]?|эт(?:аж[ае]?)?|домофон[а]?|код\s*(?:двери|под[ъь]?езда|домофона))`;
 const numberFirst=String.raw`[0-9]{1,4}\s*[-–—]?\s*(?:й|м|ый|ом|ой|го)?\s*(?:этаж[ае]?|под[ъь]?езд[ае]?|кабинет[ае]?|комнат[аеу]|квартир[аеу]|аудитори[яию])(?!\p{L})`;
-// Включать только после запуска способа связи для обычных организаторов.
-export const contactFilterEnabled=false;
+export const contactFilterEnabled=true;
 export const contactPattern=['[@＠]',link,scheme,phone,shortPhone].join('|');
 export const publicPatterns={
   ...(contactFilterEnabled?{contact:contactPattern}:{}),

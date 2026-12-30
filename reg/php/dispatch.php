@@ -73,9 +73,6 @@ function dispatchChecked(Accounts $a,Board $board,string $route,array $data,stri
         '/auth-api/profile'=>$a->profile($token,$data,$ownerCookie),
         '/auth-api/logout'=>$a->logout($token),
         '/board.php'=>match ($data['op']??null) {
-            'telegramDelivery'=>$a->telegramDelivery($token,$data),
-            'telegramStatus'=>$a->telegramStatus($token,$data),
-            'telegramStart','telegramCheck','telegramCancel'=>$a->telegramAction($token,$data),
             'confirmAge'=>$a->confirmAge($token,$data),
             'logoutOthers'=>$a->logoutOthers($token,$data),
             'requestRemoval'=>$a->requestRemoval($data,$token,$ip),

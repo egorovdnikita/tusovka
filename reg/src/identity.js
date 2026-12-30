@@ -32,8 +32,7 @@ export function meetingAuthor(item,localProfile){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
       ...(item.author.avatarColor?{avatarColor:item.author.avatarColor}:{}),
-      ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{}),
-      ...(item.author.telegramVerified===true?{telegramVerified:true}:{})};
+      ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{})};
   }
   if(item.mine&&localProfile&&!item.host)return localProfile;
   return {host:item.host,emoji:item.emoji};

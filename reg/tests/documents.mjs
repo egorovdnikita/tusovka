@@ -29,7 +29,20 @@ for(const [,file,integrity] of assets){
 }
 assert.ok(html.includes("default-src 'none'; script-src 'self';"));
 const page=read('.data/reg/requisites.html');
-const launch=read('.data/reg/requisites-contacts.html');
+const launch=read('.data/reg/requisites-v24.html');
+const current=read('.data/reg/requisites-contacts.html');
+assert.match(current,/№ 25/);
+assert.match(current,/Как меня найти/);
+assert.match(current,/Интеграция отключена/);
+assert.equal(current.match(/Telegram/g)?.length,1);
+assert.doesNotMatch(current,/telegram-check|Показывать Telegram|Синяя галочка|выдачу контактов организаторов/);
+for(const id of ['agreement','privacy','contacts','avatar']){
+  const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
+  assert.ok(read(web+'live.php').includes(createHash('sha256').update('<section id="'+id+'"'+section+'</section>').digest('hex')));
+}
+for(const [,id] of current.matchAll(/href="#([^"]+)"/g))assert.ok(current.includes('id="'+id+'"'),id);
+assert.doesNotMatch(read(web+'live.php'),/api\.telegram\.org|TelegramBot|telegram\.token|sendMessage\(/);
+
 const legacy=read(web+'credits.html');
 assert.doesNotMatch(page,/id="contacts"/);
 for(const id of ['agreement','privacy','contacts']){
@@ -182,6 +195,8 @@ assert.doesNotMatch(launch.split('<section id="distribution"')[1].split('</secti
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
 assert.doesNotMatch(client,/Подтверждаю и публикую|Разрешить показ|Оставить эмодзи|Добавить фото|Изменить фото/);
 assert.match(client,/Добавить статус/);
+assert.match(client,/Как меня найти/);
+assert.doesNotMatch(client,/Контакты скрыты|Посмотреть контакты|Подключить Telegram|telegramStart|telegramCheck|telegramProof|Telegram подтверждён/);
 assert.equal(launch.split('<section id="contacts">')[1].split('</section>')[0],edition17.split('<section id="contacts">')[1].split('</section>')[0]);
 assert.throws(()=>visibilityDocuments(launch),/исходную редакцию/);
 assert.doesNotMatch(launch,/список участников доступен без входа|галочка рядом с именем видна всем|публичный аватар|всем видны ваши имя/i);
@@ -250,8 +265,8 @@ for(const clause of [
 assert.ok(launch.includes(mailDomains.join(', ')));
 assert.match(launch,/буфер обмена/);
 assert.doesNotMatch(launch,/зарубежная почтовая служба|Номер виден в ссылке|Переход в мессенджер делает сам участник/);
-assert.doesNotMatch(read('reg/src/organizer-contact.jsx'),/wa\.me\/|t\.me\/|href=|window\.open|WhatsApp/);
-const policy=launch.match(/<section id="privacy">[\s\S]*?<\/section>/)[0];
+assert.doesNotMatch(read('reg/src/directions.jsx'),/wa\.me\/|t\.me\/|href=|window\.open|WhatsApp/);
+const policy=current.match(/<section id="privacy">[\s\S]*?<\/section>/)[0];
 for(const clause of [
   'идентификатор выбранной ленты','Смена ленты в профиле действует только на новые встречи',
   'В профиле свой выбор видите только вы','подтвердите изменения новым кодом из письма',

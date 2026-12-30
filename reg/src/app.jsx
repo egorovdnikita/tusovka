@@ -364,7 +364,7 @@ function MeetingApp({account}) {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data,contacts,prepareOnly=false) {
+  async function publish(data) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -377,9 +377,8 @@ function MeetingApp({account}) {
       return;
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
-    if(prepareOnly)return;
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user,false,'',contacts);}
+      try{return await sendDraft(draft,account.user);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -409,12 +408,12 @@ function MeetingApp({account}) {
     }
     if(warning)notify(warning);
   }
-  async function sendDraft(draft,user,afterLogin=false,warning='',contacts){
+  async function sendDraft(draft,user,afterLogin=false,warning=''){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
-      const ticket={profileId:user.id,draftId,contacts};
+      const ticket={profileId:user.id,draftId};
       if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
       await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
       if(viewer.current!==user.id)return;
@@ -437,7 +436,6 @@ function MeetingApp({account}) {
       reload();
       throw Object.assign(Error('Уже опубликована другая версия встречи. Правки остались в черновике.'),{conflict:item});
     }
-    if(ticket.contacts?.saveTelegram)account.refreshContacts();
     accept(item,started);
     if(item.listed){
       const destination=feeds.find(feed=>feed.id===item.community);
@@ -508,7 +506,7 @@ function MeetingApp({account}) {
         {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
           <Avatar person={author}/><Author person={author}/>
         </button>}
-        {active?.listed&&<MeetingMenu account={account} reload={reload} onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+        {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>
       {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}

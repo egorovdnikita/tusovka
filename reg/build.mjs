@@ -1,3 +1,4 @@
+import {guideDocuments} from './guide-documents.mjs';
 import {linkDocuments} from './link-documents.mjs';
 import {publicPatterns,contactPattern} from '../src/public-fields.mjs';
 import {emojiDocuments} from './emoji-documents.mjs';
@@ -58,7 +59,8 @@ const edition20=caseDocuments(edition19);
 const edition21=incidentDocuments(edition20);
 const edition22=publicationDocuments(edition21);
 const edition23=emojiDocuments(edition22);
-const connected=linkDocuments(edition23);
+const edition24=linkDocuments(edition23);
+const connected=guideDocuments(edition24);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -76,9 +78,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V23_AGREEMENT__',version('agreement',edition23))
-  .replaceAll('__V23_PRIVACY__',version('privacy',edition23))
-  .replaceAll('__V23_AVATAR__',version('avatar',edition23))
+  .replaceAll('__V24_AGREEMENT__',version('agreement',edition24))
+  .replaceAll('__V24_PRIVACY__',version('privacy',edition24))
+  .replaceAll('__V24_CONTACTS__',version('contacts',edition24))
+  .replaceAll('__V24_AVATAR__',version('avatar',edition24))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -113,7 +116,7 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
 const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
-const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous',
+const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','rendezvous',
   ...(meetingNotifications?['notifications']:[]),'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
@@ -159,12 +162,14 @@ const v19=deletionDocuments(v18);
 writeFileSync(out+'/requisites-v19.html',v19);
 const v20=caseDocuments(v19);
 const v22=publicationDocuments(incidentDocuments(v20));
-const installed=emojiDocuments(v22);
-const currentPage=linkDocuments(installed);
+const v23=emojiDocuments(v22);
+const installed=linkDocuments(v23);
+const currentPage=guideDocuments(installed);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
-writeFileSync(out+'/requisites-v23.html',installed);
+writeFileSync(out+'/requisites-v23.html',v23);
+writeFileSync(out+'/requisites-v24.html',installed);
 writeFileSync(out+'/requisites-contacts.html',currentPage);
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
@@ -176,7 +181,7 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous','Notices','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   const source=code.slice(header.length).replace('__PUBLIC_PATTERNS__',()=>Object.entries({...publicPatterns,alias:contactPattern})

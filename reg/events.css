@@ -46,6 +46,7 @@
   display:flex;flex-wrap:wrap;column-gap:var(--inset);row-gap:var(--spacing-4xs);
   margin:0;padding-inline-start:calc(var(--size-24) + var(--gap));
 }
+.meeting-directions>div.landmark {flex:1 0 100%;flex-direction:column;overflow-wrap:anywhere}
 .meeting-directions[hidden]{display:none}
 .meeting-directions>div {display:flex;gap:var(--spacing-4xs);min-width:0;max-width:100%}
 .meeting-directions dt {color:var(--muted);font:var(--body)}

@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../.data/reg/core.php';
-require_once __DIR__.'/telegram-fake.php';
 require_once __DIR__.'/mailbox.php';
 function check(bool $value):void {if (!$value) throw new RuntimeException('Ошибка теста копирования');}
 function blocked(Closure $fn):void {
@@ -47,21 +46,21 @@ $db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
     INSERT INTO tvs_profile_schools VALUES ('owner','svfu');
     CREATE TABLE tvs_board_join_days (member_id TEXT,meeting_id TEXT,day INTEGER);
     INSERT INTO tvs_board_join_days VALUES ('owner','id',12345)");
-// Архив содержит только шифротекст контактов. Подписок устройств в копии нет.
+// При восстановлении исключаем старые привязки и подписки.
 $code='';
-$contacts=new Accounts($db,$key,1,static function($email,$value)use(&$code){$code=$value;},'',true,fakeTelegram());
+$contacts=new Accounts($db,$key,1,static function($email,$value)use(&$code){$code=$value;},'',true);
 $session=str_repeat('a',64);
 $digest=hash_hmac('sha256',"session\0".$session,$key);
 $db->prepare("INSERT INTO tvs_email_sessions VALUES (?,?,?)")->execute([$digest,$emailHash,time()+600]);
 $who=['user'=>['id'=>'owner'],'token'=>$session];
 $contacts->confirmAge($session,['profileId'=>'owner','adult'=>true,'agreement'=>$contacts->agreementVersion(),
     'privacy'=>$contacts->privacyVersion()]);
-$proof=telegramProof($contacts,$who,'test_user');
-$approval=confirmedEdit($contacts,$db,$who,$email,['approveTelegramSave'=>true,'telegramProof'=>$proof,
-    'contactConsent'=>Accounts::CONTACTS],$code);
-$contacts->shareContacts('owner','future',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,
-    'proof'=>$proof,'approval'=>$approval['telegramSaveApproval']],$now,$session);
-telegramStart($contacts,$who);
+$db->exec("CREATE TABLE tvs_telegram_links(user_id TEXT,identity TEXT,handle TEXT,sealed TEXT,consent TEXT,accepted INTEGER,saved INTEGER);
+    INSERT INTO tvs_telegram_links VALUES('owner','fake','fixture','test_user','v',1,1);
+    CREATE TABLE tvs_telegram_challenges(expires INTEGER);
+    INSERT INTO tvs_telegram_challenges VALUES(1)");
+$contacts->atomic(static fn()=>$db->exec('DELETE FROM tvs_telegram_links'),operation:'retention',clock:$now);
+$db->exec("INSERT INTO tvs_telegram_links VALUES('owner','fake','fixture','test_user','v',1,1)");
 DeletionLog::export($db,$base,$key,$now);
 $events=$db->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll();
 check(count($events)>0);
@@ -99,10 +98,7 @@ check((int)$recovered->query('SELECT count(*) FROM tvs_board_reports JOIN tvs_bo
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_join_days')->fetchColumn()===0);
 check((int)$recovered->query("SELECT count(*) FROM tvs_board_meetings WHERE id IN ('old','recent')")->fetchColumn()===0);
 check((int)$db->query("SELECT count(*) FROM tvs_board_meetings WHERE id IN ('old','recent')")->fetchColumn()===2);
-$restoredAccounts=new Accounts($recovered,$key,1,static fn()=>false,'',true,fakeTelegram());
-check($restoredAccounts->telegramVerified('owner'));
-check($restoredAccounts->ownContacts('owner')['telegram']==='test_user');
-check($restoredAccounts->readSharedContacts($recovered->query('SELECT * FROM tvs_meeting_contacts')->fetch(PDO::FETCH_ASSOC))['telegram']==='test_user');
+check((int)$recovered->query('SELECT count(*) FROM tvs_telegram_links')->fetchColumn()===0);
 check(!str_contains(file_get_contents("$dir/restored-$stamp.sqlite"),'test_user'));
 foreach (['tvs_email_sessions','tvs_email_sends','tvs_email_challenges','tvs_request_limits','tvs_telegram_challenges','tvs_push_subscriptions'] as $name)
     check((int)$recovered->query("SELECT count(*) FROM $name")->fetchColumn()===0);

@@ -8,7 +8,7 @@ final class SafetySignals {
         $private=in_array($op,['participantAvatar','contacts','directions','publicProfile'],true);
         $admin=in_array($op,Board::REVIEW_OPS,true);
         $kind=match(true) {
-            $status===429&&($private||$admin||in_array($op,['/auth-api/start','/auth-api/verify','telegramCheck'],true))=>'throttle',
+            $status===429&&($private||$admin||in_array($op,['/auth-api/start','/auth-api/verify'],true))=>'throttle',
             $admin&&in_array($status,[401,403],true)=>'moderation',
             $private&&in_array($status,[401,403,404],true)=>'denied',
             $status!==200=>null,
