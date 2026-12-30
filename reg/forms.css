@@ -34,6 +34,7 @@
 }
 .profile-create:has(.profile-retry){gap:var(--spacing-2xs)}
 .profile-content{align-items:center;gap:var(--spacing-2xs)}
+.public-profile .profile-content{padding-bottom:var(--bottom)}
 .profile-meetings+.profile-meetings{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
 .profile-summary{padding-inline:var(--gap);display:flex;flex-direction:column;align-items:center;gap:var(--gap);width:100%}
 .profile-summary h3{
@@ -199,7 +200,7 @@
 .emoji-picker{
   --form-control-fill:var(--surface-base-fill-layer-subtle);
   display:flex;flex-direction:column;align-items:stretch;gap:var(--spacing-2xs);
-  max-height:calc(var(--view-height,var(--sheet-height,100dvh)) - var(--safe-top) - max(0px,var(--safe-bottom) - var(--covered-height,0px)) - 2 * var(--sheet-inset) - var(--spacing-m) - var(--inset));
+  max-height:calc(var(--view-height,var(--sheet-height,100dvh)) - var(--safe-top) - var(--sheet-bottom) - var(--sheet-inset) - var(--spacing-m) - var(--inset));
   min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
 }
 .emoji-picker>*:not(.emoji-grid){flex:none}

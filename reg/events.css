@@ -11,6 +11,7 @@
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;
   gap:var(--inset);padding:0 var(--inset) var(--spacing-s);
 }
+#detail:not(:has(.event-actions)) .event-body{padding-bottom:var(--bottom)}
 .event-body>.cover {
   width:min(calc(2 * var(--size-64)),100%);aspect-ratio:1;overflow:hidden;
   border-radius:var(--rounding-full);background:var(--surface);
@@ -99,13 +100,18 @@
 .story-preview {
   /* На низком экране оставляем доступными обе кнопки, уменьшая только превью. */
   --story-copy:0px;
-  --story-space:calc(var(--sheet-height,100dvh) - var(--safe-top) - var(--safe-bottom) -
-    var(--spacing-m) - var(--spacing-l) - 2 * var(--control-height) - var(--type-h3-line-height) -
-    3 * var(--spacing-2xs) - var(--gap) - var(--story-copy));
-  width:min(234.36px,100%,max(148px,calc(var(--story-space) * 9 / 16)));
+  --story-title:var(--line-height-28);
+  --story-space:calc(var(--view-height,var(--sheet-height,100dvh)) - var(--safe-top) - var(--sheet-inset) - var(--sheet-bottom) -
+    var(--spacing-m) - var(--inset) - var(--story-title) - var(--story-copy) -
+    var(--spacing-2xs) - var(--spacing-m) - 2 * var(--control-height) - var(--spacing-2xs));
+  width:min(234.36px,100%,max(calc(2 * var(--size-64)),calc(var(--story-space) * 9 / 16)));
   aspect-ratio:9/16;position:relative;
   border-radius:10.04% / 5.65%;background:var(--page);overflow:hidden;
 }
+@media(max-width:359px){
+  .story-preview{--story-title:calc(2 * var(--line-height-28))}
+}
+.sheet-layer[data-centered] .story-preview{--inset:var(--spacing-m)}
 .story-sheet .sheet-copy:has(p)+.story-preview {--story-copy:calc(var(--type-body-m-line-height) + var(--gap))}
 .story-preview canvas {display:block;width:100%;height:100%}
 .story-preview[aria-busy="true"] canvas {visibility:hidden}
