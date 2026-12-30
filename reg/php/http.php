@@ -30,10 +30,20 @@ function privateStorage(string $home):array {
     if (!is_string($pepper)||strlen($pepper)!==32) throw new RuntimeException();
     return [$base,$pepper];
 }
+function scheduledCleanup(string $base,string $pepper):void {
+    try {
+        $db=openLive($base,false);
+        Retention::run($db,new Accounts($db,$pepper,1,static fn()=>false),time());
+    } catch (Throwable) {
+        // Сбой виден в мониторинге по просроченной отметке. Не останавливаем обработку сообщений.
+        fwrite(STDERR,"Maintenance failed: retention\n");
+    }
+}
 function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
-        // Только локальный планировщик и активный выпуск. Обновление 13 → 14
+        $maintenance=false;
+        // Только локальный планировщик и активный выпуск. Обновление 14 → 15
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
@@ -42,6 +52,10 @@ function runMaintenance(array $args):int {
             if (is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true,true)) {
                 ReleaseAssets::install(__DIR__,dirname(__DIR__,2).'/tusovka-live-v1','__MODERATOR_PIN__',true);
                 clearstatcache(true,$page);
+            }
+            if (is_file($page)&&!is_link($page)) {
+                $installed=(string)file_get_contents($page);
+                $maintenance=Accounts::documentsMatch($installed,true)&&Accounts::operator($installed,'__MODERATOR_PIN__')!=='';
             }
         }
         if (count($args)===2&&$args[1]==='monitor') {
@@ -60,6 +74,7 @@ function runMaintenance(array $args):int {
             $operator=Accounts::operator($html,'__MODERATOR_PIN__');
             if ($operator===''||!Accounts::documentsMatch($html,true)) return 1;
             [$base,$pepper]=privateStorage(dirname(__DIR__,2));
+            if ($maintenance) scheduledCleanup($base,$pepper);
             $bot=TelegramBot::load($base);
             if (!$bot?->polling) return 0;
             $accounts=new Accounts(openLive($base,false),$pepper,1,static fn()=>false,$operator,true,$bot);
@@ -88,6 +103,7 @@ function runMaintenance(array $args):int {
         }
         [$base,$secret]=privateStorage(dirname(__DIR__,2));
         if (count($args)===2&&in_array($args[1],['push-setup','push'],true)) {
+            if ($maintenance) scheduledCleanup($base,$secret);
             return WebPush::maintenance($base,$secret,$args[1],$deliveryAllowed);
         }
         Backup::run($base,$secret,$args[1]??'',$args[2]??'');
@@ -195,6 +211,7 @@ function runLive():void {
             // Та же выборка, что при открытии ленты, без выдачи карточек проверке выпуска.
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
             $out['backupReady']=Backup::ready($base,time());
+            $out['retentionReady']=Retention::ready($db,time());
         }
     }
     foreach (responseCookies($route,$data,$token,$pepper,$out) as [$name,$value,$options])

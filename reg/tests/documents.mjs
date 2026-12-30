@@ -1,3 +1,4 @@
+import {retentionDocuments} from '../retention-documents.mjs';
 import {profileAvatarDocuments} from '../profile-avatar-documents.mjs';
 import {participantPhotoDocuments} from '../participant-photo-documents.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -113,8 +114,19 @@ const edition12=read('.data/reg/requisites-v12.html');
 assert.equal(adultDocuments(edition11),edition12);
 const edition13=read('.data/reg/requisites-v13.html');
 assert.equal(participantPhotoDocuments(edition12),edition13);
-assert.equal(profileAvatarDocuments(edition13),launch);
-assert.match(launch,/№ 14/);
+const edition14=read('.data/reg/requisites-v14.html');
+assert.equal(profileAvatarDocuments(edition13),edition14);
+assert.equal(retentionDocuments(edition14),launch);
+assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
+assert.match(launch,/№ 15/);
+assert.match(launch,/id="retention"/);
+assert.match(launch,/Через сутки после окончания показа/);
+assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);
+assert.doesNotMatch(launch,/автоматический срок удаления не установлен|Записи сохраняются в базе|При очередных запросах кода/);
+for(const id of ['contacts','avatar']){
+  const section=html=>html.split('<section id="'+id+'"')[1].split('</section>')[0];
+  assert.equal(section(launch),section(edition14));
+}
 assert.throws(()=>profileAvatarDocuments(launch),/исходную редакцию/);
 assert.doesNotMatch(launch,/аватар из (?:вашей )?действующей (?:открытой )?публикации/);
 assert.throws(()=>participantPhotoDocuments(launch),/исходную редакцию/);

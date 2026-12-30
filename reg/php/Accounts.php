@@ -26,8 +26,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V13_AGREEMENT__','privacy'=>'__V13_PRIVACY__','contacts'=>self::CONTACTS];
-        $versions['avatar']=$contacts?($previous?'__V13_AVATAR__':self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V14_AGREEMENT__','privacy'=>'__V14_PRIVACY__','contacts'=>self::CONTACTS];
+        $versions['avatar']=$contacts?self::AVATAR:'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -88,8 +88,8 @@ final class Accounts {
         return $result;
     }
 
-    public function cleanup(): void {
-        $now = time();
+    public function cleanup(?int $now=null): void {
+        $now??=time();
         $this->cleanContacts($now);
         $this->query('DELETE FROM tvs_email_sends WHERE sent <= ?', $now-86400);
         foreach (['tvs_email_sessions','tvs_email_challenges'] as $table)

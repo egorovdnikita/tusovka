@@ -133,7 +133,7 @@ check($export($member)===$expected&&$export($host)===[]&&$export($outsider)===[]
 
 // Проверяем локальный снимок без подключения к облаку.
 $copy=$dir.'/copy.sqlite';
-(new ReflectionMethod(Backup::class,'snapshot'))->invoke(null,$dir,$copy);
+(new ReflectionMethod(Backup::class,'snapshot'))->invoke(null,$dir,$copy,$key,time());
 $snapshot=new PDO('sqlite:'.$copy);
 check($snapshot->query('SELECT meeting_id,outcome,again,submitted FROM tvs_board_feedback')->fetchAll(PDO::FETCH_ASSOC)===$expected);
 check(!$snapshot->query('SELECT 1 FROM tvs_board_arrivals')->fetchColumn());

@@ -1,0 +1,79 @@
+<?php
+declare(strict_types=1);
+
+// Задание работает без запроса посетителя. Публичная проверка только читает признак свежести.
+final class Retention {
+    private const DAY=86400;
+    private const BATCH=40;
+
+    private static function last(PDO $db):int {
+        if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_cleanup'")->fetchColumn()) return 0;
+        return (int)$db->query('SELECT max(checked) FROM tvs_cleanup')->fetchColumn();
+    }
+
+    public static function ready(PDO $db,int $now):bool {
+        $last=self::last($db);
+        return $last>0 && $last<=$now && $now-$last<900;
+    }
+
+    // Архив обрабатываем отдельно, без отметки об успешном запуске на рабочей базе.
+    public static function run(PDO $db,Accounts $accounts,int $now,bool $archive=false):void {
+        if (PHP_SAPI!=='cli'||(int)$db->query('PRAGMA foreign_keys')->fetchColumn()!==1||
+            (int)$db->query('PRAGMA secure_delete')->fetchColumn()!==1) throw new RuntimeException();
+        $accounts->atomic(static function() use ($db,$accounts,$now,$archive) {
+            $last=self::last($db);
+            if ($last>$now) throw new RuntimeException();
+            if (!$archive&&$now-$last<45) return;
+            $tables=array_flip($db->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN));
+            $today=intdiv($now+32400,self::DAY)*self::DAY-32400;
+            $accounts->cleanup($now);
+            if (isset($tables['tvs_request_limits'])) $db->exec("DELETE FROM tvs_request_limits WHERE expires<=$now");
+            if (isset($tables['tvs_board_join_days'])) $db->exec("DELETE FROM tvs_board_join_days WHERE day<$today");
+            $closed=$now-1800;
+            if (isset($tables['tvs_board_arrivals'])) $db->exec("DELETE FROM tvs_board_arrivals WHERE meeting_id IN
+                (SELECT id FROM tvs_board_meetings WHERE starts<=$closed)");
+
+            // Для остановленной встречи считаем от фактического снятия. Не угадываем его по дате создания.
+            $after=$now-self::DAY;
+            $start=$after-1800;
+            $due="(m.starts>0 AND m.starts<=$start)";
+            if (isset($tables['tvs_board_stops'])) $due.=" OR (m.starts=0 AND EXISTS (
+                SELECT 1 FROM tvs_board_stops s WHERE s.meeting_id=m.id AND s.stopped>0 AND s.stopped<=$after))";
+            // Для старой строки без времени снятия даём полные сутки с первого обнаружения.
+            $missing=isset($tables['tvs_board_stops'])?' AND NOT EXISTS (
+                SELECT 1 FROM tvs_board_stops s WHERE s.meeting_id=m.id AND s.stopped>0)':'';
+            $db->exec('CREATE TABLE IF NOT EXISTS tvs_cleanup_stopped (
+                meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, observed INTEGER NOT NULL)');
+            $db->exec("INSERT OR IGNORE INTO tvs_cleanup_stopped SELECT m.id,$now FROM tvs_board_meetings m
+                WHERE m.starts=0 $missing AND NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id)");
+            $due.=" OR (m.starts=0 $missing AND EXISTS (SELECT 1 FROM tvs_cleanup_stopped x
+                WHERE x.meeting_id=m.id AND x.observed<=$after))";
+            $db->exec('CREATE TEMP TABLE cleanup_batch (id TEXT PRIMARY KEY)');
+            $count=0;
+            do {
+                // Связанные с жалобами материалы не удаляем автоматически.
+                $size=$db->exec("INSERT INTO cleanup_batch SELECT m.id FROM tvs_board_meetings m
+                    WHERE ($due) AND NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id)
+                    ORDER BY m.starts,m.id LIMIT ".self::BATCH);
+                if (!$size) break;
+                $condition=' IN (SELECT id FROM cleanup_batch)';
+                // Дополнительные таблицы есть не во всех старых базах. У реакции нет каскада от встречи.
+                foreach (['tvs_board_feedback','tvs_board_districts','tvs_board_contacts','tvs_board_reactions'] as $table)
+                    if (isset($tables[$table])) $db->exec("DELETE FROM $table WHERE meeting_id".$condition);
+                if ($db->exec('DELETE FROM tvs_board_meetings WHERE id'.$condition)!==$size) throw new RuntimeException();
+                $count+=$size;
+                $db->exec('DELETE FROM cleanup_batch');
+            } while ($archive&&$size===self::BATCH);
+            $db->exec('DROP TABLE temp.cleanup_batch');
+            if ($archive) {
+                if (isset($tables['tvs_cleanup'])) $db->exec('DELETE FROM tvs_cleanup');
+                return;
+            }
+            // Только дневной итог и время проверки. При откате ни отметки, ни частичного удаления.
+            $db->exec('CREATE TABLE IF NOT EXISTS tvs_cleanup (day INTEGER PRIMARY KEY, checked INTEGER NOT NULL, meetings INTEGER NOT NULL)');
+            $db->exec("INSERT INTO tvs_cleanup VALUES ($today,$now,$count)
+                ON CONFLICT(day) DO UPDATE SET checked=excluded.checked, meetings=meetings+excluded.meetings");
+            $db->exec('DELETE FROM tvs_cleanup WHERE day<'.($today-29*self::DAY));
+        });
+    }
+}

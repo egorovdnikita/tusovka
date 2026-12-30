@@ -46,7 +46,13 @@ final class Backup {
         return $tables;
     }
 
-    private static function snapshot(string $base,string $file):void {
+    private static function cleanCopy(PDO $copy,string $secret,int $now):void {
+        $copy->exec('PRAGMA foreign_keys=ON');
+        Retention::run($copy,new Accounts($copy,$secret,1,static fn()=>false),$now,true);
+        $copy->exec('VACUUM');
+    }
+
+    private static function snapshot(string $base,string $file,string $secret,int $now):void {
         openLive($base,false); // Проверка пути, прав, журналов и версии схемы.
         self::ensure(!file_exists($file)&&!is_link($file));
         // Online Backup API работает и в SQLite 3.26 на хостинге. Сам источник открыт только для чтения.
@@ -63,7 +69,7 @@ final class Backup {
         foreach (self::transientTables($copy) as $table) {
             $copy->exec("DELETE FROM $table");
         }
-        $copy->exec('VACUUM');
+        self::cleanCopy($copy,$secret,$now);
     }
 
     private static function inspect(string $path,string $secret):void {
@@ -163,6 +169,8 @@ final class Backup {
                 self::transfer("$dir/$stamp.tvs",$test,$secret,false);
                 self::inspect($test,$secret);
                 if ($command==='restore-copy') {
+                    self::cleanCopy(self::database($test),$secret,$now);
+                    self::inspect($test,$secret);
                     $target="$dir/restored-$stamp.sqlite";
                     self::ensure(!file_exists($target)&&!is_link($target)&&rename($test,$target));
                 }
@@ -170,7 +178,7 @@ final class Backup {
             }
             $archive="$dir/$now.tvs";
             self::ensure(!file_exists($archive)&&!is_link($archive));
-            self::snapshot($base,$snapshot);
+            self::snapshot($base,$snapshot,$secret,$now);
             self::transfer($snapshot,$pending,$secret,true);
             $digest=hash_file('sha256',$snapshot);
             self::ensure(is_string($digest)&&unlink($snapshot));

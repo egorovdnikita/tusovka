@@ -29,6 +29,9 @@ $emailHash=hash_hmac('sha256',"email\0".$email,$key);
 $db->exec("PRAGMA journal_mode=WAL;
     INSERT INTO tvs_email_users VALUES ('$emailHash','owner','Участник','test');
     INSERT INTO tvs_board_meetings VALUES ('id','owner','draft','Встреча','Место',0,1,'test',zeroblob(140000),NULL);
+    INSERT INTO tvs_board_meetings VALUES ('future','owner','new','Учёба','Парк',$now+7200,$now,'svfu',NULL,NULL);
+    INSERT INTO tvs_board_meetings VALUES ('old','owner','old','Завершено','Парк',$now-90000,1,'svfu',NULL,NULL);
+    INSERT INTO tvs_board_meetings VALUES ('recent','owner','recent','Вчера','Парк',$now-88200+120,1,'svfu',NULL,NULL);
     INSERT INTO tvs_board_reports VALUES (1,'id','owner','test',1);
     INSERT INTO tvs_board_reactions VALUES ('id','owner');
     INSERT INTO tvs_email_sessions VALUES ('session','$emailHash',$now+600);
@@ -56,7 +59,7 @@ $contacts->confirmAge($session,['profileId'=>'owner','adult'=>true,'agreement'=>
 $proof=telegramProof($contacts,$who,'test_user');
 $approval=confirmedEdit($contacts,$db,$who,$email,['approveTelegramSave'=>true,'telegramProof'=>$proof,
     'contactConsent'=>Accounts::CONTACTS],$code);
-$contacts->shareContacts('owner','id',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,
+$contacts->shareContacts('owner','future',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,
     'proof'=>$proof,'approval'=>$approval['telegramSaveApproval']],$now,$session);
 telegramStart($contacts,$who);
 $db->exec("CREATE TABLE tvs_push_subscriptions(endpoint TEXT);INSERT INTO tvs_push_subscriptions VALUES('fixture')");
@@ -78,7 +81,7 @@ foreach ([substr($bytes,0,-1),$bytes.'x',substr_replace($bytes,~$bytes[75],75,1)
 file_put_contents($archive,$bytes);
 clearstatcache();
 $db->exec("UPDATE tvs_email_users SET name='Другое имя'; UPDATE tvs_profile_schools SET school='agatu'");
-Backup::run($base,$key,'restore-copy',$stamp);
+Backup::run($base,$key,'restore-copy',$stamp,$now+180);
 blocked(fn()=>Backup::run($base,$key,'restore-copy',$stamp));
 $recovered=new PDO("sqlite:$dir/restored-$stamp.sqlite");
 check($recovered->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===['owner'=>'svfu']);
@@ -87,7 +90,9 @@ check($recovered->query('SELECT name FROM tvs_email_users')->fetchColumn()==='У
 check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
 check((int)$recovered->query('SELECT length(cover) FROM tvs_board_meetings WHERE starts=0')->fetchColumn()===140000);
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_reports JOIN tvs_board_reactions USING(meeting_id)')->fetchColumn()===1);
-check((int)$recovered->query("SELECT day FROM tvs_board_join_days WHERE member_id='owner' AND meeting_id='id'")->fetchColumn()===12345);
+check((int)$recovered->query('SELECT count(*) FROM tvs_board_join_days')->fetchColumn()===0);
+check((int)$recovered->query("SELECT count(*) FROM tvs_board_meetings WHERE id IN ('old','recent')")->fetchColumn()===0);
+check((int)$db->query("SELECT count(*) FROM tvs_board_meetings WHERE id IN ('old','recent')")->fetchColumn()===2);
 $restoredAccounts=new Accounts($recovered,$key,1,static fn()=>false,'',true,fakeTelegram());
 check($restoredAccounts->telegramVerified('owner'));
 check($restoredAccounts->ownContacts('owner')['telegram']==='test_user');

@@ -17,7 +17,7 @@ $read=static function($url,$session=false)use(&$lag,&$down,&$changed,&$quota,$no
             'event'=>'schedule','conclusion'=>'success']]]);
     }
     if ($session) return json_encode(['user'=>null,'active'=>true,'boardReady'=>true,'documentsReady'=>true,
-        'mailReady'=>true,'moderationReady'=>true,'backupReady'=>!$down,'revision'=>$revision]);
+        'mailReady'=>true,'moderationReady'=>true,'retentionReady'=>true,'backupReady'=>!$down,'revision'=>$revision]);
     if (str_contains($url,'?check=')) {
         $html='name="build-revision" content="'.$revision.'"';
         foreach (['css','js'] as $ext) $html.=' src="tusovka-123456789abc.'.$ext.'" integrity="sha384-'.base64_encode(hash('sha384',$ext,true)).'"';

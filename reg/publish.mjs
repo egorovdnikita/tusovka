@@ -61,8 +61,8 @@ async function verify(attempt){
   };
   const checkSession=()=>post('/auth-api/session',{checkBoard:true});
   let session=await checkSession();
-  // Редакцию 13 заменяет минутное задание CLI после установки активного выпуска.
-  if(attempt===0)for(let n=0;n<24&&session.revision===sha&&session.documentsReady===false;n++){
+  // Редакцию 14 заменяет минутное задание CLI после установки активного выпуска.
+  if(attempt===0)for(let n=0;n<24&&session.revision===sha&&(session.documentsReady===false||session.retentionReady!==true);n++){
     await delay(5000);
     session=await checkSession();
   }
@@ -71,6 +71,7 @@ async function verify(attempt){
   if(env.REG_MODERATOR_SHA256&&session.moderationReady!==true)throw Error('Не подтверждена настройка модератора');
   if(!session.active||!session.mailReady||session.user!==null)throw Error('Сервер входа недоступен');
   // Проверяем ленту на сервере. Содержимое встреч не нужно передавать в GitHub.
+  if(session.retentionReady!==true)throw Error('Нет подтверждения запуска очистки');
   if(session.boardReady!==true)throw Error('Лента недоступна');
   const catalog=await post('/board.php',{op:'cityCatalog'});
   if(!catalog.streets?.length||catalog.houses?.length!==catalog.streets.length||!catalog.osm?.houses?.length)

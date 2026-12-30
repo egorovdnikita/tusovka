@@ -33,7 +33,7 @@ final class Watchdog {
         }
         $s=json_decode($read(self::SITE.'/auth-api/session',true),true,8,JSON_THROW_ON_ERROR);
         if (($s['revision']??null)!==$revision[1]||!array_key_exists('user',$s)||$s['user']!==null) return false;
-        foreach (['active','boardReady','documentsReady','moderationReady','mailReady','backupReady'] as $key)
+        foreach (['active','boardReady','documentsReady','moderationReady','mailReady','backupReady','retentionReady'] as $key)
             if (($s[$key]??null)!==true) return false;
         return true;
     }

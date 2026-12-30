@@ -31,7 +31,7 @@ export async function monitor(origin,request=fetch){
   try {s=JSON.parse(bytes);}catch{throw Error('Неверный формат ответа API');}
   if(s?.revision!==revision||s.user!==null||s.active!==true)throw Error('Главная и сервер входа не согласованы');
   for(const [flag,label] of Object.entries({boardReady:'лента',documentsReady:'документы',moderationReady:'модерация',
-    mailReady:'настройка почты',backupReady:'копия, пробное восстановление или выгрузка в настроенное хранилище'})){
+    mailReady:'настройка почты',retentionReady:'автоматическая очистка',backupReady:'копия, пробное восстановление или выгрузка в настроенное хранилище'})){
     if(s[flag]!==true)throw Error('Не пройдена проверка — '+label);
   }
 }
@@ -40,7 +40,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   for(let attempt=1;attempt<=3;attempt++){
     try {
       await monitor(process.env.REG_ORIGIN);
-      console.log('Сайт, файлы, API, лента, документы, настройки почты, модерации и проверенная копия в порядке.');
+      console.log('Сайт, файлы, API, лента, документы, настройки почты, модерации, очистка и проверенная копия в порядке.');
       break;
     } catch(error){
       console.error('Проверка '+attempt+': '+error.message);
