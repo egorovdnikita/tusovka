@@ -1,3 +1,4 @@
+import {profileAvatarDocuments} from '../profile-avatar-documents.mjs';
 import {participantPhotoDocuments} from '../participant-photo-documents.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -110,11 +111,16 @@ const edition11=read('.data/reg/requisites-v11.html');
 assert.match(edition11,/№ 11/);
 const edition12=read('.data/reg/requisites-v12.html');
 assert.equal(adultDocuments(edition11),edition12);
-assert.equal(participantPhotoDocuments(edition12),launch);
-assert.match(launch,/№ 13/);
+const edition13=read('.data/reg/requisites-v13.html');
+assert.equal(participantPhotoDocuments(edition12),edition13);
+assert.equal(profileAvatarDocuments(edition13),launch);
+assert.match(launch,/№ 14/);
+assert.throws(()=>profileAvatarDocuments(launch),/исходную редакцию/);
+assert.doesNotMatch(launch,/аватар из (?:вашей )?действующей (?:открытой )?публикации/);
 assert.throws(()=>participantPhotoDocuments(launch),/исходную редакцию/);
 for(const id of ['agreement','privacy','avatar']){
   const section=launch.split('<section id="'+id+'"')[1].split('</section>')[0];
+  assert.match(section,/текущее фото профиля/);
   assert.match(section,/видят только организатор и (те, кто записался|записавшиеся) на эту встречу/);
 }
 assert.throws(()=>adultDocuments(launch),/исходную редакцию/);

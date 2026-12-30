@@ -151,16 +151,24 @@ trait Participation {
         return $owner&&$this->meetingMember($meeting,$viewer,$owner);
     }
 
-    // Ссылка действует только для этой строки, встречи, зрителя и текущего снимка.
+    // В списке достаточно номера версии. За JPEG обращаемся только после проверки прав.
+    // Личные фото и согласия на показ лишь из публикации здесь не подходят.
+    private const PHOTO_JOIN=' LEFT JOIN tvs_profile_photos f ON f.user_id=p.member_id
+        LEFT JOIN tvs_avatar_consents c ON c.user_id=f.user_id AND c.photo_revision=f.revision
+        AND c.avatar_version=? AND f.jpeg IS NOT NULL';
+
+    private function participantPhotoTables():bool {
+        return $this->hasTable('tvs_profile_photos')&&$this->hasTable('tvs_avatar_consents');
+    }
+
     private function participantPhotoKey(array $row,string $viewer,string $meeting):string {
-        if (empty($row['avatar_meeting'])) return '';
+        if (empty($row['photo_revision'])) return '';
         return $row['position'].'.'.$this->accounts->publicId(
-            'participant-avatar:'.$meeting.':'.$viewer.':'.$row['id'].':'.$row['avatar_meeting']);
+            'participant-profile-v1:'.$meeting.':'.$viewer.':'.$row['id'].':'.$row['photo_revision']);
     }
 
     private function participantRow(array $row,string $viewer,string $meeting):array {
         $key=$this->participantPhotoKey($row,$viewer,$meeting);
-        unset($row['avatar_meeting']);
         $person=$this->publicPerson($row,$viewer);
         if ($key!=='') $person['photoKey']=$key;
         return $person;
@@ -172,17 +180,14 @@ trait Participation {
         $key=$a['photoKey']??null;
         if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][a-f0-9]{32}$/D',$key,$match))
             throw new ApiError(400,'fields');
-        $cutoff=time()-1800;
-        if (!$this->photoAccess($meeting,$viewer,$cutoff)) throw new ApiError(403,'forbidden');
-        if (!$this->hasTable('tvs_board_participants')) throw new ApiError(404,'missing');
-        $row=$this->query('SELECT '.self::PUBLIC_PERSON.',p.position FROM tvs_board_participants p
-            JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=? AND p.position=?',
-            $cutoff,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
+        if (!$this->photoAccess($meeting,$viewer,time()-1800)) throw new ApiError(403,'forbidden');
+        if (!$this->hasTable('tvs_board_participants')||!$this->participantPhotoTables()) throw new ApiError(404,'missing');
+        $row=$this->query('SELECT p.member_id AS id,p.position,c.photo_revision,f.jpeg FROM tvs_board_participants p'.
+            self::PHOTO_JOIN.' WHERE p.meeting_id=? AND p.position=? AND c.user_id IS NOT NULL',
+            Accounts::AVATAR,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
         if (!$row||!hash_equals($this->participantPhotoKey($row,$viewer,$meeting),$key))
             throw new ApiError(404,'missing');
-        $bytes=$this->query('SELECT avatar FROM tvs_board_meetings WHERE id=? AND starts>?',$row['avatar_meeting'],$cutoff)->fetchColumn();
-        if (!is_string($bytes)) throw new ApiError(404,'missing');
-        return ['pixels'=>base64_encode($bytes)];
+        return ['jpeg'=>base64_encode($row['jpeg'])];
     }
 
     private function participants(array $a,string $viewer,string $meeting,bool $adult):array {
@@ -202,10 +207,14 @@ trait Participation {
         $cutoff=time()-1800;
         $photos=$adult&&$this->photoAccess($meeting,$viewer,$cutoff);
         if ($photos) $out['participantPhotos']=true;
-        $people='SELECT '.($photos?self::PUBLIC_PERSON:'u.id,u.name,u.emoji').',p.position'.$blocked.' FROM tvs_board_participants p
-            JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
-        $args=$photos?[$cutoff]:[];
+        $withPhotos=$photos&&$this->participantPhotoTables();
+        $revision=$withPhotos?',c.photo_revision':'';
+        $people='SELECT u.id,u.name,u.emoji,p.position'.$revision.$blocked.' FROM tvs_board_participants p
+            JOIN tvs_email_users u ON u.id=p.member_id'.
+            ($withPhotos?self::PHOTO_JOIN:'').' WHERE p.meeting_id=?';
+        $args=[];
         if ($withBlocks) $args[]=$viewer;
+        if ($withPhotos) $args[]=Accounts::AVATAR;
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);

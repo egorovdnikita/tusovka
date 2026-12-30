@@ -286,6 +286,14 @@ try{
   assert.deepEqual(participantPage(page,await api.participants(id,page.next)),last);
   assert.deepEqual(calls.at(-1),{op:'participants',id,cursor:30});
   response=item;
+  response={jpeg:'/9j/2Q=='};
+  const preview=await api.participantAvatar({id,photoKey});
+  assert.equal(preview.type,'image/jpeg');
+  assert.deepEqual([...new Uint8Array(await preview.arrayBuffer())],[255,216,255,217]);
+  assert.deepEqual(calls.at(-1),{op:'participantAvatar',id,photoKey});
+  response={pixels:'legacy'};
+  await assert.rejects(api.participantAvatar({id,photoKey}));
+  response=item;
   await api.publicProfile(publicId);
   assert.deepEqual(calls.at(-1),{op:'publicProfile',publicId});
   await api.restoreHidden(user,id);

@@ -158,6 +158,8 @@
   display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);
   margin-bottom:calc(var(--spacing-m) - var(--gap));
 }
+.avatar-audience{font:var(--small);color:var(--muted);text-align:center;text-wrap:balance}
+.avatar-audience a{color:var(--main);text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .avatar-editor .face-strip{margin-top:calc(var(--spacing-m) - var(--spacing-xs))}
 .avatar-controls,.upload{
   position:relative;align-self:center;flex:none;

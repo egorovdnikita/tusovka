@@ -50,9 +50,7 @@ function watch(id,options){
   })});
 }
 async function picture(kind,size,item,signal){
-  const request={id:item.id};
-  if(kind==='participantAvatar')request.photoKey=item.photoKey;
-  const {pixels}=await call(kind,request,signal);
+  const {pixels}=await call(kind,{id:item.id},signal);
   return new Blob([decodePixels(pixels,size)],{type:'image/bmp'});
 }
 // Сборщик исключает эти вызовы вместе с отключённым колокольчиком.
@@ -84,7 +82,11 @@ export const api={
   watch:options=>watch(null,options),watchDetail:watch,
   cover:(item,signal)=>picture('cover',256,item,signal),
   avatar:(item,signal)=>picture('avatar',96,item,signal),
-  participantAvatar:(item,signal)=>picture('participantAvatar',96,item,signal),
+  async participantAvatar({id,photoKey},signal){
+    const {jpeg}=await call('participantAvatar',{id,photoKey},signal);
+    if(typeof jpeg!=='string'||jpeg.length>180000||!jpeg.startsWith('/9j/'))throw Error('Фото недоступно');
+    return new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'});
+  },
   async save(input,identity){
     const {title,place,date,time,community,district,theme,listed,image,author}=input;
     if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);

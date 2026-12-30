@@ -58,7 +58,17 @@ export function ParticipantList({item,user,reload,past}){
       const data=await api.participants(item.id,cursor??undefined,task.signal);
       if(task.signal.aborted)return;
       if(data.interest!==item.interest||data.liked!==item.liked)reload?.();
-      const result=participantPage(cursor==null?null:page,data);
+      let result=participantPage(cursor==null?null:page,data);
+      // Обновляем и уже пролистанные страницы, чтобы не оставлять заменённые фото.
+      const depth=more?0:(current.current?.members.length||0);
+      while(result?.photos&&result.next!=null&&result.members.length<depth){
+        const next=await api.participants(item.id,result.next,task.signal);
+        if(task.signal.aborted)return;
+        const merged=participantPage(result,next);
+        if(!merged){result=null;current.current=null;break;}
+        if(merged.members.length<=result.members.length)break;
+        result=merged;
+      }
       if(!result){
         setView(null);
         controller.current=null;
@@ -91,9 +101,7 @@ export function ParticipantList({item,user,reload,past}){
         setView(old=>old?.photos?null:old);
         return;
       }
-      // Глубоко пролистанный список не сбрасываем на таймере. Смена счётчика
-      // инициирует полное обновление независимо от видимой страницы.
-      if((current.current?.members.length||0)<=30)refresh.current(false);
+      if(current.current?.photos||(current.current?.members.length||0)<=30)refresh.current(false);
     };
     sync();
     const timer=setInterval(sync,30000);

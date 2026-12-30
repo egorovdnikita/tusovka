@@ -265,7 +265,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration} data-saved={!!storageNotice}>
       {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
-        <AvatarEditor busy={locked} {...{emoji,photo,setEmoji,removePhoto,choose}}/>
+        <AvatarEditor busy={locked} {...{emoji,photo,photoSelected,setEmoji,removePhoto,choose}}/>
         <FloatingField name="nickname" label={initial?'Меня зовут':'Как тебя зовут?'}
           autoComplete="nickname" showLabel={!!initial} maxLength={40} required disabled={locked} value={name}
           aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{

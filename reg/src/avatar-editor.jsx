@@ -62,7 +62,7 @@ function EmojiSheet({emoji,select,close}){
   }</BottomSheet>;
 }
 
-export function AvatarEditor({emoji,photo,busy,setEmoji,removePhoto,choose}){
+export function AvatarEditor({emoji,photo,photoSelected,busy,setEmoji,removePhoto,choose}){
   const [open,setOpen]=useState(false);
   const file=useRef(),strip=useRef(),trigger=useRef(),opener=useRef();
   function show(event){
@@ -105,6 +105,10 @@ export function AvatarEditor({emoji,photo,busy,setEmoji,removePhoto,choose}){
     <input ref={file} type="file" hidden disabled={busy} onCancel={()=>{opener.current=null;}} accept="image/jpeg,image/png,image/webp,image/avif" onChange={choose}/>
     <Button size="xs" className="soft-pill avatar-action" data-has-photo={!!photo} family="neutral" type="button" disabled={busy} startIcon={<Glyph name={photo?'pen':'add'} size={20}/>}
       onClick={event=>{opener.current=event.currentTarget;file.current.click();}}>{photo?'Изменить фото':'Добавить фото'}</Button>
+    {photo&&photoSelected&&<p className="avatar-audience">
+      В твоих новых встречах фото увидят все. В списках участников — организатор и записавшиеся.{' '}
+      <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
+    </p>}
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}

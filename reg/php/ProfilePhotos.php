@@ -16,8 +16,8 @@ trait ProfilePhotos {
         if (!$this->hasAvatarConsents()) return null;
         $row=$this->query('SELECT a.avatar_version,a.accepted_at FROM tvs_avatar_consents a
             JOIN tvs_profile_photos p ON p.user_id=a.user_id AND p.revision=a.photo_revision
-            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version IN (?,?,?) AND p.jpeg IS NOT NULL',
-            $id,$revision,self::AVATAR,'__V12_AVATAR__',self::PREVIOUS_AVATAR)->fetch(PDO::FETCH_ASSOC);
+            WHERE a.user_id=? AND a.photo_revision=? AND a.avatar_version IN (?,?,?,?) AND p.jpeg IS NOT NULL',
+            $id,$revision,self::AVATAR,'__V13_AVATAR__','__V12_AVATAR__',self::PREVIOUS_AVATAR)->fetch(PDO::FETCH_ASSOC);
         return $row?['publicPhoto'=>true,'avatarConsent'=>$row['avatar_version'],'avatarAcceptedAt'=>(int)$row['accepted_at']]:null;
     }
 
