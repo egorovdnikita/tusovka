@@ -3,7 +3,7 @@ import {Avatar, Author, CheckMark} from './person.jsx';
 import {photoSource} from '../src/artwork.mjs';
 import {meetingAuthor} from './identity.js';
 import {useBoardImage} from './board-image.js';
-import {createElement, Fragment, createContext, useContext, useState} from '../vendor/ui.js';
+import {createElement, Fragment, createContext, useContext, useState, useRef, useLayoutEffect} from '../vendor/ui.js';
 import {timing, interestStats} from '../src/experience.mjs';
 import {when} from '../src/meetings.mjs';
 import {board} from './ui.jsx';
@@ -54,15 +54,27 @@ export function CardFace({item,top,own=false,viewer}){
   </>;
 }
 
-export function Meeting({item,selected,go,top,own=false,viewer}) {
+export function Meeting({item,selected,pending,go,top,own=false,viewer}) {
+  // Во время повторной проверки оставляем только высоту строки. Данные
+  // карточки, включая аватар, убираем из DOM до разрешения сервера.
+  const row=useRef();
+  useLayoutEffect(()=>{
+    const link=row.current;
+    if(own||pending)return;
+    const measure=new ResizeObserver(([entry])=>{
+      link.style.setProperty('--row-height',entry.contentRect.height+'px');
+    });
+    measure.observe(link);
+    return ()=>measure.disconnect();
+  },[own,pending]);
   const hash='#meeting-'+item.id;
   return <article>
-    <a className="event-row" data-own={own||undefined} href={hash} aria-current={selected||undefined}
+    <a ref={row} className="event-row" data-own={own||undefined} aria-busy={pending||undefined} href={pending?undefined:hash} aria-current={selected||undefined}
       onClick={e=>{
-        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        if(pending||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
         e.preventDefault();go(hash);
       }}>
-      <CardFace {...{item,top,own,viewer}}/>
+      {!pending&&<CardFace {...{item,top,own,viewer}}/>}
     </a>
   </article>;
 }

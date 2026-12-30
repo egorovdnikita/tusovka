@@ -6,8 +6,9 @@ import {feeds} from '../src/communities.mjs';
 import {relevance} from '../src/experience.mjs';
 import {activeUntil, rankFeed} from '../src/promotion.mjs';
 import {matches, themes} from '../src/meetings.mjs';
-import {CategoryIcon} from './ui.jsx';
+import {CategoryIcon,RoundButton} from './ui.jsx';
 import {Meeting} from './cards.jsx';
+import {choiceIndex,choiceOffset} from './layout.mjs';
 
 const marks=import.meta.schoolMarks;
 export function CommunityMark({place}) {
@@ -60,7 +61,7 @@ export function CommunityList({current,select,profile=false}) {
       {['Вузы','Колледжи'].map(group=><ChoiceChip key={group} selected={section===group}
         onClick={()=>show(group)}>{group}</ChoiceChip>)}
     </div>
-    <div className="communities">
+    <div key={section} className="communities">
       {feeds.filter(place=>place.section===section).map(place=>
         <SchoolRow key={place.id} place={place} selected={current?.id===place.id} profile={profile} select={select}/>)}
     </div>
@@ -80,18 +81,42 @@ export function ChoiceRow({id,label,value,children}) {
     el.addEventListener('wheel',wheel,{passive:false});
     return ()=>el.removeEventListener('wheel',wheel);
   },[]);
-  useLayoutEffect(()=>{
+  function scroll(delta){
     const bar=ref.current;
-    const chip=bar.querySelector('[aria-pressed=true]');
-    if(!chip)return;
-    const {left,right}=chip.getBoundingClientRect(),frame=bar.getBoundingClientRect();
-    const delta=!value?-bar.scrollLeft:left<frame.left+32?left-frame.left-32:Math.max(0,right-frame.right+32);
-    // Прокручиваем ряд до выбранной категории.
-    if(!delta)return;
-    const instant=Math.abs(delta)>bar.clientWidth/2||matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const instant=matchMedia('(prefers-reduced-motion: reduce)').matches;
     bar.scrollBy({left:delta,behavior:instant?'instant':'smooth'});
+  }
+  function reveal(chip){
+    const bar=ref.current;
+    const padding=parseFloat(getComputedStyle(bar).scrollPaddingLeft);
+    const dx=choiceOffset(chip.getBoundingClientRect(),bar.getBoundingClientRect(),padding);
+    if(dx)scroll(dx);
+  }
+  function keyboard(event){
+    if(event.altKey||event.ctrlKey||event.metaKey)return;
+    const chips=[...ref.current.querySelectorAll('button:enabled')];
+    const index=choiceIndex(event.key,chips.indexOf(event.target),chips.length);
+    if(index===undefined)return;
+    event.preventDefault();
+    chips[index].focus({preventScroll:true});
+  }
+  function page(direction){
+    const bar=ref.current;
+    scroll(direction*Math.round(bar.clientWidth*.7));
+  }
+  useLayoutEffect(()=>{
+    const bar=ref.current,chip=bar.querySelector('[aria-pressed=true]');
+    if(!value)scroll(-bar.scrollLeft);
+    else if(chip)reveal(chip);
   },[value]);
-  return <div id={id} className="choice-row" role="group" aria-label={label} ref={ref}>{children}</div>;
+  return <div className="choice-rail">
+    <div id={id} className="choice-row" role="group" aria-label={label} ref={ref}
+      onKeyDown={keyboard} onFocus={e=>{if(e.target.matches('.chip:focus-visible'))reveal(e.target);}}>
+      {children}
+    </div>
+    <RoundButton className="choice-prev" name="alt-arrow-left" label="Предыдущие категории" onClick={()=>page(-1)}/>
+    <RoundButton className="choice-next" name="alt-arrow-right" label="Следующие категории" onClick={()=>page(1)}/>
+  </div>;
 }
 
 export function FilterBar({items,topic,setTopic,disabled}) {
@@ -103,14 +128,14 @@ export function FilterBar({items,topic,setTopic,disabled}) {
       onClick={()=>setTopic(id)}>{themes[id] || 'Все'}</ChoiceChip>)}
   </ChoiceRow>;
 }
-export function EventList({items,now,profile,active,go}){
+export function EventList({items,now,profile,active,pendingId,go}){
   return <section id="list" aria-label="Публичные встречи">
     {items.map(item=><Meeting key={item.id} item={item} viewer={profile} top={!!activeUntil(item,now)}
-      selected={active?.id===item.id} go={go}/>)}
+      pending={pendingId===item.id} selected={active?.id===item.id} go={go}/>)}
   </section>;
 }
 
-export function Feed({notices,account,profile,status,community,choosing,toggleCommunity,items,active,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
+export function Feed({notices,account,profile,status,community,choosing,toggleCommunity,items,active,pendingId,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
   const results=rankFeed(relevance(items.filter(item=>matches(item,topic)),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
@@ -118,7 +143,7 @@ export function Feed({notices,account,profile,status,community,choosing,toggleCo
       <FilterBar key={community.id} {...{items,topic,setTopic}}/>
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>
-    {results.length?<EventList items={results} {...{now,profile,active,go}}/>:
+    {results.length?<EventList items={results} {...{now,profile,active,pendingId,go}}/>:
       !status&&(topic?<EmptyState emoji="🔎" title="Встреч не нашлось" caption="Попробуй другую категорию или посмотри все встречи."/>:
         <EmptyState emoji="📭" title="Пока нет встреч" caption="Создай первую встречу или выбери другую ленту."/>)}
     {hiddenCount>0&&<button type="button" className="text-btn" onClick={()=>restore()}>Вернуть скрытые встречи · {hiddenCount}</button>}

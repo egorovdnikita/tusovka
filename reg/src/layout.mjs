@@ -11,6 +11,21 @@ export function menuIndex(key,index,count){
   if(key==='End')return count-1;
   if(key==='ArrowUp'||key==='ArrowDown')return (index+(key==='ArrowUp'?-1:1)+count)%count;
 }
+export function columnShift(previous,left,translate){
+  return previous-left+(parseFloat(translate)||0);
+}
+// Стрелки перемещают фокус внутри видимого ряда. Выбор остаётся за Enter или пробелом.
+export function choiceIndex(key,current,count){
+  if(current<0||!count)return;
+  if(key==='Home')return 0;
+  if(key==='End')return count-1;
+  if(key==='ArrowLeft')return Math.max(0,current-1);
+  if(key==='ArrowRight')return Math.min(count-1,current+1);
+}
+export function choiceOffset(chip,frame,padding){
+  if(chip.left<frame.left+padding)return chip.left-frame.left-padding;
+  return Math.max(0,chip.right-frame.right+padding);
+}
 export function scrollEdges(start,end){
   return {before:start>1,after:end-start>1};
 }

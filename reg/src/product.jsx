@@ -37,18 +37,55 @@ export function EmptyState({title,emoji,caption,compact=false,children}){
 }
 
 export function ContextMenu({label,items,triggerClass='profile-options',disabled=false}){
-  const [open,setOpen]=useState(false);
-  const root=useRef(),trigger=useRef(),menu=useRef();
+  const [phase,setPhase]=useState('closed');
+  const root=useRef(),trigger=useRef(),menu=useRef(),motion=useRef(),direction=useRef();
   const entries=items.filter(Boolean);
-  function dismiss(restore){
-    setOpen(false);
-    if(restore)trigger.current?.focus({preventScroll:true});
+  const open=phase==='open'&&entries.length>0;
+  function toggle(show){
+    const node=menu.current;
+    // Первое открытие оформлено в CSS. Быстрый повторный клик разворачивает
+    // затухание с текущего кадра. Действие пункта не ждёт конца анимации.
+    if(!node?.animate||matchMedia('(prefers-reduced-motion: reduce)').matches){
+      motion.current?.cancel();motion.current=null;
+      if(node)node.inert=!show;
+      setPhase(show?'open':'closed');
+      return;
+    }
+    const {opacity,transform}=getComputedStyle(node);
+    motion.current?.cancel();
+    node.inert=!show;
+    setPhase(show?'open':'closing');
+    const target=show?{opacity:1,transform:'none'}:{opacity:0,transform:'translateY(-3px) scale(.985)'};
+    const animation=node.animate([{opacity,transform},target],{duration:show?130:110,easing:'ease-out',fill:'both'});
+    motion.current=animation;
+    animation.onfinish=()=>{
+      if(animation!==motion.current)return;
+      motion.current=null;
+      if(show)animation.cancel();
+      else setPhase('closed');
+    };
   }
+  function dismiss(restore){
+    if(restore)trigger.current?.focus({preventScroll:true});
+    toggle(false);
+  }
+  useLayoutEffect(()=>()=>motion.current?.cancel(),[]);
   useLayoutEffect(()=>{
     if(!open)return;
     const links=()=>[...menu.current.querySelectorAll('[role=menuitem]:not(:disabled)')];
+    function focus(item){
+      if(!item)return;
+      item.focus({preventScroll:true});
+      // Прокручиваем само меню, не сдвигая карточку или ленту за ним.
+      const list=menu.current,top=item.offsetTop,bottom=top+item.offsetHeight;
+      if(top<list.scrollTop)list.scrollTop=top;
+      else if(bottom>list.scrollTop+list.clientHeight)list.scrollTop=bottom-list.clientHeight;
+    }
     // При касании не переносим фокус с триггера на первую строку.
-    if(document.documentElement.hasAttribute('data-keyboard'))links()[0]?.focus({preventScroll:true});
+    if(direction.current||document.documentElement.hasAttribute('data-keyboard')){
+      focus(links().at(direction.current==='ArrowUp'?-1:0));
+      direction.current=null;
+    }
     function outside(e){
       if(!e.composedPath().includes(root.current))dismiss(false);
     }
@@ -58,7 +95,7 @@ export function ContextMenu({label,items,triggerClass='profile-options',disabled
       const at=i<0&&e.key==='ArrowUp'?list.length-1:menuIndex(e.key,i,list.length);
       if(at===undefined)return;
       e.preventDefault();
-      list[at]?.focus({preventScroll:true});
+      focus(list[at]);
     }
     document.addEventListener('pointerdown',outside,true);
     function tabOutside(e){
@@ -75,8 +112,11 @@ export function ContextMenu({label,items,triggerClass='profile-options',disabled
   if(!entries.length)return null;
   return <div ref={root} className="context-menu">
     <button ref={trigger} type="button" disabled={disabled} aria-label={label} aria-haspopup="menu"
-      className={triggerClass} aria-expanded={open} onClick={()=>setOpen(!open)}><Glyph name="menu-dots" size={24}/></button>
-    {open&&<div ref={menu} role="menu" className="menu-list" aria-label={label}>
+      className={triggerClass} aria-expanded={open} onClick={()=>toggle(!open)} onKeyDown={e=>{
+        if(open||!['ArrowUp','ArrowDown'].includes(e.key))return;
+        e.preventDefault();direction.current=e.key;toggle(true);
+      }}><Glyph name="menu-dots" size={24}/></button>
+    {phase!=='closed'&&<div ref={menu} role="menu" className="menu-list" aria-label={label}>
       {entries.map(item=><MenuItem key={item.label} item={item} select={()=>dismiss(true)}/>)}
     </div>}
   </div>;

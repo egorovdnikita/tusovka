@@ -20,7 +20,10 @@ export function useViewport(){
       frame=0;
       const active=document.activeElement;
       const typing=active?.matches('input:not([type=checkbox],[type=radio],[type=file],[readonly]),textarea,[contenteditable=true]');
-      if(width!==innerWidth){
+      // При изменении высоты обычного окна ввод с физической клавиатуры
+      // не должен создавать виртуальную область под экранной клавиатурой.
+      if(width!==innerWidth||(matchMedia('(hover: hover) and (pointer: fine)').matches&&
+          Math.abs(view.height-innerHeight)<1&&view.scale===1)){
         width=innerWidth;
         rest=innerHeight;
       }

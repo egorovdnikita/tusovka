@@ -74,6 +74,7 @@ img{max-width:100%}
 #side .screen-loader{position:static;flex:none}
 @keyframes spin{to{transform:rotate(1turn)}}
 
+@property --control-neutral-fill{syntax:"<color>";inherits:true;initial-value:transparent}
 /* Общие продуктовые кнопки. У нейтральных контролов под слоем состояния лежит Surface. */
 .product-button,.person-title,.notification{
   --control-neutral-fill:var(--system-color-transparent);
@@ -147,10 +148,23 @@ img{max-width:100%}
   #side>*{width:var(--column);margin-inline:auto}
 }
 @media(min-width:1024px){
-  :root{--column:min(calc(50vw - var(--spacing-m)),560px)}
-  .layout{gap:var(--spacing-m)}
+  :root{
+    --gutter:var(--size-32);
+    --column:min(calc(50vw - var(--gutter)),clamp(560px,34vw,608px));
+  }
+  @supports (width:round(down,34vw,2px)){
+    :root{--column:min(calc(50vw - var(--gutter)),clamp(560px,round(down,34vw,2px),608px))}
+  }
+  .layout{gap:var(--gutter);overflow-x:clip}
+  .layout.split::before{
+    content:"";position:fixed;top:var(--spacing-m);bottom:var(--spacing-m);left:50%;width:1px;
+    background:var(--surface-base-border-subtle);pointer-events:none;
+  }
   #side{position:sticky;top:0;width:var(--column);flex:none;isolation:isolate}
-  .split #dock{left:calc(50% - (var(--column) + var(--spacing-m)) / 2)}
+  .split #dock{left:calc(50% - (var(--column) + var(--gutter)) / 2)}
+}
+@media(min-width:1024px) and (min-height:720px){
+  :root{--safe-top:max(env(safe-area-inset-top,0px),var(--spacing-2xs));--safe-bottom:max(env(safe-area-inset-bottom,0px),var(--spacing-2xs))}
 }
 
 /* Затухание занимает только нижний край под действием, без полосы над ним. */
@@ -162,7 +176,7 @@ img{max-width:100%}
   pointer-events:none;z-index:-1;
 }
 #dock::before{
-  min-width:100%;width:min(100vw,560px);left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));
+  min-width:100%;width:calc(100% + 2 * var(--inset));left:50%;transform:translateX(-50%);bottom:calc(-1 * var(--bottom));
 }
 #side .event-actions{background:transparent;pointer-events:none}
 #side .event-actions>button{pointer-events:auto}
@@ -221,6 +235,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .select-community{display:flex;align-items:center;gap:var(--spacing-4xs);padding-right:var(--spacing-2xs);min-height:var(--size-2xl);border-radius:var(--rounding-full);min-width:0}
 .select-community>span:not(.place-mark){flex-grow:1;min-width:0;overflow-wrap:anywhere;text-align:left}
 .select-community>svg{flex:none}
+.select-community[aria-expanded=true]>svg{scale:1 -1}
 .feed-title[data-length=long] .select-community{font:var(--label)}
 .place-mark{
   --mark-size:var(--size-40);width:var(--mark-size);height:var(--mark-size);border-radius:50%;object-fit:contain;display:block;flex:none;
@@ -264,9 +279,31 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 .communities button>span:not(.place-mark){flex:1;overflow-wrap:anywhere}
 .communities button>svg{color:var(--system-color-positive-500)}
 .communities small{display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
-.choice-row{display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding-inline:var(--inset);min-width:0}
+.choice-rail{position:relative;min-width:0}
+.choice-rail>.icon-button{display:none}
+.choice-row{scroll-padding-inline:var(--size-32);display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding-inline:var(--inset);min-width:0}
 #filters{padding-bottom:var(--spacing-m)}
 .choice-row .chip{flex:none;gap:var(--spacing-4xs);white-space:nowrap}
+/* Стрелки лежат поверх краёв ряда. Первая и последняя категории
+   доступны целиком. На сенсорном экране остаётся обычный свайп. */
+@media(min-width:1024px) and (hover:hover) and (pointer:fine){
+  .choice-row{
+    --hide-left:0px;--hide-right:0px;scroll-padding-inline:var(--size-68);
+    mask-image:linear-gradient(to right,transparent var(--hide-left),currentColor var(--from),
+      currentColor calc(100% - var(--to)),transparent calc(100% - var(--hide-right)));
+  }
+  .choice-row[data-before]{--hide-left:var(--size-48);--from:var(--size-68)}
+  .choice-row[data-after]{--hide-right:var(--size-48);--to:var(--size-68)}
+  .choice-rail>.icon-button{
+    position:absolute;top:0;z-index:1;visibility:hidden;opacity:0;pointer-events:none;
+    display:inline-flex;box-shadow:0 0 0 var(--spacing-4xs) var(--page);
+  }
+  .choice-prev{left:var(--inset)}
+  .choice-next{right:var(--inset)}
+  .choice-row[data-before]~.choice-prev,.choice-row[data-after]~.choice-next{
+    visibility:visible;opacity:1;pointer-events:auto;
+  }
+}
 /* Figma округляет итоговый размер Auto Layout вверх до целого пикселя.
    Без округления дроби накапливаются к последней категории. */
 @supports (width:calc-size(max-content,round(up,size,1px))){
@@ -280,6 +317,12 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 /* Event List */
 #list{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);padding-inline:var(--inset);gap:var(--spacing-m)}
 .event-row{display:flex;align-items:flex-start;gap:var(--spacing-2xs);font:var(--label);overflow-wrap:anywhere}
+.event-row[aria-busy=true]{height:var(--row-height,var(--size-68));pointer-events:none}
+.event-row[aria-busy=true]::before,.event-row[aria-busy=true]::after{
+  content:"";background:var(--surface);border-radius:var(--rounding-full);
+}
+.event-row[aria-busy=true]::before{width:var(--size-48);height:var(--size-48)}
+.event-row[aria-busy=true]::after{width:46%;height:var(--spacing-2xs);margin-top:var(--spacing-4xs)}
 .event-content{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-4xs)}
 .event-top{justify-content:space-between;gap:var(--gap);align-items:baseline}
 .event-top .author strong{white-space:normal;overflow-wrap:anywhere}
@@ -296,7 +339,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
   min-height:var(--size-40);border-radius:var(--rounding-full)}
 .empty-state{display:flex;flex:auto;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:var(--spacing-2xs);padding:var(--inset) var(--spacing-s);overflow-wrap:anywhere}
 .empty-state>span{font-size:var(--size-68);line-height:1}
-#side>.empty-state{width:min(calc(100% - 2 * var(--inset)),560px);margin:0 auto var(--spacing-2xs)}
+#side>.empty-state{width:min(calc(100% - 2 * var(--inset)),var(--column));margin:0 auto var(--spacing-2xs)}
 .empty-state>h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing)}
 .empty-state p{font:var(--small);margin-top:calc(var(--gap) - var(--spacing-2xs));color:var(--muted)}
 #feed>.empty-state{
@@ -324,7 +367,7 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
 .sheet-layer,.sheet-shade,.sheet-stage{position:fixed;inset:0}
 .sheet-layer{z-index:20;isolation:isolate;--sheet-fill:var(--surface)}
 .sheet-shade{inset-block:calc(-1 * var(--browser-edge));background:color-mix(in srgb,var(--surface-base-fill-overlay) 55%,transparent);
-  backdrop-filter:blur(var(--size-8));-webkit-backdrop-filter:blur(var(--size-8));transition:opacity ease;touch-action:none}
+  backdrop-filter:blur(var(--size-8));-webkit-backdrop-filter:blur(var(--size-8));touch-action:none}
 .sheet-stage{
   --sheet-inset:var(--spacing-2xs);
   top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));
@@ -344,6 +387,7 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
   position:absolute;z-index:1;right:var(--inset);top:var(--inset);
   width:var(--size-l);height:var(--size-l);min-height:var(--size-l);
 }
+.sheet-layer[data-centered] .sheet-grip{display:none}
 .sheet-layer[data-centered] .sheet-stage{align-items:center;--sheet-inset:var(--spacing-m)}
 .sheet-layer[data-centered] .sheet-body{border-radius:var(--rounding-2xl);width:min(100%,420px);padding:var(--spacing-m)}
 .action-sheet,.sheet-copy,.sheet-actions{display:flex;flex-direction:column;min-width:0;width:100%}
@@ -430,7 +474,7 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
 
 @media(prefers-reduced-motion:no-preference){
   :is(.product-button,.select-community,.profile-link,.communities button,.menu-item,#close,.context-menu>button,.person-title){
-    transition:scale 135ms var(--motion-out),background-color 130ms,color 130ms,opacity 130ms;
+    transition:scale 135ms var(--motion-out),background-color 130ms,color 130ms,opacity 130ms,--control-neutral-fill 130ms;
   }
   :is(.product-button,.select-community,.profile-link,.communities button,#close,.context-menu>button,.person-title):enabled:active{
     scale:.97;transition-duration:75ms
@@ -440,8 +484,13 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
     animation:spin .75s linear 220ms infinite,show-loader 100ms ease-out 220ms backwards;
   }
   @keyframes show-loader{from{opacity:0}to{opacity:1}}
-  .menu-list{transform-origin:top right;animation:menu-in 175ms var(--motion-out)}
+  .menu-list{transform-origin:top right;animation:menu-in 145ms var(--motion-out)}
+  .select-community>svg{transition:scale 150ms var(--motion-out)}
+  .communities{animation:show-list 160ms var(--motion-out)}
+  .event-row[aria-busy=true]::before,.event-row[aria-busy=true]::after{animation:show-loader 120ms ease-out 120ms backwards}
+  .split::before{animation:show-loader 180ms ease-out 90ms backwards}
+  @keyframes show-list{from{opacity:.45;translate:0 var(--spacing-4xs)}}
   .attendance[data-liked] svg{animation:badge-in 200ms var(--motion-out)}
-  @keyframes menu-in{from{opacity:0}}
+  @keyframes menu-in{from{opacity:0;transform:translateY(-3px) scale(.985)}}
   @keyframes badge-in{from{opacity:0;scale:.95}}
 }

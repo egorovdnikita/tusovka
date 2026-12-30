@@ -71,6 +71,7 @@
 #side .profile-body:has(>.profile-create) .profile-content:has(>.empty-state){padding-bottom:0}
 .profile-content>.empty-state{width:100%;margin-block:auto;padding-block:var(--reserved,var(--inset))}
 
+@property --field-fill{syntax:"<color>";inherits:false;initial-value:transparent}
 /* Подложка Surface и нейтральный интерактивный слой управляются независимо. */
 :is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button){
   --field-fill:transparent;
@@ -360,7 +361,7 @@
 #form .creation-fields>.upload+fieldset{margin-top:calc(var(--gap) - var(--spacing-m))}
 /* В состоянии подключения над блоком фото остаётся дополнительный отступ. */
 .creation-fields:has(.telegram-summary>button)>.upload{margin-block-start:var(--spacing-10)}
-.creation-fields>.choice-row{margin-inline:calc(-1 * var(--inset))}
+.creation-fields>.choice-rail{margin-inline:calc(-1 * var(--inset))}
 .choice-row .place-mark{--mark-size:var(--size-20)}
 .place-summary>svg,.location-options button>svg{flex:none}
 .place-summary{
@@ -482,6 +483,9 @@
 }
 /* Появляются только новые элементы шага. Поле с клавиатурой остаётся на месте. */
 @media(prefers-reduced-motion:no-preference){
+  :is(.float-field,.quick-title,.emoji-input,.code-digit,.choose-photo,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button){
+    transition:--field-fill 130ms ease-out,background-color 130ms ease-out,outline-color 130ms ease-out;
+  }
   @keyframes form-reveal{
     from{opacity:0;translate:0 var(--gap)}
     to{opacity:1;translate:0 0}

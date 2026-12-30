@@ -253,8 +253,8 @@ function App() {
   const checking=detailId&&verified!==detailId;
   const active=checking?null:selected;
   const author=active&&meetingAuthor(active,account.user);
-  const upcoming=items.filter(item=>visibleInFeed(item,now) && !(checking&&item.id===detailId) &&
-    inCommunity(item,community.id));
+  const upcoming=items.filter(item=>visibleInFeed(item,now) &&
+    !(checking&&detailMessage&&item.id===detailId) && inCommunity(item,community.id));
   useEffect(()=>{
     if(!active?.listed)return;
     const key=active.theme;
@@ -265,7 +265,7 @@ function App() {
     (loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')));
   const returning=useRef(false);
   const panelRoute=personal?'profile/'+step:editing&&!choosing&&editorPage?'#create/address':hash;
-  usePageMotion({showLoader,open,route:open?panelRoute:'',mobile,topic,community:community.id,returning});
+  const dismiss=usePageMotion({showLoader,open,route:open?panelRoute:'',mobile,topic,community:community.id,returning});
   const [stopping,setStopping]=useState(null);
   function onStop(item){
     if(account.user)setStopping({owner:account.user.id,item});
@@ -322,11 +322,13 @@ function App() {
     if(choosing && editing){go(editorHash);return;}
     if(editing&&editorPage){history.back();return;}
     if(editing&&editorBack.current){editorBack.current();return;}
-    if (history.state?.panel) history.back();
-    else {
-      history.replaceState({},'',location.href.split('#')[0]);
-      setHash('');
-    }
+    dismiss(()=>{
+      if(history.state?.panel)history.back();
+      else {
+        history.replaceState({},'',location.href.split('#')[0]);
+        setHash('');
+      }
+    });
   }
   function reset() {
     setTopic('');
@@ -487,7 +489,7 @@ function App() {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
     }
-  },[hash,mobile,open,step]);
+  },[hash,open,step]);
   // Прямая ссылка проверяется после первого успешного ответа, отдельно от фокуса панели.
   const warned=useRef('');
   useEffect(()=>{
@@ -528,7 +530,8 @@ function App() {
       <Feed notices={import.meta.meetingNotifications&&owner&&account.contactsEnabled
           ?<Notifications key={owner} profileId={owner} go={go} onLaunch={hash==='#notifications'}/>:null}
         account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
-        items={upcoming} inert={open&&mobile} {...{topic,setTopic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
+        items={upcoming} pendingId={checking?detailId:null} inert={open&&mobile}
+        setTopic={next=>{if(next!==topic){scrollFeedToTop();setTopic(next);}}} {...{topic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
       {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>
       </nav>}
