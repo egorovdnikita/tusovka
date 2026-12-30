@@ -1,12 +1,10 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
-import {createElement,Fragment,useEffect,useRef,useState} from '../vendor/ui.js';
+import {createElement,Fragment,useRef,useState} from '../vendor/ui.js';
 import {reasons as commonReasons} from './validation.mjs';
 import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
 import {Glyph} from './person.jsx';
-import {meetingPNG,savePNG} from './meeting-png.js';
 import {canLeaveMeeting,meetingLink} from './event-model.mjs';
 import {copyEventText,copyPlainText,ManualCopy} from './event-copy.jsx';
-import {Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
 import {ContactConfirmation} from './contact-controls.jsx';
 import {telegramAccess} from './contact-fields.mjs';
@@ -90,23 +88,7 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
 export function MeetingMenu({item,user,account,reload,now,like,report,mobile,notify,onStop,onLogin}){
   const [sheet,setSheet]=useState('');
   const [leaving,setLeaving]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const pending=useRef(null);
-  useEffect(()=>()=>pending.current?.abort(),[item.id,item.listed,item.version]);
   function close(){setSheet('');}
-  async function download(){
-    if(pending.current||!item.listed)return;
-    const task=pending.current=new AbortController();
-    setBusy(true);
-    try{
-      const file=await meetingPNG(item,document.createElement('canvas'),task.signal);
-      if(!task.signal.aborted)savePNG(file);
-    }catch{
-      if(!task.signal.aborted)notify('Не удалось скачать картинку',3000,'📥');
-    }finally{
-      if(pending.current===task){pending.current=null;setBusy(false);}
-    }
-  }
   async function copy(){
     if(!await copyEventText(meetingLink(item,location.href),notify))setSheet('copy');
   }
@@ -117,11 +99,7 @@ export function MeetingMenu({item,user,account,reload,now,like,report,mobile,not
     catch(error){notify(error.message);}
     finally{setLeaving(false);}
   }
-  const items=[
-    {label:'Добавить в сторис',icon:'share',onClick:()=>setSheet('story')},
-    {label:'Скопировать ссылку',icon:'link-round',onClick:copy},
-    {label:'Скачать картинку',icon:'download-minimalistic',onClick:download,disabled:busy}
-  ];
+  const items=[{label:'Скопировать ссылку',icon:'link-round',onClick:copy}];
   const sharing=item.canRevokeContacts===true;
   const manage=item.mine&&user?.id&&item.listed&&!ended(item,now)&&
     (sharing||item.visibilityVersion&&telegramAccess(account,true)==='connect');
@@ -138,7 +116,6 @@ export function MeetingMenu({item,user,account,reload,now,like,report,mobile,not
         id={item.id} profileId={user.id} account={account} share={!sharing}
         visibilityVersion={item.visibilityVersion} close={close}
         done={()=>{close();reload();notify(sharing?'Контакты скрыты':'Telegram доступен участникам',3000,'✅');}}/>}
-    {sheet==='story'&&item.listed&&<Story item={item} close={close}/>}
     {sheet==='report'&&<ReportSheet {...{item,report,mobile,notify,onLogin,close}}/>}
     {sheet==='copy'&&<ManualCopy value={meetingLink(item,location.href)} close={close}/>}
   </Fragment>;

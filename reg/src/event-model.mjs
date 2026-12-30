@@ -12,7 +12,7 @@ export function meetingMapLink({point,place,listed,hidden,snapshot}){
   return 'https://2gis.ru/search/'+encodeURIComponent(query);
 }
 
-// Не копируем query, хеш формы или состояние профиля в ссылку/QR.
+// Не копируем query, хеш формы или состояние профиля в ссылку.
 export function meetingLink(item,origin){
   if(!item?.listed||item.snapshot||item.hidden||!/^[a-f0-9]{32}$/.test(item.id))throw Error('Встреча недоступна.');
   const page=new URL(origin);

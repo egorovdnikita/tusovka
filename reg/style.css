@@ -477,7 +477,7 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
     scale:.97;transition-duration:75ms
   }
   /* Быстрый ответ не должен давать вспышку загрузчика между экранами. */
-  .screen-loader,.story-preview>.spinner{
+  .screen-loader{
     animation:spin .75s linear 220ms infinite,show-loader 100ms ease-out 220ms backwards;
   }
   @keyframes show-loader{from{opacity:0}to{opacity:1}}
