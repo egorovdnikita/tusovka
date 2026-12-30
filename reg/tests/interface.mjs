@@ -134,12 +134,8 @@ assert.match(css,/\.sheet-stage\s*\{\s*--sheet-inset:var\(--spacing-2xs\)/);
 assert.match(css,/\.sheet-body\s*\{[^}]*border-radius:var\(--rounding-3xl\)/);
 assert.match(css,/\.code-digit\[data-focus=true\]\{--field-fill:var\(--interaction-neutral-grayscale-soft-fill-active\)/);
 assert.match(css,/--bottom-fade:transparent 22%[^;]*7\.2%,transparent\) 50%/);
-// Отступ от панели браузера, компактный режим клавиатуры и запас под полями.
-assert.match(css,/--feed-bottom:calc\(var\(--safe-bottom\) \+ var\(--size-32\)\)/);
-assert.match(css,/--bottom:max\(var\(--spacing-2xs\),var\(--feed-bottom\) - var\(--covered-height,0px\)\)/);
-assert.match(css,/--fade-tail:calc\(var\(--bottom\) - var\(--spacing-2xs\)\)/);
-assert.match(css,/\.sheet-stage\s*\{[^}]*--sheet-bottom:var\(--bottom\);[^}]*padding:[^;]*var\(--sheet-bottom\)/);
-assert.match(css,/\(display-mode:browser\) and \(pointer:coarse\)[\s\S]+body::after\{[^}]*pointer-events:none/);
+// Базовый отступ действия и 32 px прокрутки после последнего поля.
+assert.match(css,/--feed-bottom:calc\(var\(--safe-bottom\) \+ var\(--spacing-2xs\)\)/);
 assert.match(css,/--clearance:calc\(var\(--reserved\) \+ var\(--size-32\)\)/);
 assert.match(css,/\.event-row\[data-own\]\{padding:var\(--inset\) var\(--spacing-s\)/);
 assert.match(css,/\.sheet-body \.product-button\[data-family=neutral\]\{\s*--control-neutral-fill:var\(--interaction-neutral-grayscale-soft-fill-default\)/);

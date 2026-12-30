@@ -25,10 +25,8 @@
   --control-radius:var(--rounding-full);
   --safe-top:env(safe-area-inset-top,0px);
   --safe-bottom:env(safe-area-inset-bottom,0px);
-  /* Отступ от нижней панели браузера. Над клавиатурой оставляем 12 px. */
-  --feed-bottom:calc(var(--safe-bottom) + var(--size-32));
+  --feed-bottom:calc(var(--safe-bottom) + var(--spacing-2xs));
   --bottom:max(var(--spacing-2xs),var(--feed-bottom) - var(--covered-height,0px));
-  --fade-tail:calc(var(--bottom) - var(--spacing-2xs));
   --column:min(100%,560px);
   --edge:calc(var(--size-2xl) + 2 * var(--spacing-2xs));
   --header-height:calc(var(--edge) + var(--safe-top));
@@ -77,27 +75,6 @@ img{max-width:100%}
 @keyframes spin{to{transform:rotate(1turn)}}
 
 @property --control-neutral-fill{syntax:"<color>";inherits:true;initial-value:transparent}
-/* Встроенный браузер iOS может рисовать свои панели чисто белым или чёрным.
-   Сводим к ним только свободную кромку страницы. Сами контролы, поверхность
-   и установленная версия приложения сохраняют цвета темы. */
-@supports (-webkit-touch-callout:none){
-  @media screen and (display-mode:browser) and (pointer:coarse){
-    :root{--bar-tint:var(--system-color-white-base)}
-    @media(prefers-color-scheme:dark){
-      :root{--bar-tint:var(--system-color-black-base)}
-    }
-    body::after{
-      content:"";position:fixed;pointer-events:none;z-index:21;inset-inline:0;
-      top:calc(var(--view-top,0px) - var(--browser-edge));
-      height:calc(var(--view-height,100dvh) + 2 * var(--browser-edge));
-      background:
-        linear-gradient(to bottom,var(--bar-tint) var(--browser-edge),transparent)
-          top/100% calc(var(--browser-edge) + var(--spacing-2xs)) no-repeat,
-        linear-gradient(to top,var(--bar-tint) var(--browser-edge),transparent)
-          bottom/100% calc(var(--browser-edge) + min(var(--bottom),var(--size-24))) no-repeat;
-    }
-  }
-}
 /* Общие продуктовые кнопки. У нейтральных контролов под слоем состояния лежит Surface. */
 .product-button,.person-title,.notification{
   --control-neutral-fill:var(--system-color-transparent);
@@ -187,15 +164,15 @@ img{max-width:100%}
   .split #dock{left:calc(50% - (var(--column) + var(--gutter)) / 2)}
 }
 @media(min-width:1024px) and (min-height:720px){
-  :root{--safe-top:max(env(safe-area-inset-top,0px),var(--spacing-2xs))}
+  :root{--safe-top:max(env(safe-area-inset-top,0px),var(--spacing-2xs));--safe-bottom:max(env(safe-area-inset-bottom,0px),var(--spacing-2xs))}
 }
 
 /* Затухание занимает только нижний край под действием, без полосы над ним. */
 #dock::before,#side .event-actions::before,
 #side :is(.profile-content,.profile-fields,.creation-fields)[data-after]+.action-bar::before{
-  content:"";position:absolute;inset-inline:0;bottom:0;height:calc(var(--edge) + var(--fade-tail));
+  content:"";position:absolute;inset-inline:0;bottom:0;height:calc(var(--edge) + var(--safe-bottom));
   background:linear-gradient(var(--bottom-fade)) top/100% var(--edge) no-repeat,
-    linear-gradient(to top,var(--page) var(--fade-tail),transparent var(--fade-tail));
+    linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
   pointer-events:none;z-index:-1;
 }
 #dock::before{
@@ -217,9 +194,9 @@ img{max-width:100%}
 /* У списков без панели действий нижний край остаётся над прокруткой. */
 #side[data-screen=communities]::after,.public-profile::after,#detail:not(:has(.event-actions))::after{
   content:"";position:sticky;bottom:0;z-index:2;flex:none;pointer-events:none;
-  height:calc(var(--edge) + var(--fade-tail));margin-top:calc(-1 * (var(--edge) + var(--fade-tail)));
+  height:calc(var(--edge) + var(--safe-bottom));margin-top:calc(-1 * (var(--edge) + var(--safe-bottom)));
   background:linear-gradient(var(--bottom-fade)) top/100% var(--edge) no-repeat,
-    linear-gradient(to top,var(--page) var(--fade-tail),transparent var(--fade-tail));
+    linear-gradient(to top,var(--page) var(--safe-bottom),transparent var(--safe-bottom));
   opacity:0;transition:opacity 180ms ease-in-out;
 }
 #side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after,
@@ -376,7 +353,7 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 /* Context Menu и шторка имеют разные области взаимодействия и фокус. */
 .context-menu{font:var(--label)}
 .menu-list{position:absolute;z-index:2;right:calc(var(--spacing-2xs) + 1px);top:calc(100% - var(--spacing-min));width:max-content;max-width:min(90vw,400px);
-  max-height:calc(100dvh - var(--safe-top) - var(--bottom) - var(--size-68));overflow:auto;overscroll-behavior:contain;
+  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 80px);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--surface-base-border-subtle);padding:var(--spacing-4xs);border-radius:var(--brand-rounding-xl-plus);background:var(--surface);
   display:flex;flex-direction:column;gap:var(--spacing-4xs);scrollbar-width:none}
 @supports (width:calc-size(max-content,round(up,size,1px))){
@@ -393,10 +370,9 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
   backdrop-filter:blur(var(--size-8));-webkit-backdrop-filter:blur(var(--size-8));touch-action:none}
 .sheet-stage{
   --sheet-inset:var(--spacing-2xs);
-  --sheet-bottom:var(--bottom);
   top:var(--view-top,0px);height:var(--view-height,var(--sheet-height,100dvh));
   padding:calc(var(--safe-top) + var(--sheet-inset)) calc(env(safe-area-inset-right,0px) + var(--sheet-inset))
-    var(--sheet-bottom)
+    calc(max(0px,var(--safe-bottom) - var(--covered-height,0px)) + var(--sheet-inset))
     calc(env(safe-area-inset-left,0px) + var(--sheet-inset));
   pointer-events:none;display:flex;align-items:flex-end;justify-content:center;
 }
@@ -412,7 +388,7 @@ body:has(.sheet-layer) :is(#page-scroll,#side){overflow:hidden}
   width:var(--size-l);height:var(--size-l);min-height:var(--size-l);
 }
 .sheet-layer[data-centered] .sheet-grip{display:none}
-.sheet-layer[data-centered] .sheet-stage{align-items:center;--sheet-inset:var(--spacing-m);--sheet-bottom:var(--sheet-inset)}
+.sheet-layer[data-centered] .sheet-stage{align-items:center;--sheet-inset:var(--spacing-m)}
 .sheet-layer[data-centered] .sheet-body{border-radius:var(--rounding-2xl);width:min(100%,420px);padding:var(--spacing-m)}
 .action-sheet,.sheet-copy,.sheet-actions{display:flex;flex-direction:column;min-width:0;width:100%}
 .action-sheet{text-align:center;align-items:center;gap:var(--spacing-m);overflow-wrap:anywhere}
@@ -436,8 +412,7 @@ html:not([data-keyboard]) .menu-item:focus-visible{outline:none}
 .notification{
   --tint:var(--system-color-negative-alpha-16);--accent:var(--danger);
   position:fixed;z-index:12;left:var(--anchor-x,50%);transform:translateX(-50%);
-  bottom:max(calc(var(--view-bottom,0px) + var(--bottom)),calc(var(--anchor-y,0px) + var(--spacing-2xs)));
-  width:max-content;max-width:calc(var(--anchor-width,100%) - 2 * var(--inset));
+  bottom:calc(var(--anchor-y,var(--safe-bottom)) + var(--spacing-2xs));width:max-content;max-width:calc(var(--anchor-width,100%) - 2 * var(--inset));
   display:flex;align-items:center;gap:var(--gap);padding:var(--gap) var(--inset);min-height:var(--size-xl);
   font:var(--label);border-radius:var(--rounding-full);box-shadow:inset 0 0 0 1px var(--tint);
   background:linear-gradient(var(--tint),var(--tint)),var(--surface);overflow-wrap:anywhere;animation:notice 160ms ease-out}
