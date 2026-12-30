@@ -14,6 +14,9 @@ assert.ok(!js.includes('notices-button'), 'В шапке появился кол
 assert.ok(!/["'](?:notices|readNotices)["']/.test(js), 'В клиенте остались запросы уведомлений');
 assert.ok(!js.includes('Notification.requestPermission')&&!js.includes(version));
 assert.ok(php.includes(version));
+assert.ok(php.includes("const MEETING_NOTIFICATIONS='off'==='on'"));
+assert.ok(php.includes('$deliveryAllowed=MEETING_NOTIFICATIONS&&'));
+assert.ok(php.includes('$contacts&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS)'));
 assert.ok(!js.includes('__PUSH_CONSENT__')&&!php.includes('__PUSH_CONSENT__'));
 assert.match(php,/const PUSH_CONSENT = '[a-f0-9]{64}'/);
 assert.ok(!php.includes("const CONTACTS='"+version+"'"));

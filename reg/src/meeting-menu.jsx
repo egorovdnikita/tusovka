@@ -5,9 +5,35 @@ import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {meetingPNG,savePNG} from './meeting-png.js';
 import {canLeaveMeeting,meetingLink} from './event-model.mjs';
-import {copyEventText,ManualCopy} from './event-copy.jsx';
+import {copyEventText,copyPlainText,ManualCopy} from './event-copy.jsx';
 import {Story} from './sharing.jsx';
 import {BottomSheet} from './sheets.jsx';
+
+export function ReportReceipt({receipt,mobile,close,restore}){
+  const [feedback,setFeedback]=useState('');
+  const {number,duplicate,temporary}=receipt;
+  const title=duplicate?'Жалоба уже принята':'Жалоба отправлена';
+  const valid=Number.isSafeInteger(number)&&number>0;
+  async function copy(){
+    const copied=await copyPlainText(String(number));
+    setFeedback(copied?'Номер скопирован':'Выдели номер и скопируй его вручную');
+  }
+  return <BottomSheet label={title} centered={!mobile} close={close}>
+    {(hide,exit)=><section className="action-sheet">
+      <div className="illustration" aria-hidden="true"><FluentEmoji symbol="🙈"/></div>
+      <div className="sheet-copy">
+        <h2>{title}</h2>
+        {valid&&<p className="report-number">Номер обращения <strong>№ {number}</strong></p>}
+        <p aria-live="polite">{feedback||(temporary?'Встреча скрыта до перезагрузки':'Встреча скрыта из твоей ленты')}</p>
+      </div>
+      <div className="sheet-actions">
+        {valid&&<Button fullWidth onClick={copy}>Скопировать номер</Button>}
+        <Button family="neutral" fullWidth onClick={()=>exit(restore)}>Вернуть встречу в ленту</Button>
+        <Button family="neutral" appearance="ghost" fullWidth onClick={hide}>Закрыть</Button>
+      </div>
+    </section>}
+  </BottomSheet>;
+}
 
 function ReportSheet({item,onLogin,report,notify,mobile,close}){
   const [reason,setReason]=useState(reasons[0]);

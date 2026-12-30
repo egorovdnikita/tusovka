@@ -61,6 +61,11 @@ for(const file of ['src/location-picker.jsx','src/directions.jsx']){
   assert.ok(read(file).includes("'Комната или кабинет'"));
   assert.doesNotMatch(read(file),/Квартира, комната/);
 }
+assert.ok(bundled.includes('На информационном ресурсе применяются рекомендательные технологии'));
+assert.ok(bundled.includes('/requisites.html#recommendations'));
+for(const label of ['Номер обращения','Жалоба уже принята','Скопировать номер','Вернуть встречу в ленту']){
+  assert.ok(bundled.includes(label),label);
+}
 const server=readFileSync('.data/reg/core.php','utf8');
 const ids=server.match(/const COMMUNITIES=\[([^\]]+)\]/)[1].split(',').map(id=>id.slice(1,-1));
 assert.deepEqual(ids,['all',...feeds.map(feed=>feed.id)]);

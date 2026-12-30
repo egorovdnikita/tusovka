@@ -166,7 +166,10 @@ console.log('Проверены документы, бланки, ссылки �
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
 assert.doesNotMatch(client+page,/Мои жалобы|myReports|#reports|#moderation|Мои данные|Снять все встречи|Удалить профиль|Показать лицензии|\/credits\.html/);
 assert.match(client,/Правила и документы/);
-assert.doesNotMatch(read('reg/src/feed.jsx'),/requisites\.html|feed-documents/);
+const feed=read('reg/src/feed.jsx');
+assert.doesNotMatch(feed.slice(feed.indexOf('export function Feed(')),/requisites\.html|feed-documents/);
+assert.match(feed,/!profile&&<a className="recommendation-info" href="\/requisites\.html#recommendations"/);
+assert.match(launch,/id="recommendations">[\s\S]*?На информационном ресурсе при применении информационных технологий/);
 assert.match(read('reg/src/profile.jsx'),/label:'Правила и документы'[^}]*href:'\/requisites\.html'/);
 assert.match(client,/Выйти из профиля/);
 assert.doesNotMatch(read('reg/src/profile.jsx'),/onReview|onReports|Модерация|\?admin/);

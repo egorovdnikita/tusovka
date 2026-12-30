@@ -64,6 +64,9 @@ export function CommunityList({current,select,profile=false}) {
     <div key={section} className="communities">
       {feeds.filter(place=>place.section===section).map(place=>
         <SchoolRow key={place.id} place={place} selected={current?.id===place.id} profile={profile} select={select}/>)}
+      {!profile&&<a className="recommendation-info" href="/requisites.html#recommendations" target="_blank" rel="noopener noreferrer">
+        На информационном ресурсе применяются рекомендательные технологии
+      </a>}
     </div>
   </>;
 }

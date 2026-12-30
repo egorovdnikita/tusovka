@@ -22,7 +22,7 @@ import {visibleInFeed} from '../src/promotion.mjs';
 import {compact, Loader} from './ui.jsx';
 import {LikesContext} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
-import {MeetingMenu} from './meeting-menu.jsx';
+import {MeetingMenu,ReportReceipt} from './meeting-menu.jsx';
 import {Editor} from './editor.jsx';
 import {Detail} from './detail.jsx';
 import {Admin} from './moderation.jsx';
@@ -99,6 +99,7 @@ function App() {
       setToast(current=>current?.audience===owner?current:null);
       reload();
       setReports({});
+      setReceipt(null);
       if(previous===null&&owner&&account.signedInHere&&intent.current){
         rememberPublication(intent.current,owner);
         forgetPublication(null);
@@ -173,8 +174,8 @@ function App() {
     setEditorPage('');
     scrollFeedToTop();
   }
-  const restoreAction=useRef();
-  restoreAction.current=restore;
+  const [receiptInfo,setReceipt]=useState(null);
+  const receiptOpen=!!(owner&&receiptInfo?.owner===owner);
   async function report(id,reason) {
     const item=items.find(i=>i.id===id);
     if(!item||!owner)throw Error('Вход изменился');
@@ -185,8 +186,7 @@ function App() {
     if(temporary)setReports(old=>({...old,[id]:true}));
     else accept({...item,hidden:true},started);
     leavePanel();
-    notify(temporary?'Скрыто до перезагрузки':'Встреча скрыта',3000,'🙈',
-      {label:'Вернуть',onClick:()=>{if(owner===viewer.current)restoreAction.current(id,temporary);}});
+    setReceipt({owner,meeting:id,temporary,number:receipt.id,duplicate:receipt.duplicate});
     reload();
   }
   async function restore(id,temporary=false){
@@ -537,7 +537,12 @@ function App() {
       </nav>}
       {open&&content()}
     </PageShell>
-    <InstallPrompt enabled={!!account.contactsEnabled&&!open&&!stopping&&!toast&&!status&&!hash&&!account.checking}/>
+    {receiptOpen&&<ReportReceipt receipt={receiptInfo} mobile={mobile}
+      close={()=>setReceipt(null)} restore={()=>{
+        setReceipt(null);
+        restore(receiptInfo.meeting,receiptInfo.temporary);
+      }}/>}
+    <InstallPrompt enabled={!!account.contactsEnabled&&!receiptOpen&&!open&&!stopping&&!toast&&!status&&!hash&&!account.checking}/>
     {stopping&&<StopDialog viewer={owner} target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
     {toast?<Notification key={toast.sequence} {...toast} onDismiss={()=>setToast(null)}/>:
       !open&&status&&<Notification message={offline?'Нет сети':'Лента не обновилась'} emoji={offline?'📡':'⚠️'} duration={0}

@@ -22,7 +22,9 @@ export function ParticipantList({item,user,reload}){
   const controller=useRef(),current=useRef();
   const [target,select]=useState(null),[revoked,setRevoked]=useState('');
   const ownerKey=[item.id,user?.id].join(':');
-  const manage=!!(user?.id&&item.mine&&item.canRevokeContacts&&!item.hidden&&revoked!==ownerKey);
+  const organizer=!!(user?.id&&item.mine&&!item.hidden);
+  const manage=organizer&&item.canRevokeContacts&&revoked!==ownerKey;
+  const canBlock=organizer&&(item.hasDirections||manage);
   const key=[ownerKey,item.interest,item.liked,manage].join(':');
   const page=view?.key===key?view:null;
   const error=failed===key;
@@ -102,7 +104,7 @@ export function ParticipantList({item,user,reload}){
     </div>
     {page?.members.length>0&&<ul>{page.members.map(person=>
       <ParticipantRow key={person.publicId} person={person}>
-        {manage&&person.blockId&&!person.blocked&&<IconButton family="danger" appearance="ghost" className="contact-block"
+        {canBlock&&person.blockId&&!person.blocked&&<IconButton family="danger" appearance="ghost" className="contact-block"
           icon={<Glyph name="trash" size={24}/>} aria-haspopup="dialog" aria-label={'Закрыть доступ · '+person.name}
           onClick={()=>select({key,member:person.blockId})}/>}
       </ParticipantRow>)}</ul>}
@@ -112,7 +114,7 @@ export function ParticipantList({item,user,reload}){
     </p>}
     {(error||page?.next!=null)&&<Button family="neutral" size="xs" className="participant-more" loading={busy}
       onClick={()=>refresh.current(page?.next!=null)}>{error?'Повторить':'Показать ещё'}</Button>}
-    {manage&&target?.key===key&&(!target.member||selected)&&
+    {target?.key===key&&(target.member?canBlock&&selected:manage)&&
       <ContactConfirmation key={target.member||'revoke'} id={item.id} profileId={user.id}
         person={selected} close={()=>select(null)} done={done}/>}
   </section>;

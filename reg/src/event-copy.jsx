@@ -5,6 +5,12 @@ import {compact} from './ui.jsx';
 import {Button} from './product.jsx';
 
 export async function copyEventText(value,notify){
+  if(!await copyPlainText(value))return false;
+  notify('Ссылка скопирована',3000,'🔗');
+  return true;
+}
+
+export async function copyPlainText(value){
   try{
     await navigator.clipboard.writeText(value);
   }catch{
@@ -24,7 +30,6 @@ export async function copyEventText(value,notify){
       last?.focus({preventScroll:true});
     }
   }
-  notify('Ссылка скопирована',3000,'🔗');
   return true;
 }
 

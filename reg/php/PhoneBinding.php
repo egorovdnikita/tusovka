@@ -38,6 +38,9 @@ trait PhoneBinding {
             member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
             blocked INTEGER NOT NULL, PRIMARY KEY(owner_id,member_id))');
     }
+    public function prepareContactBlocks():void {
+        $this->contactSchema();
+    }
     public function cleanContacts(int $now):void {
         if (!$this->contactsExist()) return;
         $this->query('DELETE FROM tvs_contact_access WHERE day<?',intdiv($now+32400,86400)*86400-32400);

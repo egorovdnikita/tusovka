@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 ini_set('display_errors','0');
+const MEETING_NOTIFICATIONS='__MEETING_NOTIFICATIONS__'==='on';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -71,7 +72,7 @@ function runMaintenance(array $args):int {
         $deliveryAllowed=false;
         if (count($args)===2&&$args[1]==='push') {
             $page=__DIR__.'/requisites.html';
-            $deliveryAllowed=is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true)
+            $deliveryAllowed=MEETING_NOTIFICATIONS&&is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true)
                 &&is_file(__DIR__.'/index.html')&&hash_file('sha256',__DIR__.'/index.html')==='__INDEX_SHA__';
         }
         [$base,$secret]=privateStorage(dirname(__DIR__,2));
@@ -174,7 +175,7 @@ function runLive():void {
     [$base,$pepper]=privateStorage($home);
     $db=openLive($base,false);
     $a=new Accounts($db,$pepper,DAILY_MAX,static fn(string $address,string $code,bool $deleting,bool $editing)=>deliver($mode,$address,$code,$deleting,$editing),$operator,$contacts,$contacts?TelegramBot::load($base):null);
-    $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts));
+    $board=new Board($db,$a,WebPush::forRequest($base,$pepper,$contacts&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS);
     $out=dispatch($a,$board,$route,$data,$token,$_SERVER['REMOTE_ADDR']??'',$_COOKIE[OwnerEmailCookie::NAME]??null);
     if ($route==='/auth-api/session') {
         if (!empty($out['user']['moderator'])) $out['monitor']=Watchdog::status($base);

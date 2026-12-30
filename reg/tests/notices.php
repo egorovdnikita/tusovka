@@ -35,7 +35,9 @@ $member=$login('member');
 $other=$login('second');
 $outsider=$login('outsider');
 $legacy=new Board($db,$accounts);
-$board=new Board($db,new Accounts($db,$key,80,$sender,contactsEnabled:true));
+$connected=new Accounts($db,$key,80,$sender,contactsEnabled:true);
+$paused=new Board($db,$connected,WebPush::forRequest($dir,$key,false));
+$board=new Board($db,$connected,meetingNotifications:true);
 $save=['op'=>'save','draftId'=>'06599fbf-983b-4914-abce-562249fc62aa','title'=>'Встреча','place'=>'Парк',
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'community'=>'svfu','listed'=>true,'profileId'=>$host['id']];
@@ -60,7 +62,16 @@ $arrive($host);
 check($kinds($member)===['here','soon']);
 check(!preg_match('/"(|contact|name|number|member_id|owner_id|arrived|room|place)":/',json_encode($notices($member))));
 $seen=$notices($member)['through'];
+// Старый клиент при выключенной функции не создаёт даже первую отметку.
+$oldClient=static fn($op)=>$paused->handle(['op'=>$op,'profileId'=>$member['id']]+
+    ($op==='readNotices'?['through'=>$seen]:[]),$member['token']);
+foreach (['notices','readNotices','subscribe'] as $op) denied(503,fn()=>$oldClient($op));
+check(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_notice_views'")->fetchColumn());
+$oldClient('unsubscribe');
 $read=static fn($when)=>$board->handle(['op'=>'readNotices','profileId'=>$member['id'],'through'=>$when],$member['token']);
+$read($seen-1);
+denied(503,fn()=>$oldClient('readNotices'));
+check($notices($member)['seen']===$seen-1);
 $read($seen);$read($seen-1);
 check($notices($member)['seen']===$seen);
 denied(400,fn()=>$read($seen+300));
@@ -78,7 +89,7 @@ check($kinds($member)===['cancelled']&&$notices($member)['items'][0]['title']===
 check(!$kinds($host));
 $delivery=WebPush::forRequest($dir,$key,true);
 if ($delivery) {
-    $off=new Board($db,new Accounts($db,$key,80,$sender,contactsEnabled:true),$delivery);
+    $off=new Board($db,new Accounts($db,$key,80,$sender,contactsEnabled:true),$delivery,meetingNotifications:true);
     check($off->handle(['op'=>'notices','profileId'=>$host['id']],$host['token'])['push']===null);
     denied(503,fn()=>$off->handle(['op'=>'subscribe','profileId'=>$host['id'],'endpoint'=>'','consent'=>Accounts::CONTACTS],$host['token']));
 }

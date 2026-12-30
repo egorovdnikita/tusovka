@@ -42,6 +42,7 @@ function version(id,templateSource=template){
 const agreement=version('agreement'),privacy=version('privacy'),avatar=version('avatar');
 const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__REG_REVISION__',revision)
+  .replaceAll('__MEETING_NOTIFICATIONS__',meetingNotifications?'on':'off')
   .replaceAll('__MAIL_DOMAINS__',JSON.stringify(mailDomains))
   .replaceAll('__LOGIN_MAIL_POLICY__',sha('restricted-v1:'+JSON.stringify([...mailDomains].sort())).slice(0,16))
   .replaceAll('__AGREEMENT_VERSION__',agreement).replaceAll('__PRIVACY_VERSION__',privacy)

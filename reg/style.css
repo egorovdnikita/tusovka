@@ -342,6 +342,11 @@ h3 .verified svg{width:var(--size-24);height:var(--size-24)}
 #side>.empty-state{width:min(calc(100% - 2 * var(--inset)),var(--column));margin:0 auto var(--spacing-2xs)}
 .empty-state>h2{font:var(--headline);letter-spacing:var(--type-h3-letter-spacing)}
 .empty-state p{font:var(--small);margin-top:calc(var(--gap) - var(--spacing-2xs));color:var(--muted)}
+.recommendation-info{
+  align-self:center;flex:none;max-width:calc(100% - 2 * var(--inset));padding:var(--gap) 0;
+  text-align:center;font:var(--small);color:var(--muted);text-decoration:underline;text-underline-offset:3px
+}
+.report-number strong{-webkit-user-select:text;user-select:text;color:var(--main)}
 #feed>.empty-state{
   flex:none;margin-inline:var(--inset);
   min-height:calc(var(--feed-height,100dvh) - var(--header-height) - var(--feed-bottom) - var(--control-height) - var(--size-64) - var(--size-32))

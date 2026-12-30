@@ -142,12 +142,14 @@ trait Participation {
         if (!$item['interest']||!$this->hasTable('tvs_board_participants')) return $out;
         $out['anonymous']-=(int)$this->query('SELECT COUNT(*) FROM tvs_board_participants WHERE meeting_id=?',
             $meeting)->fetchColumn();
-        $manage=$item['mine']&&$this->accounts->contactsEnabled&&$this->canRevokeContacts($viewer,$meeting);
-        $blocked=$manage?',EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
+        $manage=$item['mine']&&$this->accounts->contactsEnabled&&($item['hasDirections']||$item['canRevokeContacts']);
+        // До первой блокировки или привязки Telegram таблица может отсутствовать.
+        $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
+        $blocked=$withBlocks?',EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
         $people='SELECT '.self::PUBLIC_PERSON.',p.position'.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
         $args=[time()-1800];
-        if ($manage) $args[]=$viewer;
+        if ($withBlocks) $args[]=$viewer;
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);
@@ -163,7 +165,7 @@ trait Participation {
             $person=$this->publicPerson($row,$viewer);
             if ($manage) {
                 $person['blockId']=$this->accounts->contactBlockId($meeting,$row['id'],(int)$row['position']);
-                $person['blocked']=(bool)$row['blocked'];
+                $person['blocked']=!empty($row['blocked']);
             }
             $out['participants'][]=$person;
             $cursor=(int)$row['position'];

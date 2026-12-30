@@ -5,7 +5,8 @@ declare(strict_types=1);
 final class Board {
     use Moderation, Participation, MeetingContacts, Rendezvous, Notices;
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
-    public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null) {}
+    public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null,
+        private bool $meetingNotifications=false) {}
     private function query(string $sql, ...$args): PDOStatement {
         $q=$this->db->prepare($sql);
         $q->execute($args);
@@ -328,7 +329,7 @@ final class Board {
         if (in_array($op,['notices','readNotices','subscribe','unsubscribe'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
-            if ($op!=='unsubscribe'&&!$this->accounts->contactsEnabled) throw new ApiError(503,'paused');
+            if ($op!=='unsubscribe'&&(!$this->meetingNotifications||!$this->accounts->contactsEnabled)) throw new ApiError(503,'paused');
             return $this->notices($a,$viewer,$token);
         }
         if ($op==='publicProfile') return $this->publicProfile($a,$viewer);

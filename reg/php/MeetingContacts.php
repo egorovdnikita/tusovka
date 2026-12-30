@@ -100,12 +100,14 @@ trait MeetingContacts {
         $key=$data['member']??null;
         if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][0-9a-f]{64}$/D',$key,$m))
             throw new ApiError(400,'fields');
-        if (!$this->hasTable('tvs_board_participants')||!$this->canRevokeContacts($viewer,$id))
+        if (!$this->accounts->contactsEnabled||!$this->hasTable('tvs_board_participants')||
+            (!$this->canRevokeContacts($viewer,$id)&&$this->storedDirections($id)===self::EMPTY_DIRECTIONS))
             throw new ApiError(404,'missing');
         $member=$this->query('SELECT p.member_id FROM tvs_board_participants p JOIN tvs_board_meetings m
             ON m.id=p.meeting_id WHERE p.meeting_id=? AND p.position=? AND m.starts>?',$id,$m[1],time()-1800)->fetchColumn();
         if (!$member||$member===$viewer||!hash_equals($this->accounts->contactBlockId($id,$member,(int)$m[1]),$key))
             throw new ApiError(409,'staleInterest');
+        $this->accounts->prepareContactBlocks();
         $this->query('INSERT INTO tvs_contact_blocks(owner_id,member_id,blocked) VALUES(?,?,?) ON CONFLICT DO NOTHING',
             $viewer,$member,time());
         return ['blocked'=>true];
