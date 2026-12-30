@@ -1,3 +1,4 @@
+import {participantPhotoDocuments} from '../participant-photo-documents.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -107,8 +108,15 @@ assert.match(edition10,/№ 10/);
 assert.equal(telegramDocuments(previous),edition10);
 const edition11=read('.data/reg/requisites-v11.html');
 assert.match(edition11,/№ 11/);
-assert.equal(adultDocuments(edition11),launch);
-assert.match(launch,/№ 12/);
+const edition12=read('.data/reg/requisites-v12.html');
+assert.equal(adultDocuments(edition11),edition12);
+assert.equal(participantPhotoDocuments(edition12),launch);
+assert.match(launch,/№ 13/);
+assert.throws(()=>participantPhotoDocuments(launch),/исходную редакцию/);
+for(const id of ['agreement','privacy','avatar']){
+  const section=launch.split('<section id="'+id+'"')[1].split('</section>')[0];
+  assert.match(section,/видят только организатор и (те, кто записался|записавшиеся) на эту встречу/);
+}
 assert.throws(()=>adultDocuments(launch),/исходную редакцию/);
 for(const id of ['age','agreement','privacy','complaints','removal']){
   assert.equal(launch.split('id="'+id+'"').length,2);
@@ -211,6 +219,6 @@ assert.equal(publicationAuthor({...synced,syncedPhoto:false,publicPhoto:true}).p
 assert.equal(publicationAuthor({...synced,publicPhoto:true}).photoRevision,2);
 assert.deepEqual(profilePhotoUpdate(synced,photo,'v4',true),{...expected,photoRevision:2,avatarConsent:'__AVATAR_VERSION__'});
 assert.deepEqual(profilePhotoUpdate(null,photo,'v4',true),{...expected,avatarConsent:'__AVATAR_VERSION__'});
-assert.ok(client.includes(createHash('sha256').update(template.match(/<section id="avatar">[^]*?<\/section>/)[0]).digest('hex')));
+assert.ok(client.includes(createHash('sha256').update(launch.match(/<section id="avatar">[^]*?<\/section>/)[0]).digest('hex')));
 assert.doesNotMatch(client,/__AVATAR_VERSION__|Показывать фото в новых встречах/);
 console.log('Проверены перенос, замена и удаление фото, отдельный выбор для публичных встреч');

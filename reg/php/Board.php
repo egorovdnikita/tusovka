@@ -69,17 +69,7 @@ final class Board {
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
         $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=? AND starts>?',$id,time()-1800)->fetchColumn();
         if (!$owner) throw new ApiError(404,'missing');
-        // Старый анонимный отклик не подтверждает участие. Отмена удаляет обе связанные строки.
-        if ($owner!==$viewer) {
-            if (!$this->hasTable('tvs_board_participants')||
-                !$this->query('SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
-                ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
-                WHERE p.meeting_id=? AND p.member_id=?',$id,$viewer)->fetchColumn()||
-                $this->query('SELECT 1 FROM tvs_board_reports WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn()||
-                ($this->hasTable('tvs_board_hidden')&&$this->query('SELECT 1 FROM tvs_board_hidden WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn())||
-                ($this->hasTable('tvs_contact_blocks')&&$this->query('SELECT 1 FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',$owner,$viewer)->fetchColumn()))
-                throw new ApiError(403,'forbidden');
-        }
+        if (!$this->meetingMember($id,$viewer,$owner)) throw new ApiError(403,'forbidden');
         return $this->storedDirections($id);
     }
     // После обновления открытый черновик может повторить тот же район уже в новом формате.
@@ -358,7 +348,8 @@ final class Board {
         $id=$a['id']??null;
         if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
         if (in_array($op,['get','avatar','cover'],true)) $this->fields($a,['op','id']);
-        if ($op==='participants') return $this->participants($a,$viewer,$id);
+        if ($op==='participants') return $this->participants($a,$viewer,$id,!isset($user['ageStatus']));
+        if ($op==='participantAvatar') return $this->participantAvatar($a,$viewer,$id);
         if ($op==='get') return $this->get($viewer,$id);
         if ($op==='cover'||$op==='avatar') {
             $field=$op==='cover'?'cover':'avatar';

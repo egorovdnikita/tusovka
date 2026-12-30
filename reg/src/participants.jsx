@@ -1,5 +1,5 @@
 import {createElement,useEffect,useRef,useState} from '../vendor/ui.js';
-import {Avatar,Author,Glyph} from './person.jsx';
+import {Avatar,Author,Glyph,ParticipantPhoto} from './person.jsx';
 import {ProfileMeetingList} from './cards.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Button,IconButton,ActionBar,EmptyState} from './product.jsx';
@@ -9,14 +9,17 @@ import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
-function ParticipantRow({person,children}){
+function ParticipantRow({person,photoMeeting,children}){
   return <li className="participant-row" data-self={person.mine||undefined}>
-    <Avatar person={person}/><Author person={person}/>
+    {photoMeeting&&person.photoKey
+      ?<ParticipantPhoto key={person.photoKey} id={photoMeeting} photoKey={person.photoKey} face={person.emoji}/>
+      :<Avatar person={{emoji:person.emoji}}/>}
+    <Author person={person}/>
     {children}
   </li>;
 }
 
-export function ParticipantList({item,user,reload}){
+export function ParticipantList({item,user,reload,past}){
   const [view,setView]=useState();
   const [busy,setBusy]=useState(false),[failed,setFailed]=useState(null);
   const controller=useRef(),current=useRef();
@@ -25,7 +28,8 @@ export function ParticipantList({item,user,reload}){
   const organizer=!!(user?.id&&item.mine&&!item.hidden);
   const manage=organizer&&item.canRevokeContacts&&revoked!==ownerKey;
   const canBlock=organizer&&(item.hasDirections||manage);
-  const key=[ownerKey,item.interest,item.liked,manage].join(':');
+  const eligible=!!user?.id&&!past&&!item.hidden&&(organizer||(item.liked&&item.participating===true));
+  const key=[ownerKey,item.interest,item.liked,manage,eligible].join(':');
   const page=view?.key===key?view:null;
   const error=failed===key;
   const selected=target?.member&&page?.members.find(p=>p.blockId===target.member&&!p.blocked);
@@ -79,7 +83,14 @@ export function ParticipantList({item,user,reload}){
     current.current=null;
     select(null);
     const sync=()=>{
-      if(document.hidden)return;
+      if(document.hidden){
+        controller.current?.abort();
+        controller.current=null;
+        current.current=null;
+        setBusy(false);
+        setView(old=>old?.photos?null:old);
+        return;
+      }
       // Глубоко пролистанный список не сбрасываем на таймере. Смена счётчика
       // инициирует полное обновление независимо от видимой страницы.
       if((current.current?.members.length||0)<=30)refresh.current(false);
@@ -103,7 +114,7 @@ export function ParticipantList({item,user,reload}){
         onClick={()=>select({key})}>Скрыть контакты</Button>}
     </div>
     {page?.members.length>0&&<ul>{page.members.map(person=>
-      <ParticipantRow key={person.publicId} person={person}>
+      <ParticipantRow key={person.publicId} person={person} photoMeeting={eligible&&page.photos?item.id:null}>
         {canBlock&&person.blockId&&!person.blocked&&<IconButton family="danger" appearance="ghost" className="contact-block"
           icon={<Glyph name="trash" size={24}/>} aria-haspopup="dialog" aria-label={'Закрыть доступ · '+person.name}
           onClick={()=>select({key,member:person.blockId})}/>}

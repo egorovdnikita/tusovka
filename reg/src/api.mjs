@@ -50,7 +50,9 @@ function watch(id,options){
   })});
 }
 async function picture(kind,size,item,signal){
-  const {pixels}=await call(kind,{id:item.id},signal);
+  const request={id:item.id};
+  if(kind==='participantAvatar')request.photoKey=item.photoKey;
+  const {pixels}=await call(kind,request,signal);
   return new Blob([decodePixels(pixels,size)],{type:'image/bmp'});
 }
 // Сборщик исключает эти вызовы вместе с отключённым колокольчиком.
@@ -82,6 +84,7 @@ export const api={
   watch:options=>watch(null,options),watchDetail:watch,
   cover:(item,signal)=>picture('cover',256,item,signal),
   avatar:(item,signal)=>picture('avatar',96,item,signal),
+  participantAvatar:(item,signal)=>picture('participantAvatar',96,item,signal),
   async save(input,identity){
     const {title,place,date,time,community,district,theme,listed,image,author}=input;
     if(!identity?.profileId||!identity?.draftId)throw Error(messages.profile);

@@ -91,6 +91,14 @@ ensure($a->current($s['token'])['user']===$s['user']);
 ensure($two['user']['publicPhoto']===true&&$two['user']['avatarConsent']===Accounts::AVATAR);
 ensure($two['user']['avatarAcceptedAt']>=$before&&$two['user']['avatarAcceptedAt']<=time());
 ensure(empty($a->current($one['token'])['user']['publicPhoto']));
+// Сужение видимости не отменяет ранее разрешённый аватар и не открывает личное фото.
+$priorPage=file_get_contents(__DIR__.'/../../.data/reg/requisites-v12.html');
+ensure(preg_match('~<section id="avatar">.*?</section>~s',$priorPage,$section)===1);
+$priorAvatar=hash('sha256',$section[0]);
+ensure($priorAvatar!==Accounts::AVATAR);
+$db->prepare('UPDATE tvs_avatar_consents SET avatar_version=? WHERE user_id=?')->execute([$priorAvatar,$two['user']['id']]);
+ensure($a->current($two['token'])['user']['avatarConsent']===$priorAvatar);
+ensure(empty($a->current($one['token'])['user']['publicPhoto']));
 // Первый выход в ленту после кода и «Знакомства». Обложка и аватар независимы.
 $board=new Board($db,$a);
 $draft=['op'=>'save','draftId'=>'224196fd-023b-453c-ac54-502b29194dfa','listed'=>true,

@@ -25,6 +25,11 @@ function AvatarFrame({face,photo,large,root,onError}){
   </span>;
 }
 
+export function ParticipantPhoto({id,photoKey,face}){
+  const {root,source,failed}=useBoardImage({id,photoKey},'participantAvatar');
+  return <AvatarFrame root={root} face={face} photo={source} onError={failed}/>;
+}
+
 function PublishedAvatar({person,face,large}){
   const {root,source,failed}=useBoardImage({id:person.avatarMeeting,version:person.version},'avatar');
   return <AvatarFrame root={root} face={face} large={large} photo={source} onError={failed}/>;

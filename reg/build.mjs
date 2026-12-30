@@ -1,3 +1,4 @@
+import {participantPhotoDocuments} from './participant-photo-documents.mjs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {mailDomains} from './src/email-address.js';
@@ -33,7 +34,8 @@ const edition8=contactDocuments(template);
 const previous=copyDocuments(edition8);
 const edition10=telegramDocuments(previous);
 const edition11=participationDocuments(edition10);
-const connected=adultDocuments(edition11);
+const edition12=adultDocuments(edition11);
+const connected=participantPhotoDocuments(edition12);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -41,7 +43,7 @@ function version(id,templateSource=template){
   if(start===-1||end===-1)throw Error('Не найден документ '+id);
   return sha(template.slice(start,end+10));
 }
-const agreement=version('agreement'),privacy=version('privacy'),avatar=version('avatar');
+const agreement=version('agreement'),privacy=version('privacy'),avatar=version('avatar',connected);
 const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__REG_REVISION__',revision)
   .replaceAll('__MEETING_NOTIFICATIONS__',meetingNotifications?'on':'off')
@@ -51,8 +53,9 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V11_AGREEMENT__',version('agreement',edition11))
-  .replaceAll('__V11_PRIVACY__',version('privacy',edition11))
+  .replaceAll('__V12_AGREEMENT__',version('agreement',edition12))
+  .replaceAll('__V12_PRIVACY__',version('privacy',edition12))
+  .replaceAll('__V12_AVATAR__',version('avatar',edition12))
   .replaceAll('__CONTACTS_VERSION__',version('contacts',connected))
   .replaceAll('__PUSH_CONSENT__',sha(JSON.stringify(pushConsent)))
   .replaceAll('__CONTACTS_AGREEMENT__',version('agreement',connected))
@@ -116,9 +119,11 @@ writeFileSync(out+'/requisites-v10.html',renderDocuments(previousContacts));
 const beforeIcons=renderDocuments(participationDocuments(previousContacts));
 const emptyIcon='<link rel="icon" href="data:,">';
 if(beforeIcons.split(emptyIcon).length!==2)throw Error('Не найден значок документов');
-const installed=beforeIcons.replace(emptyIcon,icons);
-writeFileSync(out+'/requisites-v11.html',installed);
-writeFileSync(out+'/requisites-contacts.html',adultDocuments(installed));
+const withIcons=beforeIcons.replace(emptyIcon,icons);
+writeFileSync(out+'/requisites-v11.html',withIcons);
+const installed=adultDocuments(withIcons);
+writeFileSync(out+'/requisites-v12.html',installed);
+writeFileSync(out+'/requisites-contacts.html',participantPhotoDocuments(installed));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -137,7 +142,7 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(adultDocuments(beforeIcons).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(participantPhotoDocuments(adultDocuments(beforeIcons)).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

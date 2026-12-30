@@ -61,7 +61,7 @@ async function verify(attempt){
   };
   const checkSession=()=>post('/auth-api/session',{checkBoard:true});
   let session=await checkSession();
-  // Редакцию 11 заменяет минутное задание CLI после установки активного выпуска.
+  // Редакцию 12 заменяет минутное задание CLI после установки активного выпуска.
   if(attempt===0)for(let n=0;n<24&&session.revision===sha&&session.documentsReady===false;n++){
     await delay(5000);
     session=await checkSession();

@@ -22,10 +22,11 @@ export function meetingLink(item,origin){
 
 // При пролистывании состав списка может измениться. Повторная страница
 // обновляет публичные данные, не дублирует строку и не добавляет фиктивных людей.
-export function mergeMembers(existing,page){
+export function mergeMembers(existing,page,photos=false){
   const people=new Map(existing.map(person=>[person.publicId,person]));
-  for(const {publicId,name,emoji,avatarMeeting,mine,blockId,blocked,telegramVerified} of page){
-    const person={publicId,name,emoji,avatarMeeting,mine:mine===true};
+  for(const {publicId,name,emoji,photoKey,mine,blockId,blocked,telegramVerified} of page){
+    const person={publicId,name,emoji,mine:mine===true};
+    if(photos&&typeof photoKey==='string'&&/^[1-9]\d{0,17}\.[a-f0-9]{32}$/.test(photoKey))person.photoKey=photoKey;
     if(telegramVerified===true)person.telegramVerified=true;
     if(!person.mine&&typeof blockId==='string'&&/^[1-9]\d{0,17}\.[a-f0-9]{64}$/.test(blockId)&&typeof blocked==='boolean'){
       person.blockId=blockId;
@@ -43,10 +44,11 @@ export function canLeaveMeeting(user,item,now){
 
 // При изменении состава начинаем с первой страницы. Вторая страница может
 // быть неполной, поэтому общее число участников берём только из ответа.
-export function participantPage(previous,{interest,anonymous,participants,next,liked}){
+export function participantPage(previous,{interest,anonymous,participants,next,liked,participantPhotos}){
+  const photos=participantPhotos===true;
   if(!Number.isSafeInteger(interest)||interest<0||!Array.isArray(participants))throw Error('Не удалось загрузить участников');
-  if(previous&&(interest!==previous.interest||anonymous!==previous.anonymous||liked!==previous.liked))return null;
-  return {interest,anonymous,next,liked,members:mergeMembers(previous?.members||[],participants)};
+  if(previous&&(interest!==previous.interest||anonymous!==previous.anonymous||liked!==previous.liked||photos!==previous.photos))return null;
+  return {interest,anonymous,next,liked,photos,members:mergeMembers(previous?.members||[],participants,photos)};
 }
 
 export function participantTitle(page,error){

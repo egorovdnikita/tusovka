@@ -83,7 +83,7 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>
       {!past&&contactsEnabled&&user&&(item.mine||item.liked)&&!item.hidden&&<Rendezvous {...{item,user,now}}/>}
-      {item.listed&&<ParticipantList {...{item,user,reload}}/>}
+      {item.listed&&<ParticipantList {...{item,user,reload,past}}/>}
     </div>
     {item.listed&&!past&&!item.mine&&<EventActions key={item.id+':'+user?.id} {...{item,user,like,onLogin,notify,now}}/>}
   </section>;

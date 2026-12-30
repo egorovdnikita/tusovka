@@ -132,7 +132,60 @@ trait Participation {
         (SELECT m.id FROM tvs_board_meetings m WHERE m.owner_id=u.id AND m.starts>?
             AND m.avatar IS NOT NULL ORDER BY m.created DESC,m.id DESC LIMIT 1) AS avatar_meeting';
 
-    private function participants(array $a,string $viewer,string $meeting):array {
+    // Одна проверка для уточнений адреса и аватаров. Один старый отклик права не даёт.
+    private function meetingMember(string $id,string $viewer,string $owner):bool {
+        if ($viewer==='') return false;
+        if ($viewer===$owner) return true;
+        return $this->hasTable('tvs_board_participants')&&
+            $this->query('SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
+                ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id
+                WHERE p.meeting_id=? AND p.member_id=?',$id,$viewer)->fetchColumn()&&
+            !$this->query('SELECT 1 FROM tvs_board_reports WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn()&&
+            !($this->hasTable('tvs_board_hidden')&&$this->query('SELECT 1 FROM tvs_board_hidden WHERE meeting_id=? AND member_id=?',$id,$viewer)->fetchColumn())&&
+            !($this->hasTable('tvs_contact_blocks')&&$this->query('SELECT 1 FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',$owner,$viewer)->fetchColumn());
+    }
+
+    private function photoAccess(string $meeting,string $viewer,int $cutoff):bool {
+        if (!$viewer) return false;
+        $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=? AND starts>?',$meeting,$cutoff)->fetchColumn();
+        return $owner&&$this->meetingMember($meeting,$viewer,$owner);
+    }
+
+    // Ссылка действует только для этой строки, встречи, зрителя и текущего снимка.
+    private function participantPhotoKey(array $row,string $viewer,string $meeting):string {
+        if (empty($row['avatar_meeting'])) return '';
+        return $row['position'].'.'.$this->accounts->publicId(
+            'participant-avatar:'.$meeting.':'.$viewer.':'.$row['id'].':'.$row['avatar_meeting']);
+    }
+
+    private function participantRow(array $row,string $viewer,string $meeting):array {
+        $key=$this->participantPhotoKey($row,$viewer,$meeting);
+        unset($row['avatar_meeting']);
+        $person=$this->publicPerson($row,$viewer);
+        if ($key!=='') $person['photoKey']=$key;
+        return $person;
+    }
+
+    private function participantAvatar(array $a,string $viewer,string $meeting):array {
+        if (!$viewer) throw new ApiError(401,'profile');
+        $this->fields($a,['op','id','photoKey']);
+        $key=$a['photoKey']??null;
+        if (!is_string($key)||!preg_match('/^([1-9][0-9]{0,17})[.][a-f0-9]{32}$/D',$key,$match))
+            throw new ApiError(400,'fields');
+        $cutoff=time()-1800;
+        if (!$this->photoAccess($meeting,$viewer,$cutoff)) throw new ApiError(403,'forbidden');
+        if (!$this->hasTable('tvs_board_participants')) throw new ApiError(404,'missing');
+        $row=$this->query('SELECT '.self::PUBLIC_PERSON.',p.position FROM tvs_board_participants p
+            JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=? AND p.position=?',
+            $cutoff,$meeting,(int)$match[1])->fetch(PDO::FETCH_ASSOC);
+        if (!$row||!hash_equals($this->participantPhotoKey($row,$viewer,$meeting),$key))
+            throw new ApiError(404,'missing');
+        $bytes=$this->query('SELECT avatar FROM tvs_board_meetings WHERE id=? AND starts>?',$row['avatar_meeting'],$cutoff)->fetchColumn();
+        if (!is_string($bytes)) throw new ApiError(404,'missing');
+        return ['pixels'=>base64_encode($bytes)];
+    }
+
+    private function participants(array $a,string $viewer,string $meeting,bool $adult):array {
         $this->fields($a,['op','id','cursor']);
         $cursor=$a['cursor']??0;
         if (!is_int($cursor)||$cursor<0) throw new ApiError(400,'fields');
@@ -146,14 +199,17 @@ trait Participation {
         // До первой блокировки или привязки Telegram таблица может отсутствовать.
         $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
-        $people='SELECT '.self::PUBLIC_PERSON.',p.position'.$blocked.' FROM tvs_board_participants p
+        $cutoff=time()-1800;
+        $photos=$adult&&$this->photoAccess($meeting,$viewer,$cutoff);
+        if ($photos) $out['participantPhotos']=true;
+        $people='SELECT '.($photos?self::PUBLIC_PERSON:'u.id,u.name,u.emoji').',p.position'.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
-        $args=[time()-1800];
+        $args=$photos?[$cutoff]:[];
         if ($withBlocks) $args[]=$viewer;
         array_push($args,$meeting,$viewer);
         if (!$cursor&&$item['liked']) {
             $self=$this->query($people.' AND p.member_id=?',...$args)->fetch(PDO::FETCH_ASSOC);
-            if ($self) $out['participants'][]=$this->publicPerson($self,$viewer);
+            if ($self) $out['participants'][]=$this->participantRow($self,$viewer,$meeting);
         }
         $args[]=$cursor;
         $rows=$this->query($people.' AND p.member_id<>? AND p.position>? ORDER BY p.position LIMIT 31',...$args);
@@ -162,7 +218,7 @@ trait Participation {
                 $out['next']=$cursor;
                 break;
             }
-            $person=$this->publicPerson($row,$viewer);
+            $person=$this->participantRow($row,$viewer,$meeting);
             if ($manage) {
                 $person['blockId']=$this->accounts->contactBlockId($meeting,$row['id'],(int)$row['position']);
                 $person['blocked']=!empty($row['blocked']);

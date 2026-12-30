@@ -33,7 +33,7 @@ function privateStorage(string $home):array {
 function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
-        // Только локальный планировщик и активный выпуск. Обновление 11 → 12
+        // Только локальный планировщик и активный выпуск. Обновление 12 → 13
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
@@ -170,7 +170,7 @@ function runLive():void {
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
     $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','telegramCancel','contacts','subscribe','notices','readNotices','arrival','rendezvous'],true);
-    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge'],true);
+    $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge','participantAvatar'],true);
     $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','revokeContacts','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';

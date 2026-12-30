@@ -201,6 +201,15 @@ assert.equal(participantTitle(participantPage(null,blank)),'Участники �
 const members=Array.from({length:35},(_,i)=>({name:'Гость '+i,publicId:String(i).padStart(32,'0')}));
 const first={...blank,interest:36,anonymous:1,participants:members.slice(0,30),next:30};
 const page=participantPage(null,first);
+const photoKey='1.'+'e'.repeat(32);
+const withPhoto={...first,participants:[{...members[0],photoKey,avatarMeeting:'old',photo:'private'}]};
+const limited=participantPage(null,withPhoto);
+for(const field of ['photo','avatarMeeting','photoKey'])assert.ok(!(field in limited.members[0]));
+const allowed=participantPage(null,{...withPhoto,participantPhotos:true});
+assert.equal(allowed.members[0].photoKey,photoKey);
+assert.ok(!('avatarMeeting' in allowed.members[0]));
+assert.equal(participantPage(allowed,withPhoto),null);
+assert.equal(participantPage(limited,{...withPhoto,participantPhotos:true}),null);
 assert.equal(participantTitle(page),'Участники · 36');
 assert.equal(page.members.length,30);
 assert.equal(participantTitle(page,true),'Участники');
