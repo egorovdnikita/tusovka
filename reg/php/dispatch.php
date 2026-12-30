@@ -38,19 +38,9 @@ function sendDirect(string $message):void {
     if ($status!==0) throw new RuntimeException();
 }
 function deliver(string $mode,string $address,string $code,bool $deleting=false,bool $editing=false):void {
-    if (!in_array($mode,['mail','sendmail'],true) || Accounts::codeAddress($address)!==$address || !preg_match('/^[0-9]{6}$/D',$code))
+    if (!in_array($mode,['mail','sendmail'],true) || Accounts::codeAddress($address)!==$address)
         throw new RuntimeException();
-    $headers=['From'=>'Tusovka <'.SENDER.'>','MIME-Version'=>'1.0',
-        'Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64','Auto-Submitted'=>'auto-generated'];
-    $title=match(true){$editing=>'Изменение профиля в Тусовке',$deleting=>'Удаление профиля',default=>'Код для входа в Тусовку'};
-    $subject='=?UTF-8?B?'.base64_encode($title).'?=';
-    $body="Ваш код для входа в Тусовку — $code.\r\nОн действует 5 минут. Никому его не сообщайте.\r\n".
-          "Если вы не запрашивали код, проигнорируйте это письмо.";
-    if ($deleting) $body="Код удаления профиля в Тусовке — $code. Он действует 5 минут.\r\n".
-        "Удаление профиля и ваших встреч необратимо. Если вы не запрашивали удаление, не вводите код и никому не сообщайте его.";
-    if ($editing) $body="Код для изменения профиля в Тусовке — $code. Он действует 5 минут.\r\n".
-        "Если вы не меняли профиль, не вводите код и никому его не сообщайте.";
-    $body=chunk_split(base64_encode($body),76,"\r\n");
+    ['headers'=>$headers,'subject'=>$subject,'body'=>$body]=CodeEmail::compose($code,$deleting,$editing);
     if ($mode==='mail') {
         if (!@mail($address,$subject,$body,$headers)) throw new RuntimeException();
         return;

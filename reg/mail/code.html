@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+  <title>{{title}} · Тусовка</title>
+  <style>
+    :root { color-scheme:light dark; supported-color-schemes:light dark }
+    @media (prefers-color-scheme:dark) {
+      .page { background-color:{{dark.fill-page}} !important }
+      .card { background-color:{{dark.fill-raised}} !important }
+      .digits { background-color:{{dark.fill-layer-subtle}} !important }
+      .strong { color:{{dark.content-strong}} !important }
+      .muted { color:{{dark.content-muted}} !important }
+    }
+    @media (min-width:481px) {
+      .card { padding:32px !important }
+      .digits { font-size:40px !important; line-height:48px !important; letter-spacing:8px !important; padding:18px 0 18px 8px !important }
+    }
+    @media (max-width:480px) {
+      .outside { padding:24px 12px !important }
+      .card { border-radius:32px !important }
+      .title { font-size:26px !important; line-height:32px !important }
+    }
+  </style>
+</head>
+<body class="page" bgcolor="{{light.fill-page}}" style="margin:0;padding:0;background-color:{{light.fill-page}};-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">{{preview}}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="page" bgcolor="{{light.fill-page}}">
+    <tr><td class="outside" align="center" style="padding:40px 12px">
+      <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td width="36" valign="middle"><img src="cid:{{app}}" width="36" height="36" alt="" style="display:block;border:0;border-radius:11px"></td>
+          <td class="strong" valign="middle" style="padding-left:10px;color:{{light.content-strong}};font:700 24px/32px {{font}};letter-spacing:-.6px">Тусовка</td>
+        </tr>
+      </table>
+      <!--[if mso]><table role="presentation" width="480" align="center" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" align="center" cellspacing="0" cellpadding="0" border="0" style="max-width:480px">
+        <tr><td style="padding-top:24px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+            <tr><td class="card" align="center" bgcolor="{{light.fill-raised}}" style="background-color:{{light.fill-raised}};border-radius:36px;padding:24px 16px;text-align:center">
+              <img src="cid:{{hero}}" alt="" width="88" height="88" style="display:block;margin:0 auto;border:0">
+              <h1 class="strong title" style="margin:16px 0 0;color:{{light.content-strong}};font:700 28px/36px {{font}};letter-spacing:-.5px">{{title}}</h1>
+              <p class="muted" style="margin:8px 0 0;color:{{light.content-muted}};text-wrap:balance;font:400 16px/22px {{font}}">{{instruction}}</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr><td style="padding:24px 0">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                    <tr><td dir="ltr" class="digits strong" align="center" bgcolor="{{light.fill-layer-subtle}}" style="background-color:{{light.fill-layer-subtle}};border-radius:24px;padding:16px 0 16px 6px;color:{{light.content-strong}};font:700 36px/44px {{font}};letter-spacing:6px;font-variant-numeric:tabular-nums;white-space:nowrap;user-select:all;-webkit-user-select:all">{{code}}</td></tr>
+                  </table>
+                </td></tr>
+              </table>
+              <p class="strong" style="margin:0;color:{{light.content-strong}};text-wrap:balance;font:600 14px/20px {{font}}">{{warning}}</p>
+              <p class="muted" style="margin:4px auto 0;max-width:328px;color:{{light.content-muted}};text-wrap:balance;font:400 14px/20px {{font}}">{{help}}</p>
+            </td></tr>
+          </table>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>

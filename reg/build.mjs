@@ -2,6 +2,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 import {schools} from './src/schools.mjs';
 import {mailDomains} from './src/email-address.js';
 import {fluentStyles} from './fluent.mjs';
+import {buildCodeMail} from './mail/build.mjs';
 import {participationDocuments} from './participation-documents.mjs';
 import {telegramDocuments} from './telegram-documents.mjs';
 import {copyDocuments} from './copy-documents.mjs';
@@ -111,10 +112,11 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
   throw Error('Проверьте коды учебных заведений');
 const pwa=['manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
-const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
-  return code.slice(header.length);
+  const source=code.slice(header.length);
+  return name==='CodeEmail'?buildCodeMail(source,foundation[0],foundation[1],pack['icon-192.png']):source;
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v10.html','utf8').replaceAll('\r\n','\n').trim()))

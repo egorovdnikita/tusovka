@@ -20,6 +20,6 @@ node reg/tests/push-client.mjs
 node reg/tests/interface.mjs
 node reg/tests/monitor.mjs
 for f in reg/php/*.php reg/receiver.php .data/reg/web/live.php; do php -l "$f" >/dev/null; done
-for t in release-assets domains edit owner-email board participants participation-limits contacts telegram telegram-poll rendezvous notices web-push rate receiver consent personal moderation security backup remote-backup watchdog; do
+for t in release-assets code-email domains edit owner-email board participants participation-limits contacts telegram telegram-poll rendezvous notices web-push rate receiver consent personal moderation security backup remote-backup watchdog; do
     php -d disable_functions=mail,curl_exec,exec,system,shell_exec,passthru,proc_open,popen "reg/tests/$t.php"
 done
