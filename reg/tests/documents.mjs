@@ -1,3 +1,4 @@
+import {publicationDocuments} from '../publication-documents.mjs';
 import {incidentDocuments} from '../incident-documents.mjs';
 import {caseDocuments} from '../case-documents.mjs';
 import {deletionDocuments} from '../deletion-documents.mjs';
@@ -134,7 +135,19 @@ const edition19=read('.data/reg/requisites-v19.html');
 assert.equal(deletionDocuments(edition18),edition19);
 const edition20=read('.data/reg/requisites-v20.html');
 assert.equal(caseDocuments(edition19),edition20);
-assert.equal(incidentDocuments(edition20),launch);
+const edition21=read('.data/reg/requisites-v21.html');
+assert.equal(incidentDocuments(edition20),edition21);
+assert.equal(publicationDocuments(edition21),launch);
+assert.throws(()=>publicationDocuments(launch),/исходную редакцию/);
+assert.match(launch,/открытой карточке видны подпись «Организатор», эмодзи/);
+assert.match(launch,/поле «Ваш псевдоним»/);
+assert.match(launch,/Само заполнение этого поля не даёт разрешения показывать его всем посетителям/);
+assert.match(launch,/Автоматическая проверка распознаёт только часть/);
+assert.match(launch,/подтверждённый контакт Telegram можно открыть отдельно для участников конкретной встречи/);
+for(const id of ['avatar','contacts']){
+  const part=html=>html.split('<section id="'+id+'">')[1].split('</section>')[0];
+  assert.equal(part(launch),part(edition21));
+}
 assert.throws(()=>incidentDocuments(launch),/исходную редакцию/);
 assert.match(launch,/Проверка инцидентов/);
 assert.match(launch,/30 дней после закрытия дела/);
@@ -162,7 +175,7 @@ assert.match(launch,/Каждое включение требует отдель
 assert.match(launch,/Вернуть доступ/);
 assert.doesNotMatch(launch,/Блокировка действует между профилями до удаления одного/);
 assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
-assert.match(launch,/№ 21/);
+assert.match(launch,/№ 22/);
 assert.match(launch,/id="retention"/);
 assert.match(launch,/Через сутки после окончания показа/);
 assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);

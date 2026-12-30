@@ -20,6 +20,18 @@ final class Board {
             preg_match('/[\p{Cc}\x{202a}-\x{202e}\x{2066}-\x{2069}]/u',$s)) throw new ApiError(400,'fields');
         return trim($s);
     }
+    // Контактные данные и закрытые детали не должны попадать в открытую карточку.
+    private const PUBLIC_PATTERNS=[__PUBLIC_PATTERNS__];
+    private static function publicIssue(string $value):?string {
+        $clean=preg_replace('/[\p{Cf}\x{FE00}-\x{FE0F}]/u','',$value);
+        if ($clean===null) return 'fields';
+        $clean=strtr($clean,['０'=>'0','１'=>'1','２'=>'2','３'=>'3','４'=>'4',
+            '５'=>'5','６'=>'6','７'=>'7','８'=>'8','９'=>'9']);
+        foreach (self::PUBLIC_PATTERNS as $issue=>$pattern) {
+            if (preg_match($pattern,$clean)!==0) return $issue;
+        }
+        return null;
+    }
     private function pixels(mixed $str, int $side):?string {
         if ($str==='') return null;
         if (!is_string($str) || strlen($str)!==4*$side*$side ||
@@ -128,6 +140,13 @@ final class Board {
             } else {
                 $author=['name'=>'Организатор','emoji'=>$author['emoji']];
             }
+            // Для прежних карточек исключаем опасный текст из всех представлений, включая сторис.
+            // Исходные записи и материалы разбора жалоб остаются в базе.
+            if (self::publicIssue($r['title'])) $r['title']='Встреча';
+            if (self::publicIssue($r['place'])) {
+                $r['place']='Адрес скрыт';
+                $r['lat_e6']=$r['lng_e6']=null;
+            }
             $local=(int)$r['starts']+32400;
             $showDirections=(bool)$r['has_directions'];
             if ($showDirections&&$r['participating']&&$r['owner_id']!==$viewer) {
@@ -156,6 +175,8 @@ final class Board {
             || ($a['listed']??null)!==true) throw new ApiError(400,'fields');
         $title=$this->text($a['title']??null,90);
         $place=$this->text($a['place']??null,120);
+        $issue=self::publicIssue($title)??self::publicIssue($place);
+        if ($issue!==null) throw new ApiError(422,$issue);
         $point=self::pointMicros($a['point']??null);
         $directions=$this->directionsInput($a);
         $theme=$a['theme']??null;

@@ -1,3 +1,4 @@
+import {publicIssue} from './public-fields.mjs';
 import {boardLastDate} from './validation.mjs';
 import {detectTheme,themes} from './meetings.mjs';
 
@@ -7,8 +8,12 @@ export function selectedTheme(title,theme){
 
 export function meetingIssue({title,place,date,time},stage,now=Date.now()){
   if(!title.trim())return 'title';
+  const titleIssue=publicIssue(title);
+  if(titleIssue)return titleIssue;
   if(stage==='title')return;
   if(!place.trim())return 'place';
+  const placeIssue=publicIssue(place);
+  if(placeIssue)return placeIssue;
   if(stage==='place')return;
   if(title.length>90||place.length>120)return 'fields';
   const local=new Date(now+9*3600000).toISOString().slice(0,16);
@@ -19,6 +24,8 @@ export function meetingIssue({title,place,date,time},stage,now=Date.now()){
 }
 
 const warnings={
+  contact:['✏️','Убери контакты из названия и адреса'],
+  details:['📍','Подъезд, этаж и номер помещения укажи в отдельных полях адреса'],
   title:['✏️','Укажи название встречи'],
   place:['📍','Укажи место встречи'],
   date:['📅','Выбери дату в пределах 90 дней'],

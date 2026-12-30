@@ -8,6 +8,7 @@ export TEST_PATH
 trap 'case "$TEST_PATH" in */tusovka-live.????????) rm -r -- "$TEST_PATH";; esac' EXIT
 node reg/build.mjs
 node reg/tests/documents.mjs
+node reg/tests/public-fields.mjs
 node reg/tests/domains.mjs
 node reg/tests/city.mjs
 node reg/tests/school.mjs

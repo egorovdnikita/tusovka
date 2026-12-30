@@ -75,6 +75,8 @@ assert.deepEqual(feeds.filter(f=>f.section==='Колледжи').slice(0,3).map(
 assert.match(read('src/feed.jsx'),/feeds\.filter\(place=>place\.section===section\)/);
 assert.doesNotMatch(read('src/location-picker.jsx')+read('src/editor.jsx'),/schoolForAddress|autoSchool|CommunityList|currentFeed/);
 assert.match(read('src/profile.jsx'),/<SchoolField choice=/);
+assert.equal(read('src/profile.jsx').match(/name="nickname"/g)?.length,1);
+assert.match(read('src/profile.jsx'),/name="nickname" label="Ваш псевдоним"/);
 assert.match(read('src/profile.jsx'),/<CommunityList current=\{choice\} profile/);
 assert.doesNotMatch(read('src/editor.jsx'),/PublicationNote|legal-note|requisites\.html#(?:distribution|rules)/);
 assert.doesNotMatch(read('forms.css'),/legal-note|publication-links/);

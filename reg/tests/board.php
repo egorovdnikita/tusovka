@@ -62,7 +62,29 @@ deny(400,fn()=>parseRequest('/auth-api/profile',json_encode(['op'=>'save','point
 deny(400,fn()=>$parse(['op'=>'get','point'=>$pin]));
 deny(400,fn()=>$parse(['place'=>$pin]+$draft));
 deny(400,fn()=>$b->handle(['point'=>$pin,'place'=>'  ']+$draft,$token));
+// Те же примеры, что и у формы. Отказ должен происходить до записи встречи.
+foreach(json_decode(file_get_contents(__DIR__.'/public-fields.json'),true,16,JSON_THROW_ON_ERROR) as $kind=>$samples){
+    foreach ($samples as $text) {
+        if ($kind==='ok'||$kind==='contact') {
+            $card=$b->handle(['title'=>$text,'place'=>$text]+$draft,$token);
+            check($card['title']===$text&&$card['place']===$text);
+            $db->prepare('DELETE FROM tvs_board_meetings WHERE id=?')->execute([$card['id']]);
+            continue;
+        }
+        foreach (['title','place'] as $field) {
+            try {$b->handle([$field=>$text]+$draft,$token);check(false);}
+            catch (ApiError $e){check($e->getCode()===422&&$e->getMessage()===$kind);}
+        }
+    }
+}
+check($b->handle(['op'=>'list'],'')===[]);
 $m=$b->handle($draft,$token);
+$rewrite=$db->prepare('UPDATE tvs_board_meetings SET title=?, place=? WHERE id=?');
+$rewrite->execute(['Встреча в кабинете 203','Улица, 1, комната 404',$m['id']]);
+$masked=$b->handle(['op'=>'get','id'=>$m['id']],'');
+check($masked['title']==='Встреча'&&$masked['place']==='Адрес скрыт'&&$masked['point']===null);
+check($db->query('SELECT title FROM tvs_board_meetings')->fetchColumn()==='Встреча в кабинете 203');
+$rewrite->execute([$draft['title'],$draft['place'],$m['id']]);
 check($m['mine']&&!$m['photo']&&$m['author']['name']==='Тест');
 check($m['district']===null&&$m===$b->handle($draft,$token));
 check($m['hasDirections']===false&&$m===$b->handle(['entrance'=>' ','floor'=>'','room'=>"\t"]+$draft,$token));
@@ -158,6 +180,10 @@ check(!$store->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_points'"
 $pinned=['draftId'=>'5572fb80-cc3e-435e-956a-2ceff164bce0','point'=>$pin]+$new;
 $placed=$b->handle($parse($pinned),$token);
 check($placed['point']===['lat'=>62.123456,'lng'=>129.723457]);
+$rewrite->execute([$placed['title'],'комната 404',$placed['id']]);
+$redacted=$b->handle(['op'=>'get','id'=>$placed['id']],'');
+check($redacted['point']===null&&$redacted['place']==='Адрес скрыт');
+$rewrite->execute([$placed['title'],$placed['place'],$placed['id']]);
 check($b->handle(['op'=>'get','id'=>$placed['id']],'')['point']===$placed['point']);
 check($b->handle(['op'=>'get','id'=>$old['id']],$token)===$old);
 check($store->query('SELECT lat_e6,lng_e6 FROM tvs_board_points')->fetch(PDO::FETCH_NUM)===[62123456,129723457]);

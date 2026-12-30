@@ -168,6 +168,7 @@ assert.throws(()=>meetingLink(item,'file:///index.html'));
 const withAddress={...item,place:'ул. Белинского, 58/1 #вход? a=1&b=2',entrance:'door-only',floor:'floor-only',room:'room-only'};
 const pin={lat:62.0234563,lng:129.7234568};
 assert.equal(meetingMapLink({...withAddress,point:pin}),'https://2gis.ru/geo/129.723457,62.023456');
+assert.equal(meetingMapLink({...withAddress,place:'Адрес скрыт'}),null);
 const lookup=meetingMapLink(withAddress);
 assert.equal(lookup,'https://2gis.ru/search/'+encodeURIComponent('Якутск, '+withAddress.place));
 assert.equal(meetingMapLink({...withAddress,place:'Якутск, '+withAddress.place}),lookup);

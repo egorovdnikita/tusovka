@@ -7,7 +7,7 @@ export function meetingMapLink({point,place,listed,hidden,snapshot}){
   const pin=normalizePoint(point);
   if(pin)return 'https://2gis.ru/geo/'+pin.lng+','+pin.lat;
   const address=typeof place==='string'?place.trim():'';
-  if(!address)return null;
+  if(!address||address==='Адрес скрыт')return null;
   const query=/^(?:г\.?\s*)?якутск(?:[\s,]|$)/iu.test(address)?address:'Якутск, '+address;
   return 'https://2gis.ru/search/'+encodeURIComponent(query);
 }

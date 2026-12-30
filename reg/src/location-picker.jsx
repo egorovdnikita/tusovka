@@ -1,3 +1,5 @@
+import {publicIssue} from './public-fields.mjs';
+import {creationWarning} from './meeting-form.mjs';
 import {createElement,Fragment,useEffect,useRef,useState,useLayoutEffect} from '../vendor/ui.js';
 import {FloatingField} from './ui.jsx';
 import {Button,IconButton,ActionBar,Notification} from './product.jsx';
@@ -118,7 +120,8 @@ export function AddressPage({value,page,open,save,hidden}){
     if(hidden)return;
     const input=form.current.elements.place;
     form.current.querySelector('.address-fields').scrollTop=0;
-    setError(null);
+    const issue=!search&&publicIssue(place);
+    setError(issue?creationWarning(issue):null);
     if(search){
       input.focus({preventScroll:true});
       input.select();
@@ -140,8 +143,9 @@ export function AddressPage({value,page,open,save,hidden}){
   }
   function validStreet(text){
     if(!text)return false;
-    if(/(?:^|[\s,;])(?:кв(?:артира)?|комн(?:ата)?|каб(?:инет)?|подъезд|этаж)\.?\s*№?\s*\d/iu.test(text)){
-      setError({message:'Укажи номер помещения в отдельном поле',emoji:'📍'});
+    const issue=publicIssue(text);
+    if(issue){
+      setError(creationWarning(issue));
       return false;
     }
     return true;

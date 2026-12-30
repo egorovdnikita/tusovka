@@ -2,6 +2,7 @@ import {Glyph} from './person.jsx';
 import {enabled as emailEnabled} from './email.jsx';
 import {ActionBar,Button,Notification} from './product.jsx';
 import {FilterBar} from './feed.jsx';
+import {publicIssue} from './public-fields.mjs';
 import {meetingIssue,creationWarning,selectedTheme} from './meeting-form.mjs';
 import {boardLastDate} from '../src/validation.mjs';
 import {useContactFields} from './phone.jsx';
@@ -113,7 +114,10 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     const fields=event.currentTarget.elements;
     const issue=meetingIssue({title,place:placeName,date,time},stage);
     if(issue){
-      fields[issue]?.focus();
+      if(issue==='contact'||issue==='details'){
+        if(publicIssue(title))fields.title?.focus();
+        else openEditorPage('address');
+      }else fields[issue]?.focus();
       setError(formWarning(issue));
       return;
     }

@@ -1,3 +1,4 @@
+import {creationWarning} from './meeting-form.mjs';
 import {telegramErrors} from './contact-fields.mjs';
 import {watchRefresh} from './refresh.mjs';
 import {thumbnail,decodePixels} from './thumbnail.mjs';
@@ -6,6 +7,7 @@ import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
 const messages={
   ...telegramErrors,
+  contact:creationWarning('contact').message,details:creationWarning('details').message,
   adultRequired:'Проверь возрастное ограничение в профиле.',
   profile:'Войди в профиль, чтобы продолжить.',
   slowDown:'Слишком частые запросы. Подожди минуту и попробуй ещё раз.',

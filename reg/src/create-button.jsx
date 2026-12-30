@@ -1,4 +1,6 @@
 import {createElement, useRef, useState, useEffect, useLayoutEffect} from '../vendor/ui.js';
+import {publicIssue} from './public-fields.mjs';
+import {creationWarning} from './meeting-form.mjs';
 import {Button,Notification} from './product.jsx';
 import {Glyph} from './person.jsx';
 import {MeetingPhotoInput} from './meeting-photo-input.jsx';
@@ -88,7 +90,7 @@ export function EntryRow({photo,attached,removePhoto,choosePhoto,busy,ready,next
 function QuickTitle({newDraft,cancel}){
   const root=useRef(),fileInput=useRef(),titleInput=useRef();
   const [title,setTitle]=useState(''),[photo,setPhoto]=useState('');
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(null);
   useLayoutEffect(()=>{titleInput.current.focus({preventScroll:true});},[]);
   useEffect(()=>{
     function outside(event){
@@ -100,7 +102,14 @@ function QuickTitle({newDraft,cancel}){
   const value=title.trim();
   return <form ref={root} className="quick-entry" aria-busy={busy} onSubmit={event=>{
     event.preventDefault();
-    if(value&&!busy)newDraft(value,photo);
+    if(!value||busy)return;
+    const issue=publicIssue(value);
+    if(issue){
+      setError(creationWarning(issue));
+      titleInput.current.focus({preventScroll:true});
+      return;
+    }
+    newDraft(value,photo);
   }} onKeyDown={event=>{
     if(event.key!=='Escape')return;
     event.stopPropagation();
@@ -108,14 +117,14 @@ function QuickTitle({newDraft,cancel}){
     requestAnimationFrame(()=>document.getElementById('create')?.focus({preventScroll:true}));
   }}>
     <MeetingPhotoInput inputRef={fileInput} busy={busy} setBusy={setBusy}
-      setError={setError} onPhoto={setPhoto}/>
-    {error&&<Notification message={error} emoji="📷" onDismiss={()=>setError('')}/>}
+      setError={message=>setError(message?{message,emoji:'📷'}:null)} onPhoto={setPhoto}/>
+    {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
     <EntryRow {...{photo,busy}} ready={!!value} nextLabel="Продолжить создание встречи"
       choosePhoto={()=>fileInput.current.click()} removePhoto={()=>{
-        setPhoto('');setError('');titleInput.current.focus({preventScroll:true});
+        setPhoto('');setError(null);titleInput.current.focus({preventScroll:true});
       }}>
       <input ref={titleInput} name="title" maxLength={90} placeholder="Что будем делать?" aria-label="Что будем делать?"
-        enterKeyHint="next" value={title} onChange={event=>setTitle(event.target.value)}/>
+        enterKeyHint="next" value={title} onChange={event=>{setError(null);setTitle(event.target.value);}}/>
     </EntryRow>
   </form>;
 }
