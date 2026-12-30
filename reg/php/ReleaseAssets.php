@@ -60,7 +60,7 @@ final class ReleaseAssets {
                 $links=str_contains($old,"\r\n")?str_replace("\n","\r\n",self::ICON_LINKS):self::ICON_LINKS;
                 $new=str_replace('<link rel="icon" href="data:,">',$links,$old);
             }
-            $backup=$base.($iconsOnly?'/requisites-v23-before-icons.html':'/requisites-v22.html');
+            $backup=$base.($iconsOnly?'/requisites-v24-before-icons.html':'/requisites-v23.html');
             $saved=self::read($backup);
             if ($saved===null) self::write($base,$backup,$old,0600,null);
             self::requireValid(self::read($backup)===$old&&(fileperms($backup)&0777)===0600);

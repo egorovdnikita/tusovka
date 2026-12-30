@@ -1,3 +1,4 @@
+import {linkDocuments} from './link-documents.mjs';
 import {publicPatterns,contactPattern} from '../src/public-fields.mjs';
 import {emojiDocuments} from './emoji-documents.mjs';
 import {publicationDocuments} from './publication-documents.mjs';
@@ -56,7 +57,8 @@ const edition19=deletionDocuments(edition18);
 const edition20=caseDocuments(edition19);
 const edition21=incidentDocuments(edition20);
 const edition22=publicationDocuments(edition21);
-const connected=emojiDocuments(edition22);
+const edition23=emojiDocuments(edition22);
+const connected=linkDocuments(edition23);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -74,9 +76,9 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V22_AGREEMENT__',version('agreement',edition22))
-  .replaceAll('__V22_PRIVACY__',version('privacy',edition22))
-  .replaceAll('__V22_AVATAR__',version('avatar',edition22))
+  .replaceAll('__V23_AGREEMENT__',version('agreement',edition23))
+  .replaceAll('__V23_PRIVACY__',version('privacy',edition23))
+  .replaceAll('__V23_AVATAR__',version('avatar',edition23))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -156,11 +158,14 @@ writeFileSync(out+'/requisites-v18.html',v18);
 const v19=deletionDocuments(v18);
 writeFileSync(out+'/requisites-v19.html',v19);
 const v20=caseDocuments(v19);
-const installed=publicationDocuments(incidentDocuments(v20));
+const v22=publicationDocuments(incidentDocuments(v20));
+const installed=emojiDocuments(v22);
+const currentPage=linkDocuments(installed);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
-writeFileSync(out+'/requisites-v22.html',installed);
-writeFileSync(out+'/requisites-contacts.html',emojiDocuments(installed));
+writeFileSync(out+'/requisites-v22.html',v22);
+writeFileSync(out+'/requisites-v23.html',installed);
+writeFileSync(out+'/requisites-contacts.html',currentPage);
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -180,7 +185,7 @@ const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous'
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(emojiDocuments(publicationDocuments(incidentDocuments(caseDocuments(deletionDocuments(photoDocuments(visibilityDocuments(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons)))))))))))).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

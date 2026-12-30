@@ -1,3 +1,4 @@
+import {linkDocuments} from '../link-documents.mjs';
 import {emojiDocuments} from '../emoji-documents.mjs';
 import {publicationDocuments} from '../publication-documents.mjs';
 import {incidentDocuments} from '../incident-documents.mjs';
@@ -140,7 +141,20 @@ const edition21=read('.data/reg/requisites-v21.html');
 assert.equal(incidentDocuments(edition20),edition21);
 const edition22=read('.data/reg/requisites-v22.html');
 assert.equal(publicationDocuments(edition21),edition22);
-assert.equal(emojiDocuments(edition22),launch);
+const edition23=read('.data/reg/requisites-v23.html');
+assert.equal(emojiDocuments(edition22),edition23);
+assert.equal(linkDocuments(edition23),launch);
+assert.throws(()=>linkDocuments(launch),/исходную редакцию/);
+assert.match(launch,/Скопировать ссылку/);
+assert.match(launch,/идентификатором встречи/);
+assert.match(launch,/превью ещё до отправки сообщения/);
+assert.doesNotMatch(launch,/картинку приглашения|пересылке приглашения|сторис|сториз|QR-LICENSE|icon-qr-code|QR Code Generator|qrcode-generator/i);
+for(const [,id] of launch.matchAll(/href="#([^"]+)"/g))assert.ok(launch.includes('id="'+id+'"'),id);
+for(const id of ['contacts','avatar','distribution','processing']){
+  const section=html=>html.match(new RegExp('<section id="'+id+'"[^]*?</section>'))?.[0];
+  assert.ok(section(edition23),id);
+  assert.equal(section(launch),section(edition23),id);
+}
 assert.throws(()=>emojiDocuments(launch),/исходную редакцию/);
 assert.throws(()=>publicationDocuments(launch),/исходную редакцию/);
 assert.match(launch,/включая гостей по ссылке/);
@@ -177,7 +191,9 @@ assert.match(launch,/Каждое включение требует отдель
 assert.match(launch,/Вернуть доступ/);
 assert.doesNotMatch(launch,/Блокировка действует между профилями до удаления одного/);
 assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
-assert.match(launch,/№ 23/);
+assert.match(launch,/№ 24/);
+const ownerBlock=page=>page.match(/<section id="seller">[^]*?<\/section>/)[0];
+assert.equal(ownerBlock(launch),ownerBlock(edition23).replace('№ 23','№ 24'));
 assert.match(launch,/id="retention"/);
 assert.match(launch,/Через сутки после окончания показа/);
 assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);
