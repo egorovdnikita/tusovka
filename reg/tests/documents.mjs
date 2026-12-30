@@ -105,7 +105,9 @@ const edition10=read('.data/reg/requisites-v10.html');
 assert.match(edition10,/№ 10/);
 assert.equal(telegramDocuments(previous),edition10);
 assert.match(launch,/№ 11/);
-assert.equal(participationDocuments(edition10),launch,'Преобразование должно сохранять реквизиты и оформление');
+const icons=html.match(/<link rel="icon" href="\/favicon[.]ico[^>]+>\s*<link rel="icon" href="\/favicon[.]svg[^>]+>\s*<link rel="apple-touch-icon"[^>]+>/)[0];
+assert.equal(participationDocuments(edition10).replace('<link rel="icon" href="data:,">',icons),launch,
+  'Кроме значков, реквизиты и оформление должны остаться прежними');
 assert.throws(()=>telegramDocuments(edition10),/исходную редакцию/);
 assert.throws(()=>participationDocuments(launch),/исходную редакцию/);
 for(const id of ['agreement','contacts','avatar']){

@@ -4,8 +4,10 @@ declare(strict_types=1);
 // Дополнительные файлы уже находятся в проверенном выпуске. Доступ только из CLI.
 // Команда не принимает путей, адресов или содержимого из пользовательских запросов.
 final class ReleaseAssets {
-    private const APP=['manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','app-sw.js'];
+    private const APP=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','manifest.webmanifest','app-sw.js'];
     private const BUNDLE='__PWA_PACK__';
+    private const ICON_LINKS='__APP_ICONS__';
+    private const BEFORE_ICONS='__BEFORE_ICONS__';
     private const SOURCE='__DOCUMENT_SOURCE__';
     private const PAGE='__DOCUMENT_PAGE__';
     private static function requireValid(bool $condition):void {
@@ -41,17 +43,23 @@ final class ReleaseAssets {
         $old=self::read($file);
         self::requireValid($old!==null&&Accounts::operator($old,$pin)!=='');
         $upgrade=!Accounts::documentsMatch($old,true);
-        if ($upgrade) {
-            self::requireValid(Accounts::documentsMatch($old,true,true)&&
+        $iconsOnly=!$upgrade&&str_contains($old,'<link rel="icon" href="data:,">');
+        if ($upgrade||$iconsOnly) {
+            self::requireValid(($iconsOnly||Accounts::documentsMatch($old,true,true))&&
                 preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$old,$name)===1&&
                 preg_match('~<dt>ИНН</dt><dd>(\d{12})</dd>~u',$old,$inn)===1&&
                 preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$old,$email)===1);
             $owner=['__NAME__'=>$name[1],'__EMAIL__'=>$email[1],'__INN__'=>$inn[1]];
             $normalized=strtr(str_replace("\r\n","\n",$old),array_flip($owner));
-            self::requireValid(hash('sha256',trim($normalized))===self::SOURCE);
+            self::requireValid(hash('sha256',trim($normalized))===($iconsOnly?self::BEFORE_ICONS:self::SOURCE));
             $new=strtr(gzdecode(base64_decode(self::PAGE,true),524288),$owner);
             self::requireValid(Accounts::documentsMatch($new,true)&&Accounts::operator($new,$pin)!=='');
-            $backup=$base.'/requisites-v10.html';
+            if ($iconsOnly) {
+                // Не затрагиваем ни текст, ни реквизиты, ни даже исходный формат перевода строк.
+                $links=str_contains($old,"\r\n")?str_replace("\n","\r\n",self::ICON_LINKS):self::ICON_LINKS;
+                $new=str_replace('<link rel="icon" href="data:,">',$links,$old);
+            }
+            $backup=$base.($iconsOnly?'/requisites-v11-before-icons.html':'/requisites-v10.html');
             $saved=self::read($backup);
             if ($saved===null) self::write($base,$backup,$old,0600,null);
             self::requireValid(self::read($backup)===$old&&(fileperms($backup)&0777)===0600);
@@ -73,6 +81,6 @@ final class ReleaseAssets {
         foreach ($updates as $name=>[$bytes,$present]) self::write($base,$web.'/'.$name,$bytes,0644,$present);
         if ($next!==$managed) self::write($base,$state,json_encode($next,JSON_THROW_ON_ERROR),0600,$prev);
         // Документы переключаются последними, только с точно известной предыдущей редакции.
-        if ($upgrade) self::write($base,$file,$new,fileperms($file)&0644,$old);
+        if ($upgrade||$iconsOnly) self::write($base,$file,$new,fileperms($file)&0644,$old);
     }
 }

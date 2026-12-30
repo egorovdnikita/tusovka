@@ -93,7 +93,10 @@ const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);
 put(prefix+'.css',css);
 const integrity=bytes=>'sha384-'+createHash('sha384').update(bytes).digest('base64');
-const html=read('reg/index.html').replaceAll('__BUNDLE__',prefix)
+const icons=`<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48 96x96">
+  <link rel="icon" href="/favicon.svg?v=2" sizes="any" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">`;
+const html=read('reg/index.html').replace('<!-- APP_ICONS -->',icons).replaceAll('__BUNDLE__',prefix)
   .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
 writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
@@ -102,16 +105,21 @@ writeFileSync(out+'/requisites-v8.html',renderDocuments(previousPage));
 writeFileSync(out+'/requisites-v9.html',renderDocuments(copyDocuments(previousPage)));
 const previousContacts=telegramDocuments(copyDocuments(previousPage));
 writeFileSync(out+'/requisites-v10.html',renderDocuments(previousContacts));
-writeFileSync(out+'/requisites-contacts.html',renderDocuments(participationDocuments(previousContacts)));
+// У уже установленной редакции 11 меняется только прежняя пустая иконка в head.
+const beforeIcons=renderDocuments(participationDocuments(previousContacts));
+const emptyIcon='<link rel="icon" href="data:,">';
+if(beforeIcons.split(emptyIcon).length!==2)throw Error('Не найден значок документов');
+writeFileSync(out+'/requisites-contacts.html',beforeIcons.replace(emptyIcon,icons));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
-put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+
+put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
 const header='<?php\ndeclare(strict_types=1);';
 const ids=schools.map(s=>s.id);
 if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(id)||id==='all'))
   throw Error('Проверьте коды учебных заведений');
-const pwa=['manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','app-sw.js'];
+const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
+pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
 const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
@@ -119,6 +127,8 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
   return name==='CodeEmail'?buildCodeMail(source,foundation[0],foundation[1],pack['icon-192.png']):source;
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
+  .replace('__APP_ICONS__',icons)
+  .replace('__BEFORE_ICONS__',sha(beforeIcons.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(readFileSync(out+'/requisites-v10.html','utf8').replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

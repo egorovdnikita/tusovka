@@ -5,12 +5,36 @@ import {runInNewContext} from 'node:vm';
 // Ни настоящего браузера, ни сети, ни регистрации устройства.
 const read=file=>readFileSync(new URL('../pwa/'+file,import.meta.url));
 const manifest=JSON.parse(read('manifest.webmanifest'));
+const logo=read('favicon.svg');
+assert.match(logo.toString(),/viewBox="0 0 96 96"/);
+assert.match(logo.toString(),/fill="#0195FF"/);
+assert.doesNotMatch(logo.toString(),/<script|<image|href=|<rect/i);
+const ico=read('favicon.ico');
+assert.equal(ico.readUInt16LE(2),1);
+assert.equal(ico.readUInt16LE(4),4);
+for(const [i,size] of [16,32,48,96].entries()){
+  const row=6+i*16;
+  const start=ico.readUInt32LE(row+12);
+  const png=ico.subarray(start,start+ico.readUInt32LE(row+8));
+  assert.equal(ico[row],size);
+  assert.equal(ico[row+1],size);
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),size);
+  assert.equal(png.readUInt32BE(20),size);
+}
+for(const page of ['web/index.html','web/credits.html','requisites-contacts.html']){
+  const html=readFileSync('.data/reg/'+page,'utf8');
+  for(const file of ['favicon.svg','favicon.ico','apple-touch-icon.png']){
+    assert.equal(html.split('href="/'+file+'?v=2"').length,2);
+  }
+  if(page==='web/index.html')assert.ok(html.includes('href="/manifest.webmanifest?v=2"'));
+}
 assert.equal(manifest.name,'Тусовка');
 assert.equal(manifest.start_url,'/');
 assert.equal(manifest.scope,'/');
 assert.equal(manifest.display,'standalone');
 for(const size of [192,512]){
-  assert.ok(manifest.icons.some(icon=>icon.src==='/icon-'+size+'.png'&&icon.sizes===size+'x'+size&&
+  assert.ok(manifest.icons.some(icon=>icon.src==='/icon-'+size+'.png?v=2'&&icon.sizes===size+'x'+size&&
     icon.type==='image/png'&&(!icon.purpose||icon.purpose==='any')));
 }
 for(const [file,size] of [['icon-192.png',192],['icon-512.png',512],['apple-touch-icon.png',180]]){
@@ -29,7 +53,7 @@ const self={
   registration:{showNotification:async (title,options)=>{pushed={title,...options};}}
 };
 const actual=new Response('online');
-runInNewContext(read('app-sw.js').toString(),{self,URL,Response,fetch:async(request,options)=>{
+runInNewContext(read('app-sw.js').toString().replace('__FAVICON_SVG__',logo.toString('base64')),{self,URL,Response,fetch:async(request,options)=>{
   network++;
   assert.equal(options.cache,'no-store');
   if(!online)throw Error('offline');
@@ -53,6 +77,7 @@ for(const path of ['/','/index.html']){
   assert.equal(response.headers.get('Cache-Control'),'no-store');
   const body=await response.text();
   assert.match(body,/Нет сети/);
+  assert.ok(body.includes('data:image/svg+xml;base64,'+logo.toString('base64')));
   assert.doesNotMatch(body,/<(?:script|form)|online|auth-api|board\.php/i);
 }
 function dispatch(type,event){
@@ -63,6 +88,7 @@ function dispatch(type,event){
 }
 await dispatch('push',{data:new Proxy({},{get(){throw Error('Не читаем содержимое push');}})});
 assert.equal(pushed.title,'Тусовка');
+assert.equal(pushed.icon,'/icon-192.png?v=2');
 assert.equal(pushed.body,'В твоих встречах есть обновления');
 const target=origin+'/#notifications';
 const notification={close(){}};

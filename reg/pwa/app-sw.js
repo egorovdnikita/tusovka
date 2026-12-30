@@ -5,6 +5,7 @@ const offline=`<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Тусовка · Нет сети</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,__FAVICON_SVG__">
 <style>
   :root{background:#f5f5f5;color:#0a0a0a;font:500 16px/1.4 ui-rounded,system-ui,sans-serif}
   @media(prefers-color-scheme:dark){:root{background:#0a0a0a;color:#f5f5f5}}
@@ -26,7 +27,7 @@ self.addEventListener('fetch',event=>{
     status:503,
     headers:{
       'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
-      'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+      'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     }
   })));
 });
@@ -34,7 +35,7 @@ self.addEventListener('fetch',event=>{
 // Не читаем payload и не раскрываем на заблокированном экране, кто, где и когда встречается.
 self.addEventListener('push',event=>{
   event.waitUntil(self.registration.showNotification('Тусовка',{
-    body:'В твоих встречах есть обновления',icon:'/icon-192.png',tag:'tusovka-notifications',lang:'ru'
+    body:'В твоих встречах есть обновления',icon:'/icon-192.png?v=2',tag:'tusovka-notifications',lang:'ru'
   }));
 });
 self.addEventListener('notificationclick',event=>{

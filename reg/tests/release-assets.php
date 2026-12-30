@@ -40,7 +40,27 @@ $run();
 ensure(file_get_contents($docs)===$expected&&(fileperms($docs)&0777)===0644);
 ensure(file_get_contents($base.'/requisites-v10.html')===$old&&(fileperms($base.'/requisites-v10.html')&0777)===0600);
 ensure(file_get_contents($base.'/requisites-v9.html')===$v9);
-foreach(glob(__DIR__.'/../pwa/*') as $source) ensure(file_get_contents($web.'/'.basename($source))===file_get_contents($source));
+foreach(glob(__DIR__.'/../pwa/*') as $source) {
+    $content=str_replace('__FAVICON_SVG__',base64_encode(file_get_contents($web.'/favicon.svg')),file_get_contents($source));
+    ensure(file_get_contents($web.'/'.basename($source))===$content);
+}
+// Уже установленная редакция 11 отличается только значком в head.
+$previous=preg_replace('~<link rel="icon" href="/favicon[.]ico[^>]+>.*?<link rel="apple-touch-icon"[^>]+>~s',
+    '<link rel="icon" href="data:,">',$expected,1,$replacements);
+ensure($replacements===1&&Accounts::documentsMatch($previous,true));
+file_put_contents($docs,$previous.'<!-- extra -->');
+refuse($run);
+ensure(file_get_contents($docs)===$previous.'<!-- extra -->');
+file_put_contents($docs,$previous);
+$run();
+$run();
+ensure(file_get_contents($docs)===$expected&&file_get_contents($base.'/requisites-v11-before-icons.html')===$previous);
+ensure((fileperms($base.'/requisites-v11-before-icons.html')&0777)===0600);
+ensure(file_get_contents($base.'/requisites-v10.html')===$old);
+file_put_contents($web.'/favicon.svg','other');
+refuse($run);
+ensure(file_get_contents($web.'/favicon.svg')==='other');
+file_put_contents($web.'/favicon.svg',file_get_contents(__DIR__.'/../pwa/favicon.svg'));
 ensure(!is_file($base.'/push.pem')&&!is_file($base.'/push.enabled'));
 unlink($web.'/app-sw.js');
 symlink($docs,$web.'/app-sw.js');
