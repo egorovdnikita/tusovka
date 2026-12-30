@@ -29,6 +29,27 @@ for(const page of ['web/index.html','web/credits.html','requisites-contacts.html
   }
   if(page==='web/index.html')assert.ok(html.includes('href="/manifest.webmanifest?v=2"'));
 }
+// Робот получает карточку прямо в HTML, без выполнения клиентского кода.
+const head=readFileSync('.data/reg/web/index.html','utf8').split('</head>')[0];
+function meta(key){
+  const attr=key.startsWith('og:')?'property':'name';
+  const tags=[...head.matchAll(/<meta (name|property)="([^"]+)" content="([^"]+)">/g)]
+    .filter(m=>m[1]===attr&&m[2]===key);
+  assert.equal(tags.length,1,key);
+  return tags[0][3];
+}
+assert.equal(meta('og:url'),process.env.REG_ORIGIN+'/');
+assert.equal(meta('og:image'),meta('og:url')+'social-v1.jpg');
+assert.equal(meta('og:image:type'),'image/jpeg');
+assert.equal(meta('og:image:width'),'900');
+assert.equal(meta('og:image:height'),'600');
+assert.match(meta('og:title'),/Тусовка.*Якутска/);
+assert.match(meta('og:description'),/встречу/);
+assert.equal(meta('description'),meta('og:description'));
+assert.equal(meta('twitter:card'),'summary_large_image');
+for(const field of ['title','description','image','image:alt']){
+  assert.equal(meta('twitter:'+field),meta('og:'+field));
+}
 assert.equal(manifest.name,'Тусовка');
 assert.equal(manifest.start_url,'/');
 assert.equal(manifest.scope,'/');

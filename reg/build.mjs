@@ -97,6 +97,9 @@ const icons=`<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48 9
   <link rel="icon" href="/favicon.svg?v=2" sizes="any" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">`;
 const html=read('reg/index.html').replace('<!-- APP_ICONS -->',icons).replaceAll('__BUNDLE__',prefix)
+  .replaceAll('__SHARE_TITLE__','Тусовка — встречи студентов Якутска')
+  .replaceAll('__SHARE_DESCRIPTION__','Найди компанию для кофе, учёбы или прогулки. Выбери встречу в студенческой ленте или создай свою.')
+  .replaceAll('__SHARE_ALT__','Белая звезда «Тусовки» на голубом фоне')
   .replace('__JS_INTEGRITY__',integrity(js)).replace('__CSS_INTEGRITY__',integrity(css));
 put('index.html',html);
 writeFileSync(out+'/requisites.html',renderDocuments(read('reg/documents.html')));
