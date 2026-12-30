@@ -31,7 +31,7 @@ export async function monitor(origin,request=fetch){
   try {s=JSON.parse(bytes);}catch{throw Error('Неверный формат ответа API');}
   if(s?.revision!==revision||s.user!==null||s.active!==true)throw Error('Главная и сервер входа не согласованы');
   for(const [flag,label] of Object.entries({boardReady:'лента',documentsReady:'документы',moderationReady:'модерация',
-    mailReady:'настройка почты',retentionReady:'автоматическая очистка',backupReady:'копия, пробное восстановление или выгрузка в настроенное хранилище'})){
+    mailReady:'настройка почты',retentionReady:'автоматическая очистка',deletionLogReady:'журнал удаления',backupReady:'копия, пробное восстановление или выгрузка в настроенное хранилище'})){
     if(s[flag]!==true)throw Error('Не пройдена проверка — '+label);
   }
 }

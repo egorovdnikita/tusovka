@@ -34,6 +34,7 @@ function scheduledCleanup(string $base,string $pepper):void {
     try {
         $db=openLive($base,false);
         Retention::run($db,new Accounts($db,$pepper,1,static fn()=>false),time());
+        DeletionLog::export($db,$base,$pepper,time());
     } catch (Throwable) {
         // Сбой виден в мониторинге по просроченной отметке. Не останавливаем обработку сообщений.
         fwrite(STDERR,"Maintenance failed: retention\n");
@@ -43,7 +44,7 @@ function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
         $maintenance=false;
-        // Только локальный планировщик и активный выпуск. Обновление 17 → 18
+        // Только локальный планировщик и активный выпуск. Обновление 18 → 19
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
@@ -212,6 +213,7 @@ function runLive():void {
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
             $out['backupReady']=Backup::ready($base,time());
             $out['retentionReady']=Retention::ready($db,time());
+            $out['deletionLogReady']=DeletionLog::ready($db,time());
         }
     }
     foreach (responseCookies($route,$data,$token,$pepper,$out) as [$name,$value,$options])

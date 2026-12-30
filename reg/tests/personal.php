@@ -185,12 +185,21 @@ $db->exec('UPDATE tvs_email_challenges SET expires=0');
 denied(410,fn()=>$call($remove,$x));
 $age();
 $remove['id']=$call($request,$x)['id'];$remove['code']=end($box)[0];
+$removedCount=fn()=>(int)$db->query("SELECT count(*) FROM tvs_deletions WHERE reason='Подтверждённое удаление профиля'")->fetchColumn();
+check($removedCount()===0);
+check((int)$db->query("SELECT count(*) FROM tvs_deletions WHERE category='Фото профиля' AND method='clear'")->fetchColumn()===1);
 $db->exec("CREATE TRIGGER fail BEFORE DELETE ON tvs_email_users BEGIN SELECT RAISE(ABORT,'test'); END");
 try{$call($remove,$x);throw new RuntimeException('Нет отката');}catch(PDOException){}
 check($call($export,$x)===$copy);
+check($removedCount()===0);
 $db->exec('DROP TRIGGER fail');
 check($call($remove,$x)===['removed'=>true]);
 check($a->photo($edit['id'])===[]);
+check($removedCount()>0);
+foreach (['Профиль и связь с почтой','Фото профиля с метаданными','Уточнения адреса','Координаты встречи','Отклик'] as $category)
+    check((bool)$db->query("SELECT 1 FROM tvs_deletions WHERE reason='Подтверждённое удаление профиля' AND category='$category'")->fetchColumn());
+check((bool)$db->query("SELECT 1 FROM tvs_deletions WHERE method='clear' AND category LIKE 'Встреча%'")->fetchColumn());
+check(!str_contains(json_encode($copy),'tvs_deletions'));
 foreach (['tvs_avatar_revocations','tvs_cover_confirmations'] as $table) {
     $removed=$db->prepare("SELECT COUNT(*) FROM $table WHERE user_id=?");
     $removed->execute([$edit['id']]);

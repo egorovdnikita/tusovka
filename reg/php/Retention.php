@@ -66,6 +66,7 @@ final class Retention {
             } while ($archive&&$size===self::BATCH);
             $db->exec('DROP TABLE temp.cleanup_batch');
             if ($archive) {
+                if (isset($tables['tvs_deletion_exports'])) $db->exec('DELETE FROM tvs_deletion_exports WHERE day=0');
                 if (isset($tables['tvs_cleanup'])) $db->exec('DELETE FROM tvs_cleanup');
                 return;
             }
@@ -74,6 +75,6 @@ final class Retention {
             $db->exec("INSERT INTO tvs_cleanup VALUES ($today,$now,$count)
                 ON CONFLICT(day) DO UPDATE SET checked=excluded.checked, meetings=meetings+excluded.meetings");
             $db->exec('DELETE FROM tvs_cleanup WHERE day<'.($today-29*self::DAY));
-        });
+        },operation:'retention',clock:$now,archive:$archive);
     }
 }

@@ -6,7 +6,7 @@ const origin='https://example.com',revision='1'.repeat(40);
 const sri=createHash('sha384').update('content').digest('base64');
 const html='<meta name="build-revision" content="'+revision+'">'+['css','js'].map(ext=>
   '<link href="tusovka-123456789012.'+ext+'" integrity="sha384-'+sri+'">').join('');
-const session={revision,user:null,active:true,boardReady:true,mailReady:true,documentsReady:true,moderationReady:true,backupReady:true,retentionReady:true};
+const session={revision,user:null,active:true,boardReady:true,mailReady:true,documentsReady:true,moderationReady:true,backupReady:true,retentionReady:true,deletionLogReady:true};
 const headers={'Cache-Control':'no-store','Strict-Transport-Security':'max-age=86400','Cross-Origin-Resource-Policy':'same-origin'};
 const probe=(update={},asset='content',security=headers)=>monitor(origin,async(url,opt)=>{
   assert.equal(new URL(url).origin,origin);

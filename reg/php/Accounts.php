@@ -28,8 +28,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V17_AGREEMENT__','privacy'=>'__V17_PRIVACY__','contacts'=>self::CONTACTS];
-        $versions['avatar']=$contacts?($previous?self::V17_AVATAR:self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V18_AGREEMENT__','privacy'=>'__V18_PRIVACY__','contacts'=>self::CONTACTS];
+        $versions['avatar']=$contacts?self::AVATAR:'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -70,11 +70,16 @@ final class Accounts {
     }
 
     // Профиль и встреча используют одну границу транзакции. Не держим SQLite во время отправки.
-    public function atomic(Closure $action,bool $write=true): mixed {
+    public function atomic(Closure $action,bool $write=true,string $operation='',?int $clock=null,bool $archive=false): mixed {
+        $audit=$write&&!$archive;
+        if ($audit&&(int)$this->db->query('PRAGMA temp_store')->fetchColumn()!==2)
+            $this->db->exec('PRAGMA temp_store=MEMORY');
         $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
         $this->telegramReceipt=null;
         try {
+            if ($audit) DeletionLog::begin($this->db);
             $result = $action();
+            if ($audit) DeletionLog::finish($this->db,$this->pepper,$clock??time(),$operation);
             $this->db->exec('COMMIT');
             $receipt=$this->telegramReceipt;
         } catch (Throwable $e) {
@@ -153,7 +158,7 @@ final class Accounts {
         try {
             ($this->send)($address,$code,$purpose==='delete',$purpose==='edit');
         } catch (Throwable) {
-            $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
+            $this->atomic(fn()=>$this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id),operation:'delivery');
             throw new ApiError(503,'delivery',60);
         }
         if (!$this->query('UPDATE tvs_email_challenges SET ready=1 WHERE id=? AND expires>?',$id,time())->rowCount())
@@ -202,7 +207,7 @@ final class Accounts {
             foreach (['tvs_email_sessions','tvs_email_challenges','tvs_email_users'] as $table)
                 $this->query("DELETE FROM $table WHERE email_hash=?",$hash);
             return null;
-        });
+        },operation:'removeProfile');
         if ($error) throw new ApiError($error==='expired'?410:400,$error);
         return ['removed'=>true];
     }
@@ -329,7 +334,7 @@ final class Accounts {
             if ($editing) return $this->updateProfile($previous,$row['email_hash'],$user,$data);
             $created = !$user && ($data['name'] ?? '')!=='';
             if ($created) $user = $this->create($row['email_hash'],$data);
-            $this->logout($previous);
+            $this->endSession($previous);
             return $this->issueSession($row['email_hash'],$user,$created,$address);
         });
         if (is_string($result)) throw new ApiError($result==='expired' ? 410 : 400,$result);
@@ -449,8 +454,12 @@ final class Accounts {
     }
 
     public function logout(string $token): array {
+        if ($token!=='') $this->atomic(fn()=>$this->endSession($token),operation:'logout');
+        return ['user'=>null];
+    }
+
+    private function endSession(string $token):void {
         if ($token!=='') $this->query('DELETE FROM tvs_email_sessions WHERE digest IN (?,?)',
             $this->digest('session',$token),$this->digest('pending:'.self::LOGIN_FORMAT,$token));
-        return ['user'=>null];
     }
 }

@@ -330,7 +330,7 @@ final class Board {
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
         $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
-        return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write);
+        return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
     private function perform(array $a,string $token,?string $receipt):array {
         $op=$a['op']??null;

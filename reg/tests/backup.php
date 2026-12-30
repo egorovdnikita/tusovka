@@ -62,6 +62,9 @@ $approval=confirmedEdit($contacts,$db,$who,$email,['approveTelegramSave'=>true,'
 $contacts->shareContacts('owner','future',['fields'=>['telegram'=>'test_user'],'save'=>true,'revision'=>null,
     'proof'=>$proof,'approval'=>$approval['telegramSaveApproval']],$now,$session);
 telegramStart($contacts,$who);
+DeletionLog::export($db,$base,$key,$now);
+$events=$db->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll();
+check(count($events)>0);
 $db->exec("CREATE TABLE tvs_push_subscriptions(endpoint TEXT);INSERT INTO tvs_push_subscriptions VALUES('fixture')");
 Backup::run($base,$key,'backup','',$now,$upload);
 check(Backup::ready($base,$now)&&!Backup::ready($base,$now+108000));
@@ -84,6 +87,9 @@ $db->exec("UPDATE tvs_email_users SET name='Другое имя'; UPDATE tvs_pro
 Backup::run($base,$key,'restore-copy',$stamp,$now+180);
 blocked(fn()=>Backup::run($base,$key,'restore-copy',$stamp));
 $recovered=new PDO("sqlite:$dir/restored-$stamp.sqlite");
+check($recovered->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll()===$events);
+check(!DeletionLog::ready($recovered,$now+180));
+check($db->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll()===$events);
 check($recovered->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===['owner'=>'svfu']);
 check($db->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='agatu');
 check($recovered->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Участник');
