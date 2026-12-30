@@ -1,37 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../../.data/reg/core.php';
-require __DIR__.'/mailbox.php';
-if(PHP_SAPI!=='cli'||function_exists('mail'))exit(20);
-function check(bool $ok):void{if(!$ok)throw new RuntimeException('Проверка модерации не прошла');}
-function denied(int $status,Closure $call):void{
-    try{$call();}catch(ApiError $e){if($e->getCode()===$status)return;throw $e;}
-    throw new RuntimeException('Ожидался отказ');
-}
-$db=new PDO('sqlite::memory:');
-$db->exec('PRAGMA foreign_keys=ON');
-foreach(['profile','schema'] as $name)$db->exec(file_get_contents(__DIR__.'/../php/'.$name.'.sql'));
-$email=mailbox('review');
-$html=str_replace('__EMAIL__',$email,file_get_contents(__DIR__.'/../documents.html'));
-$pin=hash('sha256',$email);
-check(Accounts::operator($html,$pin)===$email);
-check(Accounts::operator($html,'')===''&&Accounts::operator(str_replace($email,'fake@example.com',$html),$pin)==='');
-$letter='';
-$a=new Accounts($db,str_repeat('test-only',4),60,static function($address,$code)use(&$letter){$letter=$code;},$email);
-$b=new Board($db,$a);
-$login=function($name)use($a,&$letter){
-    $id=$a->start(['email'=>mailbox($name)],'192.0.2.3')['id'];
-    return $a->verify(['id'=>$id,'name'=>$name,'code'=>$letter,'school'=>'svfu','adult'=>true,'agreement'=>Accounts::AGREEMENT,'privacy'=>Accounts::PRIVACY],'');
-};
-$mod=$login('review');$owner=$login('host');$one=$login('first');$two=$login('second');
-check($a->current($mod['token'])['user']['moderator']&&!isset($one['user']['moderator']));
-$call=fn($data,$user)=>dispatch($a,$b,'/board.php',
-    in_array($data['op'],['report','interest'],true)?$data+['profileId'=>$user['user']['id']??null]:$data,$user['token']??'','192.0.2.3');
-$save=['op'=>'save','title'=>'Прогулка','place'=>'Парк','room'=>'room-only','community'=>'svfu','district'=>null,'listed'=>true,
-    'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
-    'profileId'=>$owner['user']['id'],'avatar'=>base64_encode(str_repeat('a',96*96*3)),
-    'coverConsent'=>Board::COVER_RULES,'pixels'=>base64_encode(str_repeat('p',256*256*3))];
-$create=fn($n)=>$call(['draftId'=>sprintf('%08x-1234-4000-8000-123456789abc',$n)]+$save,$owner)['id'];
+require __DIR__.'/moderation-setup.php';
 $m=$create(1);$n=$create(2);
 $q=['op'=>'queue','profileId'=>$mod['user']['id']];
 $history=['history'=>true]+$q;
@@ -59,13 +28,13 @@ check(!preg_match('/entrance|floor|room/',json_encode($rows)));
 check($call(['profileId'=>$owner['user']['id']]+$read,$owner)===['entrance'=>'','floor'=>'','room'=>'room-only']);
 check($rows[0]['photo']&&!isset($rows[0]['avatar'])&&!preg_match('/first|second|member_id|email|moderator|token/',json_encode($rows)));
 $decision=fn($row,$action)=>['op'=>'decide','reportId'=>$row['id'],'meeting'=>$row['meeting'],
-    'decision'=>$action,'created'=>$row['created'],'profileId'=>$mod['user']['id']];
+    'decision'=>$action,'basis'=>['keep'=>'valid','hide'=>'rules','underage'=>'minor','closed'=>'ended'][$action]??null,'created'=>$row['created'],'profileId'=>$mod['user']['id']];
 $keep=$decision($rows[0],'keep');
 denied(403,fn()=>$call($keep,$owner));
 denied(400,fn()=>$call(['decision'=>'delete']+$keep,$mod));
 denied(409,fn()=>$call(['meeting'=>$n]+$keep,$mod));
-denied(409,fn()=>$call(['decision'=>'closed']+$keep,$mod));
-denied(409,fn()=>$call(['decision'=>'underage']+$keep,$mod));
+denied(409,fn()=>$call(['decision'=>'closed','basis'=>'ended']+$keep,$mod));
+denied(409,fn()=>$call(['decision'=>'underage','basis'=>'minor']+$keep,$mod));
 check($call($keep,$mod)['count']===1);
 denied(409,fn()=>$call($keep,$mod));
 check($call($report,$one)['verdict']==='keep');

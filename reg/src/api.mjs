@@ -15,6 +15,8 @@ const messages={
   fields:'Проверь данные встречи.',date:'Выбери будущее время по Якутску в ближайшие 90 дней.',
   limit:'Слишком много публикаций. Попробуй позже.',image:'Выбери фото заново.',
   missing:'Встреча недоступна.',forbidden:'Нет доступа к модерации.',
+  caseChanged:'Запись уже изменилась. Закрой окно и обнови список.',
+  caseFields:'Проверь даты, основание и выбранное действие.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
   reportLimit:'Достигнут лимит жалоб за час',
   contactsChanged:'Контакты изменились. Проверь их ещё раз.',
@@ -63,8 +65,11 @@ export const noticeApi={
 export const api={
   board:true,thumbnail,moderation:false,
   confirmAge:(profileId,data)=>call('confirmAge',{profileId,...data}),
+  caseList:(profileId,view,offset,signal)=>call('caseList',{profileId,view,offset},signal),
+  caseHistory:(profileId,fields,signal)=>call('caseHistory',{...fields,profileId},signal),
+  caseAction:(profileId,fields)=>call('caseAction',{...fields,profileId}),
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
-  decide:(profileId,row,decision)=>call('decide',{profileId,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
+  decide:(profileId,row,decision,basis)=>call('decide',{profileId,basis,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
   showContacts:(id,profileId,visibilityVersion,telegram,revision,proof)=>call('showContacts',{

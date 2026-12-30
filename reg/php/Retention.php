@@ -44,19 +44,36 @@ final class Retention {
                 SELECT 1 FROM tvs_board_stops s WHERE s.meeting_id=m.id AND s.stopped>0)':'';
             $db->exec('CREATE TABLE IF NOT EXISTS tvs_cleanup_stopped (
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, observed INTEGER NOT NULL)');
+            $eligible="NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id)";
+            // Только явно разрешённые дела. Просрочка, старое решение или незакрытая
+            // жалоба сами по себе не дают разрешения на удаление. Снимки не меняют
+            // статус дел: после снимка модератор мог отменить разрешение.
+            $cases=!$archive&&isset($tables['tvs_case_events'],$tables['tvs_board_decisions'],$tables['tvs_rights_requests']);
+            if ($cases) {
+                $eligible="NOT EXISTS (SELECT 1 FROM tvs_board_reports r
+                    LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
+                    LEFT JOIN tvs_case_events e ON e.seq=(SELECT max(seq) FROM tvs_case_events WHERE report_id=r.id)
+                    WHERE r.meeting_id=m.id AND (d.report_id IS NULL OR e.seq IS NULL OR e.action<>'release' OR e.due>$now))";
+                $db->exec("DELETE FROM tvs_rights_requests WHERE id IN (
+                    SELECT q.id FROM tvs_rights_requests q JOIN tvs_case_events e
+                    ON e.seq=(SELECT max(seq) FROM tvs_case_events WHERE request_id=q.id)
+                    WHERE e.action='release' AND e.due<=$now AND EXISTS (
+                        SELECT 1 FROM tvs_case_events WHERE request_id=q.id AND action='complete') LIMIT ".self::BATCH.")");
+            }
             $db->exec("INSERT OR IGNORE INTO tvs_cleanup_stopped SELECT m.id,$now FROM tvs_board_meetings m
-                WHERE m.starts=0 $missing AND NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id)");
+                WHERE m.starts=0 $missing AND $eligible");
             $due.=" OR (m.starts=0 $missing AND EXISTS (SELECT 1 FROM tvs_cleanup_stopped x
                 WHERE x.meeting_id=m.id AND x.observed<=$after))";
             $db->exec('CREATE TEMP TABLE cleanup_batch (id TEXT PRIMARY KEY)');
             $count=0;
             do {
-                // Связанные с жалобами материалы не удаляем автоматически.
+                // При наличии жалоб проверяем все решения в той же транзакции.
                 $size=$db->exec("INSERT INTO cleanup_batch SELECT m.id FROM tvs_board_meetings m
-                    WHERE ($due) AND NOT EXISTS (SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=m.id)
+                    WHERE ($due) AND $eligible
                     ORDER BY m.starts,m.id LIMIT ".self::BATCH);
                 if (!$size) break;
                 $condition=' IN (SELECT id FROM cleanup_batch)';
+                if ($cases) $db->exec('DELETE FROM tvs_board_reports WHERE meeting_id'.$condition);
                 // Дополнительные таблицы есть не во всех старых базах. У реакции нет каскада от встречи.
                 foreach (['tvs_board_feedback','tvs_board_districts','tvs_board_contacts','tvs_board_reactions'] as $table)
                     if (isset($tables[$table])) $db->exec("DELETE FROM $table WHERE meeting_id".$condition);

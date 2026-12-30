@@ -1,3 +1,4 @@
+import {caseDocuments} from '../case-documents.mjs';
 import {deletionDocuments} from '../deletion-documents.mjs';
 import {photoDocuments} from '../photo-documents.mjs';
 import {visibilityDocuments} from '../visibility-documents.mjs';
@@ -128,7 +129,12 @@ const edition17=read('.data/reg/requisites-v17.html');
 assert.equal(visibilityDocuments(edition16),edition17);
 const edition18=read('.data/reg/requisites-v18.html');
 assert.equal(photoDocuments(edition17),edition18);
-assert.equal(deletionDocuments(edition18),launch);
+const edition19=read('.data/reg/requisites-v19.html');
+assert.equal(deletionDocuments(edition18),edition19);
+assert.equal(caseDocuments(edition19),launch);
+assert.throws(()=>caseDocuments(launch),/исходную редакцию/);
+assert.match(launch,/Учёт обращений/);
+assert.match(launch,/Просрочка не означает разрешения на удаление/);
 assert.throws(()=>deletionDocuments(launch),/исходную редакцию/);
 assert.match(launch,/Учёт удаления/);
 assert.throws(()=>photoDocuments(launch),/исходную редакцию/);
@@ -150,7 +156,7 @@ assert.match(launch,/Каждое включение требует отдель
 assert.match(launch,/Вернуть доступ/);
 assert.doesNotMatch(launch,/Блокировка действует между профилями до удаления одного/);
 assert.throws(()=>retentionDocuments(launch),/исходную редакцию/);
-assert.match(launch,/№ 19/);
+assert.match(launch,/№ 20/);
 assert.match(launch,/id="retention"/);
 assert.match(launch,/Через сутки после окончания показа/);
 assert.match(launch,/Встречи, на которые поступили жалобы, исключены/);

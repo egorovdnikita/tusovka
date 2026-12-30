@@ -6,6 +6,7 @@ declare(strict_types=1);
 final class DeletionLog {
     private const SYSTEM='ИСПДн «Тусовка» / рабочая база SQLite';
     private const SUBJECTS=[
+        'rights_requests'=>['id','Карточка обращения и история действий'],
         'email_users'=>['id','Профиль и связь с почтой'],
         'email_sessions'=>['email_hash','Сеанс'],
         'email_challenges'=>['email_hash','Проверка почты'],
@@ -50,7 +51,7 @@ final class DeletionLog {
             [$field,$category]=$spec;
             $cols=$columns['tvs_'.$table]??[];
             if (!isset($cols[$field])) continue; // В старой схеме может не быть субъекта.
-            $kind=match($field) {'email_hash'=>'mail','bucket'=>'limit',default=>'profile'};
+            $kind=$table==='rights_requests'?'case':match($field) {'email_hash'=>'mail','bucket'=>'limit',default=>'profile'};
             $item=isset($spec[2],$cols[$spec[2]])?'OLD.'.$spec[2]:"''";
             $when=$spec[3]??'1';
             $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_del_$table AFTER DELETE ON main.tvs_$table
@@ -127,6 +128,8 @@ final class DeletionLog {
                 'Прежний контакт Telegram'=>'Замена привязки Telegram',
                 default=>$reason,
             };
+            if ($operation==='retention'&&in_array($category,['Карточка обращения и история действий','Жалоба заявителя'],true))
+                $reason='Окончание хранения по решению оператора';
             $stmt->execute([$now,$row['kind'].'-'.$tag($row['kind'],$row['subject']),$category,
                 $row['item']===''?'':$tag('meeting',$row['item']),$reason,$row['method']]);
         }

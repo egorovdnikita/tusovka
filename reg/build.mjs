@@ -1,3 +1,4 @@
+import {caseDocuments} from './case-documents.mjs';
 import {deletionDocuments} from './deletion-documents.mjs';
 import {photoDocuments} from './photo-documents.mjs';
 import {visibilityDocuments} from './visibility-documents.mjs';
@@ -47,7 +48,8 @@ const edition15=retentionDocuments(edition14);
 const edition16=accessDocuments(edition15);
 const edition17=visibilityDocuments(edition16);
 const edition18=photoDocuments(edition17);
-const connected=deletionDocuments(edition18);
+const edition19=deletionDocuments(edition18);
+const connected=caseDocuments(edition19);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -65,8 +67,8 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V18_AGREEMENT__',version('agreement',edition18))
-  .replaceAll('__V18_PRIVACY__',version('privacy',edition18))
+  .replaceAll('__V19_AGREEMENT__',version('agreement',edition19))
+  .replaceAll('__V19_PRIVACY__',version('privacy',edition19))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -149,9 +151,11 @@ const v16=accessDocuments(v15);
 writeFileSync(out+'/requisites-v16.html',v16);
 const v17=visibilityDocuments(v16);
 writeFileSync(out+'/requisites-v17.html',v17);
-const installed=photoDocuments(v17);
-writeFileSync(out+'/requisites-v18.html',installed);
-writeFileSync(out+'/requisites-contacts.html',deletionDocuments(installed));
+const v18=photoDocuments(v17);
+writeFileSync(out+'/requisites-v18.html',v18);
+const installed=deletionDocuments(v18);
+writeFileSync(out+'/requisites-v19.html',installed);
+writeFileSync(out+'/requisites-contacts.html',caseDocuments(installed));
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+
   '<meta http-equiv="refresh" content="0;url=/requisites.html#licenses"><a href="/requisites.html#licenses">Лицензии</a></html>');
@@ -162,7 +166,7 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   const source=code.slice(header.length);
@@ -170,7 +174,7 @@ const lib=['ReleaseAssets','Security','ProfilePhotos','WebPush','Rendezvous','No
 }).join('\n').replace('__SCHEMA__',read('reg/php/profile.sql')+read('reg/php/schema.sql'));
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
-  .replace('__BEFORE_ICONS__',sha(deletionDocuments(photoDocuments(visibilityDocuments(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons)))))))).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_ICONS__',sha(caseDocuments(deletionDocuments(photoDocuments(visibilityDocuments(accessDocuments(retentionDocuments(profileAvatarDocuments(participantPhotoDocuments(adultDocuments(beforeIcons))))))))).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

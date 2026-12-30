@@ -90,6 +90,8 @@ final class Backup {
         foreach (['tvs_telegram_links'=>'user_id,identity,handle,sealed,consent,accepted,saved',
             'tvs_private_contacts'=>'user_id,revision,sealed,consent,accepted',
             'tvs_meeting_contacts'=>'meeting_id,owner_id,sealed,consent,accepted,wa_tag,tg_tag',
+            'tvs_rights_requests'=>'id,nonce,kind,received,deadline',
+            'tvs_case_events'=>'seq,report_id,request_id,action,basis,happened,due,reviewer',
             'tvs_age_access'=>'user_id,confirmed_at,agreement_version,privacy_version,restricted_at,report_id',
             'tvs_board_feedback'=>'meeting_id,member_id,outcome,again,submitted',
             'tvs_contact_blocks'=>'owner_id,member_id','tvs_contact_access'=>'viewer_id,owner_id,day'] as $table=>$columns)

@@ -4,6 +4,7 @@ import {api} from './api.mjs';
 import {Button} from './product.jsx';
 import {createElement,Fragment,useEffect,useLayoutEffect,useState,useRef} from '../vendor/ui.js';
 import {Cover} from './cards.jsx';
+import {Deadline,Basis,basisLabel,CaseCard,CaseDialog} from './casework.jsx';
 import {Avatar} from './person.jsx';
 
 const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
@@ -19,7 +20,7 @@ const warnings={
 };
 
 function Confirm({row,decision,cancel,save,busy}){
-  const ref=useRef();
+  const ref=useRef(),[basis,setBasis]=useState('');
   useLayoutEffect(()=>{
     const dialog=ref.current;
     dialog.showModal();
@@ -30,18 +31,20 @@ function Confirm({row,decision,cancel,save,busy}){
     <h3 id="decision-title">Жалоба №{row.id}</h3>
     {row.title&&<strong>{row.title}</strong>}
     <p>{warnings[decision]}</p>
+    <Basis decision={decision} value={basis} change={setBasis}/>
     <Button family="neutral" className="soft-pill" disabled={busy} onClick={cancel}>Отмена</Button>
-    <Button family="neutral" className={'soft-pill'+(['hide','underage'].includes(decision)?' caution':'')} disabled={busy} onClick={save}>
+    <Button family="neutral" className={'soft-pill'+(['hide','underage'].includes(decision)?' caution':'')} disabled={busy||(['keep','hide'].includes(decision)&&!basis)} onClick={()=>save(basis||undefined)}>
       {busy?'Сохраняем…':actions[decision]}
     </Button>
   </dialog>;
 }
 
-function Report({row,choose}){
+function Report({row,choose,now}){
   const item={id:row.meeting,photo:row.photo,version:1};
   return <article className="case-card">
     <div className="case-meta"><span>Жалоба №{row.id}</span><time>{stamp(row.created)}</time></div>
     <h3>{row.reason}</h3>
+    {row.due?<Deadline due={row.due} now={now}/>:<p>{basisLabel(row.basis)}</p>}
     {row.author&&<div className="case-author">
       <Avatar person={row.author}/>
       <span>{row.author.name}</span>
@@ -69,7 +72,8 @@ function Cases({user}){
     const timer=setTimeout(()=>notify(''),3000);
     return ()=>clearTimeout(timer);
   },[notice]);
-  const [history,setHistory]=useState(false),[pages,setPages]=useState([0]);
+  const [view,setView]=useState('reports'),[pages,setPages]=useState([0]);
+  const history=view==='history',journal=view==='requests'||view==='reviews';
   const [result,setResult]=useState(null),[error,fail]=useState(''),[saving,setSaving]=useState(false);
   const [choice,choose]=useState(null),[version,refresh]=useState(0);
   const current=useRef(false),locked=useRef(false);
@@ -80,12 +84,12 @@ function Cases({user}){
     setResult(null);fail('');choose(null);
     async function read(){
       try{
-        const data=await api.reports(user.id,history,pages.at(-1),controller.signal);
+        const data=journal?await api.caseList(user.id,view,pages.at(-1),controller.signal):await api.reports(user.id,history,pages.at(-1),controller.signal);
         if(controller.signal.aborted||document.hidden)return;
         if(!data.items.length&&pages.length>1){setPages(p=>p.slice(0,-1));return;}
         setResult(data);
       }catch(e){
-        if(!controller.signal.aborted)fail(e.status?e.message:'Не удалось загрузить жалобы.');
+        if(!controller.signal.aborted)fail(e.status?e.message:'Не удалось загрузить список.');
       }
     }
     function hide(){
@@ -101,24 +105,25 @@ function Cases({user}){
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pagehide',hide);
     };
-  },[pages,history,version,user.id]);
+  },[pages,view,version,user.id]);
   useEffect(()=>{
     if(!result||choice||saving)return;
     const timer=setTimeout(reload,60000);
     return ()=>clearTimeout(timer);
   },[result,choice,saving]);
   function change(next){
-    setHistory(next);
+    setResult(null);choose(null);
+    setView(next);
     setPages([0]);
     topOfQueue();
   }
-  async function save(){
+  async function save(basis){
     if(locked.current)return;
     locked.current=true;
     setSaving(true);
     const {row,decision}=choice;
     try{
-      const receipt=await api.decide(user.id,row,decision);
+      const receipt=await api.decide(user.id,row,decision,basis);
       if(current.current){
         notify(receipt.restored?'Ограничение снято':receipt.restricted?'Доступ ограничен':receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
         reload();
@@ -133,11 +138,36 @@ function Cases({user}){
       if(current.current){setSaving(false);choose(null);}
     }
   }
+  async function saveCase(fields){
+    if(locked.current)return;
+    locked.current=true;
+    setSaving(true);
+    try{
+      const receipt=await api.caseAction(user.id,fields);
+      if(current.current){
+        notify(fields.action==='register'?'Обращение №'+receipt.id+' зарегистрировано':'Решение записано');
+        choose(null);reload();
+      }
+    }finally{
+      locked.current=false;
+      if(current.current)setSaving(false);
+    }
+  }
   return <section className="case-list">
     <div className="case-tools">
-      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={history===value}
-        disabled={saving} onClick={()=>change(value)}>{value?'История':'Открытые'}</button>)}
+      {Object.entries({reports:'Жалобы',requests:'Обращения',reviews:'Хранение',history:'История'}).map(([value,label])=>
+        <button key={value} type="button" aria-pressed={view===value} disabled={saving} onClick={()=>change(value)}>
+          {label}{result?.late?.[value]>0&&<span aria-label={'Просрочено: '+result.late[value]}> · {result.late[value]}</span>}
+        </button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
+    </div>
+    <div className="case-intro">
+      <p>{{reports:'На проверку жалобы отводим 24 часа. Срочные обращения проверяй сразу.',
+        requests:'Вноси обращения из почты вручную. Ответ отправляй в исходной переписке.',
+        reviews:'Проверяй основания хранения после решения и далее каждые 30 дней или раньше. Просрочка не запускает удаление.',
+        history:'Решения по жалобам. Последующие действия смотри в разделе «Хранение».'}[view]}</p>
+      <small>Время Якутска. Числа на вкладках показывают просроченные дела.</small>
+      {view==='requests'&&result&&<Button family="neutral" disabled={saving} onClick={()=>choose({decision:'register'})}>Добавить обращение</Button>}
     </div>
     {history&&result?.restrictions?.map(row=><article key={row.id} className="case-card">
       <h3>Ограничение 18+ · жалоба №{row.id}</h3>
@@ -145,14 +175,16 @@ function Cases({user}){
       <Button family="neutral" disabled={saving} onClick={()=>choose({row,decision:'restoreAge'})}>Снять ограничение</Button>
     </article>)}
     {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
-      !result.items.length?<p role="status">{history?'Решений пока нет':'Нет открытых жалоб'}</p>:
-      result.items.map(row=><Report key={row.id} row={row} choose={history||saving?null:choose}/>)}
+      !result.items.length?<p role="status">{{history:'Решений пока нет',requests:'Нет открытых обращений',reviews:'Нет материалов для пересмотра',reports:'Нет открытых жалоб'}[view]}</p>:
+      journal?result.items.map(row=><CaseCard key={row.source+row.id} row={row} now={result.now} choose={choose} saving={saving}/>):
+      result.items.map(row=><Report key={row.id} now={result.now} row={row} choose={history||saving?null:choose}/>)}
     {(pages.length>1||result?.next)&&<div className="case-tools">
       {pages.length>1&&<button type="button" disabled={saving} onClick={()=>{setPages(p=>p.slice(0,-1));topOfQueue();}}>Назад</button>}
       {result?.next&&<button type="button" disabled={saving} onClick={()=>{setPages([...pages,result.next]);topOfQueue();}}>Дальше</button>}
     </div>}
     {notice&&<div id="toast" role="status">{notice}</div>}
-    {choice&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
+    {choice&&journal&&<CaseDialog {...choice} now={result.now} user={user} busy={saving} cancel={()=>choose(null)} save={saveCase}/>}
+    {choice&&!journal&&<Confirm {...choice} busy={saving} cancel={()=>choose(null)} save={save}/>}
   </section>;
 }
 

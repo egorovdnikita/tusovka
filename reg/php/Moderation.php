@@ -71,7 +71,8 @@ trait Moderation {
         }
         $order=$ascending?'ASC':'DESC';
         $rows=$this->query("SELECT r.id,r.reason,r.created,r.meeting_id,m.starts,m.title,m.place,
-            m.cover IS NOT NULL AS photo,u.name,u.emoji,d.verdict,d.decided
+            m.cover IS NOT NULL AS photo,u.name,u.emoji,d.verdict,d.decided,
+            (SELECT basis FROM tvs_case_events WHERE report_id=r.id AND action IN ('keep','hide','closed','underage') ORDER BY seq LIMIT 1) AS basis
             FROM tvs_board_reports r JOIN tvs_board_meetings m ON m.id=r.meeting_id
             LEFT JOIN tvs_email_users u ON u.id=m.owner_id
             LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
@@ -81,6 +82,8 @@ trait Moderation {
             $active=$r['starts']>time()-1800 && $r['name']!==null;
             $row=['id'=>(int)$r['id'],'reason'=>$r['reason'],'created'=>(int)$r['created'],
                 'verdict'=>$r['verdict'],'decided'=>$r['decided'],'active'=>$active];
+            if (!$history) $row['due']=(int)$r['created']+self::REPORT_WINDOW;
+            else $row['basis']=$r['basis'];
             // Не показываем снятые материалы даже в истории решений.
             if ($active) {
                 $row['title']=$r['title'];
@@ -97,11 +100,13 @@ trait Moderation {
                 WHERE restricted_at IS NOT NULL ORDER BY restricted_at DESC')->fetchAll(PDO::FETCH_ASSOC);
             if ($limits) $page['restrictions']=$limits;
         }
+        $page['now']=time();
+        $page['late']=$this->caseTotals($page['now']);
         return $page;
     }
 
     private function decide(array $a,string $viewer):array {
-        $this->fields($a,['op','profileId','reportId','meeting','decision','created']);
+        $this->fields($a,['op','profileId','reportId','meeting','decision','created','basis']);
         $id=$a['reportId']??null;
         $decision=$a['decision']??null;
         if (!is_int($id)||$id<1||!in_array($decision,['hide','keep','closed','underage','restoreAge'],true))
@@ -112,6 +117,10 @@ trait Moderation {
                 $id,$a['created'])->fetchColumn();
             if (!$owner) throw new ApiError(409,'stale');
             $this->accounts->restrictAge($owner,$id,false);
+            if ($this->query('SELECT 1 FROM tvs_board_decisions WHERE report_id=?',$id)->fetchColumn()) {
+                $now=time();
+                $this->recordCase($id,null,'restoreAge','verified',$now+self::REVIEW_INTERVAL,$viewer,$now);
+            }
             return ['count'=>1,'restored'=>true];
         }
         $row=$this->query('SELECT r.meeting_id,r.created,r.reason,m.owner_id,m.starts,d.verdict FROM tvs_board_reports r
@@ -121,6 +130,9 @@ trait Moderation {
             ($a['created']??null)!==(int)$row['created']) throw new ApiError(409,'stale');
         $meeting=$row['meeting_id'];
         $now=time();
+        $basis=$this->basis($decision,$a['basis']??match($decision) {
+            'closed'=>'ended','underage'=>'minor',default=>null
+        });
         if ($decision==='underage') {
             $owner=$row['owner_id'];
             if ($row['reason']!==self::AGE_REASON||$row['starts']<=$now-1800||!$owner||$owner===$viewer||
@@ -133,6 +145,7 @@ trait Moderation {
                 AND meeting_id IN (SELECT id FROM tvs_board_meetings WHERE starts>?)',$owner,$now-1800);
             $this->query("INSERT INTO tvs_board_decisions(report_id,verdict,decided,reviewer) VALUES(?,'hide',?,?)",
                 $id,$now,$viewer);
+            $this->recordCase($id,null,$decision,$basis,$now+self::REVIEW_INTERVAL,$viewer,$now);
             return ['count'=>1,'hidden'=>true,'restricted'=>true];
         }
         if (($row['starts']>$now-1800)===($decision==='closed')) throw new ApiError(409,'stale');
@@ -144,10 +157,13 @@ trait Moderation {
         // Снятие и закрытие недоступной карточки покрывают все открытые обращения по ней.
         // Отклонение одной жалобы не отклоняет остальные.
         $filter=$decision==='keep'?'r.id=?':'r.meeting_id=?';
+        $ids=$this->query("SELECT r.id FROM tvs_board_reports r LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
+            WHERE d.report_id IS NULL AND $filter",$decision==='keep'?$id:$meeting)->fetchAll(PDO::FETCH_COLUMN);
         $count=$this->query("INSERT INTO tvs_board_decisions(report_id,verdict,decided,reviewer)
             SELECT r.id,?,?,? FROM tvs_board_reports r LEFT JOIN tvs_board_decisions d ON d.report_id=r.id
             WHERE d.report_id IS NULL AND $filter",$decision,$now,$viewer,$decision==='keep'?$id:$meeting)->rowCount();
-        if (!$count) throw new ApiError(409,'stale');
+        if (!$count||$count!==count($ids)) throw new ApiError(409,'stale');
+        foreach ($ids as $report) $this->recordCase((int)$report,null,$decision,$basis,$now+self::REVIEW_INTERVAL,$viewer,$now);
         return ['count'=>$count,'hidden'=>$decision==='hide'];
     }
 }

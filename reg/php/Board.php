@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Имя и эмодзи берутся из профиля.
 final class Board {
-    use Moderation, Participation, MeetingContacts, Rendezvous, Notices;
+    use Casework, Moderation, Participation, MeetingContacts, Rendezvous, Notices;
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
     public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null,
         private bool $meetingNotifications=false) {}
@@ -328,7 +328,7 @@ final class Board {
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest','queue','decide','caseList','caseHistory','caseAction','contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
@@ -341,12 +341,19 @@ final class Board {
         if (isset($user['ageStatus'])&&!in_array($op,['list','get','avatar','cover','publicProfile','participants',
             'export','stop','stopAll','revokeContacts','blockContacts','unsubscribe','report'],true)
             && !($op==='interest'&&($a['liked']??null)===false)) throw new ApiError(403,'adultRequired');
-        if (in_array($op,['queue','decide'],true)) {
+        if (in_array($op,['queue','decide','caseList','caseHistory','caseAction'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
             $this->reviewSchema();
-            return $op==='decide'?$this->decide($a,$viewer):$this->reports($a);
+            $this->caseSchema();
+            return match($op) {
+                'caseList'=>$this->caseList($a),
+                'caseHistory'=>$this->caseHistory($a),
+                'caseAction'=>$this->caseAction($a,$viewer),
+                'decide'=>$this->decide($a,$viewer),
+                default=>$this->reports($a)
+            };
         }
         if (in_array($op,['notices','readNotices','subscribe','unsubscribe'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');

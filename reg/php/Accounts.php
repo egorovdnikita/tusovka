@@ -28,7 +28,7 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V18_AGREEMENT__','privacy'=>'__V18_PRIVACY__','contacts'=>self::CONTACTS];
+        if ($contacts && $previous) $versions=['agreement'=>'__V19_AGREEMENT__','privacy'=>'__V19_PRIVACY__','contacts'=>self::CONTACTS];
         $versions['avatar']=$contacts?self::AVATAR:'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;

@@ -499,3 +499,17 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
   @keyframes menu-in{from{opacity:0;transform:translateY(-3px) scale(.985)}}
   @keyframes badge-in{from{opacity:0;scale:.95}}
 }
+
+/* Закрытая очередь модерации */
+.case-intro,.case-field,.case-dialog form,.case-step{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-xs,8px)}
+.case-intro,.case-step,.case-deadline,.case-field{font:500 14px/18px var(--rounded)}
+.case-intro small,.case-step time{color:var(--muted);font:inherit}
+.case-intro button{justify-self:start}
+.case-list .case-error,.case-deadline[data-late]{color:var(--danger);font-weight:600}
+.case-list .stop-dialog{max-height:85dvh;overflow:auto;overscroll-behavior:contain}
+.case-field{margin-top:12px;text-align:left}
+.case-field :is(input,select){box-sizing:border-box;min-width:0;width:100%;height:48px;border:none;border-radius:16px;
+  padding:0 12px;background:var(--page);color:var(--main);font:500 16px/20px var(--rounded)}
+.case-dialog .case-field,.case-dialog button{margin-top:4px}
+.case-step{padding:12px 0;border-bottom:1px solid var(--page)}
+.case-list .stop-dialog>p{margin-top:12px}

@@ -44,7 +44,7 @@ function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
         $maintenance=false;
-        // Только локальный планировщик и активный выпуск. Обновление 18 → 19
+        // Только локальный планировщик и активный выпуск. Обновление 19 → 20
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
@@ -182,7 +182,7 @@ function runLive():void {
     }
     $operator='';
     $auth=in_array($route,['/auth-api/session','/auth-api/verify','/auth-api/profile'],true);
-    $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide'],true);
+    $review=$route==='/board.php' && in_array($data['op']??null,['queue','decide','caseList','caseHistory','caseAction'],true);
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
