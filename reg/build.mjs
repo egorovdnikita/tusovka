@@ -1,3 +1,4 @@
+import {signatureDocuments} from './signature-documents.mjs';
 import {dailyAccessDocuments} from './daily-access-documents.mjs';
 import {composerDocuments} from './composer-documents.mjs';
 import {guideDocuments} from './guide-documents.mjs';
@@ -64,7 +65,8 @@ const edition23=emojiDocuments(edition22);
 const edition24=linkDocuments(edition23);
 const edition25=guideDocuments(edition24);
 const edition26=composerDocuments(edition25);
-const connected=dailyAccessDocuments(edition26);
+const edition27=dailyAccessDocuments(edition26);
+const connected=signatureDocuments(edition27);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -82,10 +84,11 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V26_AGREEMENT__',version('agreement',edition26))
+  .replaceAll('__V27_AGREEMENT__',version('agreement',edition27))
   .replaceAll('__V26_PRIVACY__',version('privacy',edition26))
-  .replaceAll('__V26_CONTACTS__',version('contacts',edition26))
-  .replaceAll('__V26_AVATAR__',version('avatar',edition26))
+  .replaceAll('__V27_PRIVACY__',version('privacy',edition27))
+  .replaceAll('__V27_CONTACTS__',version('contacts',edition27))
+  .replaceAll('__V27_AVATAR__',version('avatar',edition27))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -175,17 +178,20 @@ const v22=publicationDocuments(incidentDocuments(v20));
 const v23=emojiDocuments(v22);
 const v24=linkDocuments(v23);
 const v25=guideDocuments(v24);
-const installed=composerDocuments(v25);
-const beforeSupport=dailyAccessDocuments(installed);
+const v26=composerDocuments(v25);
+const v27=dailyAccessDocuments(v26);
+const installed=supportLayout(v27);
+const beforeSupport=signatureDocuments(v27);
 const currentPage=supportLayout(beforeSupport);
-writeFileSync(out+'/requisites-v27-before-support.html',beforeSupport);
+writeFileSync(out+'/requisites-v28-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
 writeFileSync(out+'/requisites-v23.html',v23);
 writeFileSync(out+'/requisites-v24.html',v24);
 writeFileSync(out+'/requisites-v25.html',v25);
-writeFileSync(out+'/requisites-v26.html',installed);
+writeFileSync(out+'/requisites-v26.html',v26);
+writeFileSync(out+'/requisites-v27.html',installed);
 writeFileSync(out+'/requisites-contacts.html',currentPage);
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+

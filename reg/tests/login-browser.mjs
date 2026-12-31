@@ -113,6 +113,12 @@ export async function checkLoginFlow(register=false){
       check(attempts===2&&consent,'Согласия привязаны к регистрации');
     }
     check(!published&&before===draft()&&find('.publish-alias .author svg'),'Заполненный черновик с галочкой до публикации');
+    const toggle='.publish-alias [role=switch]';
+    check(find(toggle)?.checked===false,'После входа подпись видят только участники');
+    await click(toggle);
+    check(find(toggle).checked&&!published,'Переключатель не публикует встречу');
+    await click(toggle);
+    check(!find(toggle).checked&&before===draft()&&!published,'Отмена выбора сохраняет черновик');
     return checks;
   }finally{window.fetch=original;}
 }

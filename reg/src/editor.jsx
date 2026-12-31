@@ -22,12 +22,22 @@ function ScheduleField({type,label,value,onChange,...props}){
   </div>;
 }
 
-function PublicSignature({person}){
+function PublicSignature({person,checked,onChange,disabled}){
   return <div className="publish-alias">
-    <Avatar person={person}/>
-    <div><div className="signature-name"><Author person={person}/> · Видно всем</div>
-      <span>Используй псевдоним без личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a></span>
-    </div>
+    <label>
+      <Avatar person={person}/>
+      <span className="signature-info">
+        <Author person={person}/>
+        <span id="signature-label">Показать подпись всем</span>
+      </span>
+      <input className="contact-switch" type="checkbox" role="switch" disabled={disabled}
+        aria-labelledby="signature-label" aria-describedby="signature-help" checked={checked}
+        onChange={event=>onChange(event.target.checked)}/>
+    </label>
+    <span id="signature-help">
+      {checked?'Не указывай личные данные.':'Подпись увидят только участники.'}{' '}
+      <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
+    </span>
   </div>;
 }
 
@@ -48,6 +58,11 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   const draftOnly=!emailEnabled;
   const submitLabel=draftOnly?'Сохранить черновик':
     !account.user?'Войти и продолжить':'Опубликовать';
+  // Выбор относится только к текущей форме и к показанному в ней оформлению.
+  // Он не попадает в сессионное хранилище и не переносится через смену профиля.
+  const [showSignature,setShowSignature]=useState(false);
+  const user=account.user;
+  useLayoutEffect(()=>{setShowSignature(false);},[user?.id,user?.name,user?.emoji,user?.avatarColor,user?.statusEmoji]);
   const scroll=useRef(0);
   const [title,setTitle]=useState(seed.title||'');
   const manual=useRef(new Set(seed.draftId?['date','time','place']:[]));
@@ -135,7 +150,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim()});
-      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()});
+      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()},showSignature);
     } catch(error) {
       setError(formWarning(error.conflict?'conflict':error.code));
       setConflict(error.conflict);
@@ -161,7 +176,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
         <FloatingField name="landmark" label="Как меня найти" example="Например, я в жёлтой куртке"
           autoComplete="off" maxLength={100} enterKeyHint="done" value={landmark} onChange={e=>setLandmark(e.target.value)}/>
       </fieldset>
-      {!conflict&&account.user?.school&&<PublicSignature person={account.user}/>}
+      {!conflict&&account.user?.school&&<PublicSignature person={account.user} checked={showSignature}
+        disabled={busy} onChange={setShowSignature}/>}
     </div>
     <ActionBar className="form-actions create-actions">
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}

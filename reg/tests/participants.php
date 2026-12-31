@@ -90,7 +90,7 @@ denied(403,fn()=>$board->handle(['id'=>$m['id']]+$read,$guest['token']));
 foreach (['',$other['token']] as $outside) {
     $summary=$board->handle($members,$outside);
     check($summary['interest']===1&&$summary['participants']===[]&&$summary['next']===null);
-    check($board->handle($detail,$outside)['author']===['name'=>'Организатор','emoji'=>'📋']);
+    check($board->handle($detail,$outside)['author']===['name'=>'Организатор','emoji'=>'👤']);
 }
 check($getAuthor($organizer['publicId'],$guest)['name']==='Организатор');
 $page=$board->handle($members,$host['token']);
@@ -133,7 +133,7 @@ $hostKey=$inside['author']['publicId'];
 check(!isset($getAuthor($hostKey,$guest)['photoKey']));
 foreach (['',$other['token'],$guest['token']] as $outside) {
     $separate=$board->handle(['id'=>$m['id']]+$detail,$outside);
-    check(!$separate['hasAvatar']&&$separate['author']===['name'=>'Организатор','emoji'=>'📋']);
+    check(!$separate['hasAvatar']&&$separate['author']===['name'=>'Организатор','emoji'=>'👤']);
     denied(404,fn()=>$board->handle(['op'=>'avatar','id'=>$id],$outside));
 }
 denied(404,fn()=>$public($hostKey));

@@ -68,6 +68,7 @@ export const api={
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
   decide:(profileId,row,decision,basis)=>call('decide',{profileId,basis,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
+  hideSignature:(profileId,id)=>call('hideSignature',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
   unblockContacts:(id,profileId,member)=>call('unblockContacts',{id,profileId,member}),
   blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
@@ -89,7 +90,10 @@ export const api={
       if(!point)throw Error(messages.fields);
       data.point=point;
     }
-    if(author)data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
+    if(input.publicSignature===true&&author){
+      data.publicSignature=true;
+      data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
+    }
     return enrich(await call('save',data));
   },
   interest:async({id},liked,profileId,replaceId)=>{

@@ -83,7 +83,7 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   </BottomSheet>;
 }
 
-export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLogin}){
+export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onHideSignature,onLogin}){
   const [sheet,setSheet]=useState('');
   const [leaving,setLeaving]=useState(false);
   function close(){setSheet('');}
@@ -98,7 +98,8 @@ export function MeetingMenu({item,user,now,like,report,mobile,notify,onStop,onLo
     finally{setLeaving(false);}
   }
   const items=[{label:'Скопировать ссылку',icon:'link-round',onClick:copy}];
-  if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'eye-closed',danger:true,onClick:onStop});
+  if(item.mine&&onHideSignature)items.push({label:'Скрыть подпись',icon:'eye-closed',onClick:onHideSignature});
+  if(item.mine&&onStop)items.push({label:'Прекратить показ',icon:'close-circle',danger:true,onClick:onStop});
   if(!item.mine)items.push({label:'Пожаловаться',icon:'danger-triangle',onClick:()=>setSheet('report')});
   if(canLeaveMeeting(user,item,now))items.push({label:'Отказаться от участия',icon:'logout',
     danger:true,onClick:leave,disabled:leaving});

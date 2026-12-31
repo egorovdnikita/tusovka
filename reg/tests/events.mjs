@@ -171,8 +171,15 @@ try{
     community:'svfu',district:'october'};
   const image='data:image/bmp;base64,'+'a'.repeat(72)+'testpixels';
   const signature={name:'Лис',emoji:'🦊',avatarColor:'mint',statusEmoji:'🌿'};
-  await api.save({...data,image,author:{...signature,photoRevision:2,publicId}},ticket);
-  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature});
+  const author={...signature,photoRevision:2,publicId};
+  for(const publicSignature of [undefined,false,1,'true']){
+    await api.save({...data,author,image,publicSignature},ticket);
+    assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
+  }
+  await api.save({...data,image,author,publicSignature:true},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature,publicSignature:true});
+  await api.hideSignature(user,id);
+  assert.deepEqual(calls.at(-1),{op:'hideSignature',profileId:user,id});
   await api.save({...data,contact:'private@example.com'},ticket);
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
   await api.save({...data,district:null},ticket);

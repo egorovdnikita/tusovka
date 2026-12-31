@@ -1,3 +1,4 @@
+import {signatureDocuments} from '../signature-documents.mjs';
 import {linkDocuments} from '../link-documents.mjs';
 import {emojiDocuments} from '../emoji-documents.mjs';
 import {publicationDocuments} from '../publication-documents.mjs';
@@ -33,7 +34,25 @@ const launch=read('.data/reg/requisites-v24.html');
 const current=read('.data/reg/requisites-contacts.html');
 const edition26=read('.data/reg/requisites-v26.html');
 assert.match(edition26,/№ 26/);
-assert.match(current,/№ 27/);
+const edition27=read('.data/reg/requisites-v27.html');
+assert.match(edition27,/№ 27/);
+assert.equal(signatureDocuments(edition27),current);
+assert.throws(()=>signatureDocuments(current),/исходную редакцию 27/);
+assert.match(current,/№ 28/);
+for(const id of ['agreement','privacy','avatar']){
+  const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
+  assert.match(section,/«Показать подпись всем»/);
+  assert.match(section,/«Организатор» и (?:нейтральный значок )?👤/);
+}
+assert.match(current,/Переключатель изначально выключен для каждой новой встречи/);
+assert.match(current,/для встреч, опубликованных до редакции № 28/);
+assert.match(current,/«Скрыть подпись» и оставить встречу в ленте/);
+assert.match(current,/до скрытия подписи, изменения псевдонима или оформления либо удаления встречи/);
+assert.match(current,/Возврат прежних значений её не восстановит/);
+assert.match(current,/Смена только учебного заведения подпись не скрывает/);
+assert.match(current,/Переключатель и публикация встречи не заменяют/);
+assert.match(current,/Открыть подпись заново в опубликованной встрече нельзя/);
+assert.doesNotMatch(current,/Чтобы убрать подпись с сайта, прекратите|При полном совпадении с прежней подписью|Публикуя встречу, вы открываете всем|карточка организатора с публичной подписью/);
 assert.match(current,/четырёх разных встречах/);
 assert.match(current,/каждые пять секунд/);
 assert.match(current,/Возврат встречи в ленту после жалобы/);
@@ -59,8 +78,10 @@ for(const id of ['agreement','privacy','contacts']){
   assert.ok(section.includes('Telegram'),id);
   assert.match(section,/галочк[аи]/i);
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
-  const edition26Section=edition26.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
-  assert.ok(read(web+'live.php').includes(createHash('sha256').update(edition26Section).digest('hex')));
+}
+for(const id of ['agreement','privacy','contacts','avatar']){
+  const prior=edition27.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
 assert.ok(!launch.includes('начатая публикация может завершиться автоматически'));
@@ -248,7 +269,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v27-before-support.html');
+const oldLayout=read('.data/reg/requisites-v28-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);

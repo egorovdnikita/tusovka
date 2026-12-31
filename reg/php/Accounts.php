@@ -51,8 +51,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V26_AGREEMENT__','privacy'=>'__V26_PRIVACY__','contacts'=>'__V26_CONTACTS__'];
-        $versions['avatar']=$contacts?($previous?'__V26_AVATAR__':self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V27_AGREEMENT__','privacy'=>'__V27_PRIVACY__','contacts'=>'__V27_CONTACTS__'];
+        $versions['avatar']=$contacts?($previous?'__V27_AVATAR__':self::AVATAR):'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -447,7 +447,17 @@ final class Accounts {
         $this->saveSchool($user['id'],$data);
         $this->saveAppearance($user['id'],$data);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
-        return $this->withContacts($this->current($token));
+        $updated=$this->current($token);
+        // Сравниваем сохранённые значения, включая нормализацию статуса старых клиентов.
+        // Смена только ленты ничего не отзывает. Возврат прежних полей не возобновляет показ.
+        foreach (['name','emoji','avatarColor','statusEmoji'] as $field) {
+            if (($user[$field]??'')===($updated['user'][$field]??'')) continue;
+            if ($this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_board_signatures'")->fetchColumn())
+                $this->query('DELETE FROM tvs_board_signatures WHERE meeting_id IN
+                    (SELECT id FROM tvs_board_meetings WHERE owner_id=?)',$user['id']);
+            break;
+        }
+        return $this->withContacts($updated);
     }
 
     public function logoutOthers(string $token,array $data):array {

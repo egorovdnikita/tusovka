@@ -36,7 +36,8 @@ final class Board {
     // Подпись действует для конкретного снимка оформления в конкретной публикации.
     // Не храним вторую копию псевдонима и не раскрываем последующие правки профиля.
     private function signature(string $id,array $person):string {
-        return $this->accounts->publicId('publication:'.$id.':'.json_encode([
+        // У старых публикаций не было отдельного выбора. Редакция документов сама по себе его не даёт.
+        return 'explicit-v1:'.$this->accounts->publicId('publication-opt-in-v1:'.$id.':'.json_encode([
             $person['name'],$person['emoji'],$person['avatarColor']??'',$person['statusEmoji']??''
         ],JSON_THROW_ON_ERROR));
     }
@@ -146,10 +147,11 @@ final class Board {
             $author=$authors[$r['owner_id']];
             $inside=$adult&&($r['owner_id']===$viewer||($r['participating']&&
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
-            if (!$inside&&!$paused&&isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))&&!self::publicIssue($author['name'],true)) {
-                unset($author['publicId']);
-            } elseif (!$inside) {
-                $author=['name'=>'Организатор','emoji'=>$author['emoji']];
+            $visible=isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))
+                &&!self::publicIssue($author['name'],true);
+            if (!$inside) {
+                if ($visible&&!$paused) unset($author['publicId']);
+                else $author=['name'=>'Организатор','emoji'=>'👤'];
             }
             // Для прежних карточек исключаем опасный текст из всех представлений.
             // Исходные записи и материалы разбора жалоб остаются в базе.
@@ -167,14 +169,20 @@ final class Board {
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'reported'=>$viewer!==''&&(bool)$r['reported'],
                 'description'=>'','group'=>'',
-                'author'=>$author];
+                'author'=>$author]+($r['owner_id']===$viewer?['signatureVisible'=>$visible]:[]);
         }
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
     }
+    // Вызывается только после проверки владельца встречи в одной транзакции.
+    private function hideSignature(string $id):void {
+        if ($this->hasTable('tvs_board_signatures'))
+            $this->query('DELETE FROM tvs_board_signatures WHERE meeting_id=?',$id);
+    }
+
     public const PUBLIC_RULES='__CONTACTS_AGREEMENT__';
     private function publish(string $owner,?string $school,array $a,string $token):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','listed','landmark']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','publicSignature','listed','landmark']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -194,6 +202,10 @@ final class Board {
         $local=$this->text($a['date']??null,10).' '.$this->text($a['time']??null,5);
         $start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$local,new DateTimeZone('+09:00'));
         if (!$start || $start->format('Y-m-d H:i')!==$local) throw new ApiError(400,'date');
+        // Старые клиенты автоматически присылали signature для любой встречи.
+        if (array_key_exists('publicSignature',$a)&&!is_bool($a['publicSignature'])) throw new ApiError(400,'fields');
+        $publishSignature=$a['publicSignature']??false;
+        if ($publishSignature&&!isset($a['signature'])) throw new ApiError(400,'fields');
         $prior=$this->query('SELECT id,title,place,community,starts FROM tvs_board_meetings
             WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetch(PDO::FETCH_ASSOC);
         if ($prior) {
@@ -207,15 +219,20 @@ final class Board {
                 || $this->storedDirections($prior['id'])!==$directions
                 || [$prior['title'],$prior['place'],(int)$prior['starts'],$item['theme']]
                 !==[$title,$place,$start->getTimestamp(),$theme]) $item['draftConflict']=true;
+            // Повтор после потери ответа может сузить доступ, но никогда не открывает его.
+            elseif (!$publishSignature) {
+                $this->hideSignature($prior['id']);
+                $item['signatureVisible']=false;
+            }
             return $item;
         }
         // Клиент подтверждает ожидаемую ленту. Новую публикацию привязывает сервер.
         if (!$currentFeed) throw new ApiError(409,'school');
         $author=null;
-        if (array_key_exists('signature',$a)) {
+        if ($publishSignature) {
             $author=$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)
                 +$this->accounts->appearance($owner)+['avatarColor'=>'','statusEmoji'=>''];
-            $expected=$a['signature'];
+            $expected=$a['signature']??null;
             if (!is_array($expected)||count($expected)!==4) throw new ApiError(400,'fields');
             foreach ($author as $k=>$value) if (($expected[$k]??null)!==$value) throw new ApiError(409,'changed');
             if ($issue=self::publicIssue($author['name'],true))
@@ -265,9 +282,9 @@ final class Board {
 
     private function personal(array $a,string $owner,?string $school):array {
         $op=$a['op'];
-        $this->fields($a,$op==='stop'?['op','profileId','id']:['op','profileId']);
+        $this->fields($a,in_array($op,['stop','hideSignature'],true)?['op','profileId','id']:['op','profileId']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
-        $this->stops();
+        if ($op!=='hideSignature') $this->stops();
         if ($op==='export') {
             $hasConsents=$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_registration_consents'")->fetchColumn();
             [$coordinates,$pointJoin]=$this->pointColumns();
@@ -301,11 +318,15 @@ final class Board {
         }
         $args=[$owner,time()-1800];
         $where='owner_id=? AND starts>?';
-        if ($op==='stop') {
+        if ($op==='stop'||$op==='hideSignature') {
             $id=$a['id']??null;
             if (!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ApiError(400,'fields');
             if (!$this->query('SELECT 1 FROM tvs_board_meetings WHERE id=? AND owner_id=?',$id,$owner)->fetchColumn())
                 throw new ApiError(404,'missing');
+            if ($op==='hideSignature') {
+                $this->hideSignature($id);
+                return ['signatureVisible'=>false];
+            }
             $where.=' AND id=?';
             $args[]=$id;
         }
@@ -325,7 +346,7 @@ final class Board {
         $this->query('DELETE FROM tvs_board_reports WHERE member_id=?',$owner);
         $this->stops();
         $this->query("DELETE FROM tvs_board_stops WHERE meeting_id IN ($mine)",$owner);
-        foreach (['tvs_contact_visibility','tvs_board_hidden','tvs_board_themes','tvs_board_districts','tvs_board_points','tvs_board_directions'] as $table) {
+        foreach (['tvs_contact_visibility','tvs_board_hidden','tvs_board_themes','tvs_board_districts','tvs_board_points','tvs_board_directions','tvs_board_signatures'] as $table) {
             if ($this->hasTable($table)) $this->query("DELETE FROM $table WHERE meeting_id IN ($mine)",$owner);
         }
         // Чужие жалобы сохраняют номер и причину, но не содержимое публикации и не связь с автором.
@@ -339,7 +360,7 @@ final class Board {
         if (in_array($a['op']??null,['contacts','revokeContacts','showContacts'],true)||
             (is_string($a['op']??null)&&str_starts_with($a['op'],'telegram'))) throw new ApiError(404,'missing');
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','export','report','restoreHidden','interest',...self::REVIEW_OPS,'blockContacts','unblockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'blockContacts','unblockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token),$write,$write?$a['op']:'');
     }
@@ -350,7 +371,7 @@ final class Board {
         // Запрет проверяем в той же транзакции, что и действие. Владелец сохраняет
         // право отказаться от участия, снять публикацию и получить свои данные.
         if (isset($user['ageStatus'])&&!in_array($op,['list','get','avatar','cover','publicProfile','participants',
-            'export','stop','stopAll','blockContacts','unsubscribe','report'],true)
+            'export','stop','stopAll','hideSignature','blockContacts','unsubscribe','report'],true)
             && !($op==='interest'&&($a['liked']??null)===false)) throw new ApiError(403,'adultRequired');
         if (in_array($op,self::REVIEW_OPS,true)) {
             if (!$viewer) throw new ApiError(401,'profile');
@@ -386,7 +407,7 @@ final class Board {
         }
         if ($op==='list' && count($a)!==1) throw new ApiError(400,'fields');
         if ($op==='list') return $this->get($viewer);
-        if (in_array($op,['stop','stopAll','export'],true)) {
+        if (in_array($op,['stop','stopAll','hideSignature','export'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             return $this->personal($a,$viewer,$user['school']);
         }

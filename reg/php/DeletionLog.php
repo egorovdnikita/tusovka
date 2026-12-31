@@ -84,7 +84,8 @@ final class DeletionLog {
             BEGIN INSERT INTO deletion_queue VALUES('profile',OLD.user_id,'Цвет аватара и эмодзи статуса','','replace'); END;";
         // Связанные записи могут удаляться явно либо каскадно. При каскаде родитель
         // уже недоступен, поэтому отмечаем их до удаления встречи.
-        foreach (['board_contacts'=>'Прежний контакт встречи','board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса'] as $table=>$category) {
+        foreach (['board_contacts'=>'Прежний контакт встречи','board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса',
+            'board_signatures'=>'Разрешение на показ подписи встречи'] as $table=>$category) {
             if (!isset($columns['tvs_'.$table]['meeting_id'])) continue;
             $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_parent_$table BEFORE DELETE ON main.tvs_board_meetings
                 WHEN OLD.owner_id<>'' AND EXISTS(SELECT 1 FROM tvs_$table WHERE meeting_id=OLD.id)
@@ -125,6 +126,7 @@ final class DeletionLog {
                 'unblockContacts'=>'Снятие ограничения',
                 'arrival'=>'Изменение отметки прибытия',
                 'stop','stopAll'=>'Прекращение показа встречи',
+                'hideSignature'=>'Скрытие подписи организатором',
                 'decide'=>'Решение модератора',
                 'logout'=>'Завершение сеанса',
                 'delivery'=>'Сбой доставки кода',

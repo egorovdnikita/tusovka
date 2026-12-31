@@ -53,7 +53,7 @@ assert.ok(feeds.filter(feed=>feed.section==='Вузы').length>=8);
 assert.ok(feeds.filter(feed=>feed.section==='Колледжи').length>=25);
 const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=>f.endsWith('.js')),'utf8');
 // Встречей делятся по ссылке, в том числе при недоступном буфере обмена.
-for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Отказаться от участия']){
+for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Скрыть подпись','Показать подпись всем','Отказаться от участия']){
   assert.ok(bundled.includes(label),label);
 }
 assert.doesNotMatch(bundled,/Добавить в сторис|Сторис вручную|Скачать картинку|Скачать PNG|Готовим приглашение|navigator\.canShare|navigator\.share\(/);

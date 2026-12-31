@@ -317,9 +317,8 @@ function MeetingApp({account,intent}) {
   useLayoutEffect(()=>{
     if(!active?.listed||active.hidden||finished)return;
     const {id,title,place,theme,time,date,community}=active;
-    const person=active.author;
-    // Имя, полученное только по правам участника, не переносим в закрытую карточку.
-    const author=person&&!person.publicId?person:{name:'Организатор',emoji:person?.emoji};
+    // После завершения нельзя считать последнюю увиденную подпись по-прежнему открытой.
+    const author={name:'Организатор',emoji:'👤'};
     lastPublic.current={id,title,place,theme,time,date,community,author,listed:true};
   },[active,finished]);
   const author=active&&meetingAuthor(active,account.user);
@@ -337,12 +336,19 @@ function MeetingApp({account,intent}) {
   const panelRoute=personal?'profile/'+step:editing&&!choosing&&editorPage?'#create/address':hash;
   const dismiss=usePageMotion({showLoader,open,route:open?panelRoute:'',mobile,topic,community:community.id,returning});
   const [stopping,setStopping]=useState(null);
-  function onStop(item){
-    if(account.user)setStopping({owner:account.user.id,item});
+  function onStop(item,signatureOnly=false){
+    if(account.user)setStopping({owner:account.user.id,item,signatureOnly});
   }
-  function onStopped({owner,item}){
+  function onStopped({owner,item,signatureOnly}){
     setStopping(null);
-    if(account.user?.id!==owner){reload();return;}
+    if(viewer.current!==owner){reload();return;}
+    if(signatureOnly){
+      const currentItem=created.find(m=>m.id===item.id&&m.mine);
+      if(currentItem)accept({...currentItem,signatureVisible:false},revision());
+      reload();
+      notify('Подпись скрыта',3000,'✅');
+      return;
+    }
     if(item){
       forget(item.id);
       if(location.hash==='#meeting-'+item.id)leavePanel();
@@ -429,7 +435,7 @@ function MeetingApp({account,intent}) {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data) {
+  async function publish(data,showSignature=false) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -443,7 +449,7 @@ function MeetingApp({account,intent}) {
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user);}
+      try{return await sendDraft(draft,account.user,showSignature);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -478,14 +484,15 @@ function MeetingApp({account,intent}) {
     }
     if(warning)notify(warning);
   }
-  async function sendDraft(draft,user,afterLogin=false,warning=''){
+  async function sendDraft(draft,user,showSignature){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
       const ticket={profileId:user.id,draftId};
-      if(location.hash!=='#create'||(afterLogin&&intent.current!==draft))return;
-      await saveMeeting({...data,...publicationFeed(user),author:publicationAuthor(user)},ticket,warning);
+      if(location.hash!=='#create')return;
+      const signature=showSignature===true?{publicSignature:true,author:publicationAuthor(user)}:{};
+      await saveMeeting({...data,...publicationFeed(user),...signature},ticket);
       if(viewer.current!==user.id)return;
       forgetPublication(user.id);
       setSaved(undefined);
@@ -579,6 +586,7 @@ function MeetingApp({account,intent}) {
         {personal&&step==='view'&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
         {!personal&&active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
         {!personal&&!finished&&active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+          onHideSignature={owner&&active.mine&&active.signatureVisible===true?()=>onStop(active,true):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>}
       {personal&&<Profile dismiss={dismissLogin} onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}

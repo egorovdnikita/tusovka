@@ -16,12 +16,20 @@ const stopViews={
     caption:'Встреча уже завершилась или её показ прекращён.'}
 };
 
+const signatureViews={
+  confirm:{emoji:'🙈',title:'Скрыть подпись?',action:'Скрыть',
+    caption:'Встреча останется в ленте. Подпись увидят только участники. Вернуть публичный показ подписи нельзя.'},
+  offline:{...stopViews.offline,caption:'Не удалось подтвердить скрытие подписи. Проверь подключение и повтори попытку.'},
+  session:{...stopViews.session,caption:'Обнови страницу и проверь, какой профиль открыт, прежде чем скрывать подпись.'},
+  missing:stopViews.missing
+};
+
 export function StopDialog({target,viewer,dismiss,done}){
   const [view,setView]=useState('confirm');
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const state=viewer===target.owner?view:'session';
-  const {emoji,title,caption,action}=stopViews[state];
+  const {emoji,title,caption,action}=(target.signatureOnly?signatureViews:stopViews)[state];
   async function stop(exit){
     if(pending.current)return;
     if(state==='session'||state==='missing'){
@@ -31,7 +39,8 @@ export function StopDialog({target,viewer,dismiss,done}){
     pending.current=true;
     setBusy(true);
     try{
-      await api.stop(target.owner,target.item.id);
+      const request=target.signatureOnly?api.hideSignature:api.stop;
+      await request(target.owner,target.item.id);
       exit(()=>done(target));
     }catch(e){
       pending.current=false;

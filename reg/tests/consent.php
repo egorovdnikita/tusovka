@@ -94,7 +94,7 @@ $draft=['op'=>'save','draftId'=>'224196fd-023b-453c-ac54-502b29194dfa','listed'=
 $thumbnail=base64_encode(str_repeat('rgb',96*96));
 $author=$a->current($two['token'])['user'];
 $signature=array_intersect_key($author,array_flip(['name','emoji','avatarColor','statusEmoji']));
-$post=$board->handle($draft+['profileId'=>$author['id'],'signature'=>$signature],$two['token']);
+$post=$board->handle($draft+['profileId'=>$author['id'],'publicSignature'=>true,'signature'=>$signature],$two['token']);
 $guest=$board->handle(['op'=>'list'],'');
 ensure(count($guest)===1&&$guest[0]['id']===$post['id']&&!$guest[0]['mine']);
 ensure(!$guest[0]['hasAvatar']&&!$guest[0]['photo']&&$guest[0]['author']['emoji']===$author['emoji']);

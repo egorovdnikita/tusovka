@@ -121,14 +121,14 @@ $withCover=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','pixels'=>$p,'avat
 deny(400,fn()=>$b->handle($withCover,$token));
 deny(400,fn()=>$b->handle(['coverConsent'=>Board::PUBLIC_RULES]+$withCover,$token));
 $signature=['name'=>$m['author']['name'],'emoji'=>$m['author']['emoji'],'statusEmoji'=>'','avatarColor'=>''];
-$approved=['draftId'=>$withCover['draftId'],'signature'=>$signature]+$draft;
+$approved=['draftId'=>$withCover['draftId'],'publicSignature'=>true,'signature'=>$signature]+$draft;
 deny(409,fn()=>$b->handle(['signature'=>['name'=>'Подмена']+$signature]+$approved,$token));
-$m2=$b->handle(parseRequest('/board.php',json_encode($approved)),$token);
-check($b->handle($approved,$token)===$m2);
 $db->prepare('UPDATE tvs_email_users SET name=? WHERE id=?')->execute(['test@example.com',$draft['profileId']]);
-$another=['draftId'=>'4572fb80-cc3e-435e-956a-2ceff164bce0','signature'=>['name'=>'test@example.com']+$signature]+$draft;
+$another=['draftId'=>'4572fb80-cc3e-435e-956a-2ceff164bce0','publicSignature'=>true,'signature'=>['name'=>'test@example.com']+$signature]+$draft;
 deny(422,fn()=>$b->handle($another,$token));
 $db->prepare('UPDATE tvs_email_users SET name=? WHERE id=?')->execute([$signature['name'],$draft['profileId']]);
+$m2=$b->handle(parseRequest('/board.php',json_encode($approved)),$token);
+check($b->handle($approved,$token)===$m2);
 $records=$db->query('SELECT * FROM tvs_board_signatures')->fetchAll(PDO::FETCH_ASSOC);
 check(count($records)===1&&$records[0]['meeting_id']===$m2['id']&&$records[0]['terms_version']===Board::PUBLIC_RULES);
 check($b->handle(['op'=>'get','id'=>$m2['id']],'')['author']===['name'=>$signature['name'],'emoji'=>$signature['emoji']]);

@@ -178,7 +178,7 @@ trait Participation {
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         // В прежних редакциях политики учебное заведение не входило в список.
-        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V26_PRIVACY__'],true)) $person['school']=$row['school'];
+        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V27_PRIVACY__','__V26_PRIVACY__'],true)) $person['school']=$row['school'];
         $person+=$this->accounts->appearance($row['id']);
         return $person;
     }
