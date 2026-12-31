@@ -47,10 +47,11 @@ function AgeScreen({registration=false,restricted=false,error,checks,children}){
       </div>
       {!restricted&&<div className="sheet-actions">
         <RegistrationChecks {...checks}/>
-        {error&&<p role="alert">{error}</p>}
       </div>}
-      {restricted&&error&&<p role="alert">{error}</p>}
-      <div className="sheet-actions">{children}</div>
+      <div className="sheet-actions">
+        {error&&<p role="alert">{error}</p>}
+        {children}
+      </div>
       <footer><div><DocumentLink id="age">Правила 18+</DocumentLink> · <DocumentLink id="complaints">Написать нам</DocumentLink></div>
         <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
     </section>
@@ -73,8 +74,10 @@ export function AdultAccess({account}){
           privacy:account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__'});
         await account.refreshAccount();
       }
-    }catch(e){setError(e.message);}
-    finally{setBusy(false);}
+    }catch(e){
+      const specific=['consent','account','profile','adultRequired','slowDown','safetyPause'].includes(e.code);
+      setError(exit||specific||!navigator.onLine?e.message:'Не удалось сохранить. Повтори позже.');
+    }finally{setBusy(false);}
   }
   return <AgeScreen restricted={restricted} error={error}
     checks={{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}>

@@ -81,6 +81,7 @@ assert.match(read('src/profile.jsx'),/<SchoolField choice=/);
 assert.match(read('src/app.jsx'),/if\(account.checking\)return location.hash==='#mine'[\s\S]*?Проверяем вход…[\s\S]*?if\(account.user\?\.ageStatus\)/);
 assert.match(read('src/profile.jsx'),/if\(locked\|\|incomplete\|\|missingConsent/);
 assert.match(read('src/profile.jsx'),/Проверить условия/);
+assert.match(read('src/profile.jsx'),/Не удалось сохранить\. Повтори позже\./);
 assert.equal(read('src/profile.jsx').match(/name="nickname"/g)?.length,1);
 assert.match(read('src/profile.jsx'),/name="nickname" label="Ваш псевдоним" example="Например, Алина К."/);
 assert.match(read('src/profile.jsx'),/<CommunityList current=\{choice\} profile/);
