@@ -21,7 +21,6 @@ $db=openLive($base);
 DeletionLog::begin($db);
 
 $db->exec("INSERT INTO tvs_email_users VALUES ('old','forget','Старое имя','test'),('active','keep','Сохранить','test');
-
     INSERT INTO tvs_board_meetings VALUES ('event','keep','draft','Пример','Парк',$t+7200,$t,'svfu',NULL,NULL);
     INSERT INTO tvs_board_reactions VALUES ('event','forget')");
 $accounts=new Accounts($db,$secret,1,static fn()=>false);
@@ -44,7 +43,7 @@ $db->exec("DELETE FROM tvs_board_reactions; DELETE FROM tvs_email_users WHERE id
     UPDATE tvs_age_access SET restricted_at=NULL,report_id=NULL,confirmed_at=2 WHERE user_id='keep'");
 DeletionLog::finish($db,$secret,$t+5,'removeProfile');
 $seq=(int)$db->query('SELECT max(seq) FROM tvs_deletions')->fetchColumn();
-check($seq>0);
+check($seq>=2);
 blocked(fn()=>RecoveryJournal::publish($base,$secret,$t+6,fn()=>[403,'']));
 $at=$t+7;
 $put($at);
@@ -53,12 +52,23 @@ $put($at+3600);
 check(count($sent)===4&&!RecoveryJournal::ready($base,$at+8100));
 $db->exec("UPDATE tvs_email_users SET name='Новое имя' WHERE id='keep'");
 $put($at+3610);
+// После снимка появилась жалоба. Затем имитируем разрыв в номерах журнала.
+$db->exec("UPDATE tvs_email_users SET name='Сохранить' WHERE id='keep';
+    INSERT INTO tvs_board_reports VALUES (1,'event','keep','test',1)");
+$put($at+3620);
+$db->exec("DELETE FROM tvs_board_reports;
+    DELETE FROM tvs_deletions WHERE seq=$seq;
+    INSERT INTO tvs_deletions(removed,subject,category,item,reason,method) VALUES(1,'test','test','test','test','test')");
+$put($at+3630);
 $accounts=$db=null;
 check(ini_set('open_basedir',$mac)!==false);
 $run=fn($time,$until,$key=null)=>Backup::rehearse($mac,$key??$secret,$stamp,$time,$until);
 $stats=$run($at,$at+10);
 check($stats['seq']===$seq&&$stats['events']>0&&$stats['removed']===2&&$stats['updated']===1);
-blocked(fn()=>$run($at+3610,$at+3620));
+foreach ([$at+3610,$at+3620,$at+3630] as $reject) {
+    blocked(fn()=>$run($reject,$reject+10));
+    check(!file_exists("$dir/rehearsal.tmp"));
+}
 blocked(fn()=>$run($at,$at+4500));
 blocked(fn()=>$run($at,$at-1));
 blocked(fn()=>$run($at+42,$at+50));
