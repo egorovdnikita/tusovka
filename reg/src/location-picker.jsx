@@ -5,6 +5,7 @@ import {FloatingField} from './ui.jsx';
 import {Button,IconButton,ActionBar,Notification} from './product.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Glyph} from './person.jsx';
+import locationLogo from './icons/location-logo.svg';
 import {MapControls} from './map-controls.jsx';
 import {cityPainter} from './city-draw.mjs';
 import {cityData,pinLabel,withinCity,mapCenter,searchCity,findPoint} from './city.mjs';
@@ -52,8 +53,9 @@ function MapPanel({city,draw,retry,place,point,move,outside}){
 }
 
 export function PlaceSummary({value,edit}){
-  return <button type="button" name="place" className="float-field place-summary" data-box-control="" data-appearance="ghost" onClick={edit}>
-    <span>{value?<><small>Где встречаемся</small>{value}</>:'Где встречаемся'}</span>
+  return <button type="button" name="place" className="place-summary event-line" data-box-control="" data-appearance="ghost" onClick={edit}>
+    <span className="location-logo"><img src={locationLogo} alt=""/></span>
+    <span>{value||'Выбери место'}</span>
     <Glyph name="alt-arrow-right" size={20}/>
   </button>;
 }

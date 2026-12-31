@@ -1,9 +1,12 @@
 /* Закрытый блок встречи использует те же поверхности и кнопки, что и остальная карточка. */
 .rendezvous {
   display:flex;flex-direction:column;align-items:stretch;gap:var(--inset);
-  width:100%;padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);
+  position:sticky;bottom:var(--bottom);z-index:2;flex:none;
+  margin:0 var(--inset) var(--bottom);padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);box-shadow:0 0 0 var(--inset) var(--page);
   overflow-wrap:anywhere;
 }
+.rendezvous::before{content:"";position:absolute;inset:100% calc(-1 * var(--inset)) auto;
+  height:var(--bottom);background:var(--page);pointer-events:none}
 .rendezvous[hidden],.meeting-sign[hidden]{display:none}
 .arrival-status{display:flex;gap:var(--spacing-2xs);align-items:center;text-align:left}
 .arrival-status>.fluent-emoji{flex:none;margin:0;font-size:var(--size-32)}

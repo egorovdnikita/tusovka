@@ -117,7 +117,7 @@ $photoRequest=$call('/auth-api/start',$start,$token);
 $clear=['id'=>$photoRequest['id'],'code'=>end($outbox)['code']]+$edit+$details+$off;
 $photoOnly=$call('/auth-api/verify',$clear,$token);
 denied(410,'expired',fn()=>$call('/auth-api/verify',$clear,$token));
-check($photoOnly['user']['statusEmoji']===''&&$photoOnly['user']['avatarColor']==='');
+check($photoOnly['user']['statusEmoji']==='⚡'&&$photoOnly['user']['avatarColor']==='');
 $advance();
 $expired=$call('/auth-api/start',$start,$token);
 $old=['id'=>$expired['id'],'code'=>end($outbox)['code']]+$details+$edit;

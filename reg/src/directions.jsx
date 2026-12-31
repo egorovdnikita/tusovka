@@ -4,7 +4,7 @@ import {api} from './api.mjs';
 const fields=[['entrance','Подъезд'],['floor','Этаж'],['room','Кабинет','Комната или кабинет'],['landmark','Как меня найти']];
 
 export function MeetingDirections({item,user,joined}){
-  if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||(joined===true&&item.participating!==false)))return null;
+  if(!item.id||!user?.id||item.hidden||item.hasDirections!==true||!(item.mine===true||(joined===true&&item.participating===true)))return null;
   // Даже до запуска эффекта другая встреча или другой профиль не увидят старые данные.
   return <Directions key={[item.id,user.id,item.mine,joined].join(':')} id={item.id} profileId={user.id}/>;
 }

@@ -1,8 +1,9 @@
 import {createElement,Fragment,useState,useEffect,useRef} from '../vendor/ui.js';
-import {CheckMark,Glyph} from './person.jsx';
+import {Avatar,Author,Glyph} from './person.jsx';
 import {Button,ActionBar} from './product.jsx';
 import {CategoryIcon} from './ui.jsx';
-import {ParticipantList} from './participants.jsx';
+import {BottomSheet} from './sheets.jsx';
+import {ParticipantList,ParticipantNotice} from './participants.jsx';
 import {meetingMapLink} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {when,themes} from './meetings.mjs';
@@ -10,6 +11,38 @@ import {MeetingDirections} from './directions.jsx';
 import {Rendezvous} from './rendezvous.jsx';
 import {ParticipationLimit} from './participation-limit.jsx';
 import locationLogo from './icons/location-logo.svg';
+
+function OrganizerCard({person,school,close}){
+  return <section className="action-sheet organizer-card">
+    <div className="sheet-copy">
+      <h2>Организатор</h2>
+      <Avatar person={person} large/>
+      <div className="organizer-name">
+        <Author person={person}/>
+        {person.verified===true&&<Glyph name="verified-check" size={20}/>}
+      </div>
+      {school&&<p>{school.name}</p>}
+    </div>
+    <Button family="neutral" fullWidth onClick={close}>Закрыть</Button>
+  </section>;
+}
+
+export function OrganizerBadge({person,school,mobile}){
+  const [open,setOpen]=useState(false);
+  return <Fragment>
+    <button data-box-control="" data-appearance="ghost" className="person-title" type="button"
+      aria-haspopup="dialog" aria-expanded={open} onClick={e=>{
+        e.currentTarget.focus({preventScroll:true});
+        setOpen(true);
+      }}>
+      <Avatar person={person}/><Author person={person}/>
+      {person.verified===true&&<Glyph name="verified-check" size={16}/>}
+    </button>
+    {open&&<BottomSheet label="Организатор" close={()=>setOpen(false)} centered={!mobile}>
+      {hide=><OrganizerCard person={person} school={school} close={hide}/>}
+    </BottomSheet>}
+  </Fragment>;
+}
 
 function EventInfo({item,user,now,past}){
   const map=meetingMapLink(item);
@@ -52,9 +85,6 @@ function EventActions({item,user,like,onLogin,notify,now}){
   return <Fragment><ActionBar className="event-actions">
     <Button family="static" fullWidth className="interest" loading={busy} onClick={toggle}>
       Я бы пошёл
-      <span className="count" aria-live="polite" aria-atomic="true">
-        <CheckMark variant="interest"/><span key={item.interest}>{item.interest}</span>
-      </span>
     </Button>
   </ActionBar>
     {limit&&!item.liked&&<ParticipationLimit {...{item,like,limit,now,notify}} close={()=>setLimit(null)}/>}
@@ -63,6 +93,8 @@ function EventActions({item,user,like,onLogin,notify,now}){
 
 export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload}){
   const past=ended(item,now);
+  const inside=!!user?.id&&!past&&item.listed&&!item.hidden&&
+    (item.mine||(item.liked&&item.participating===true&&!!item.author?.publicId));
   useEffect(()=>{
     if(past)notify('Встреча завершена',3000,'🏁');
   },[past]);
@@ -71,9 +103,10 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>
-      {!past&&contactsEnabled&&user&&(item.mine||item.liked)&&!item.hidden&&<Rendezvous {...{item,user,now}}/>}
-      {item.listed&&<ParticipantList {...{item,user,reload,past}}/>}
+      {inside?<ParticipantList {...{item,user,reload,past}}/>:
+        item.listed&&!past&&!item.hidden&&<ParticipantNotice restricted={!!item.liked}/>}
     </div>
+    {inside&&contactsEnabled&&<Rendezvous {...{item,user,now}}/>}
     {item.listed&&!past&&!item.mine&&<EventActions key={item.id+':'+user?.id} {...{item,user,like,onLogin,notify,now}}/>}
   </section>;
 }

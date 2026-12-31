@@ -28,7 +28,7 @@ assert.equal(remainingTime(0),'00:00');
 console.log('Проверены девять доменов, предупреждение при выходе, вставка шести цифр и таймер');
 
 const {meetingIssue,creationWarning,selectedTheme}=await import('../../src/meeting-form.mjs');
-const {publicationDraft,rememberPublication,restorePublication}=await import('../../src/publication.js');
+const {publicationDraft,rememberPublication,restorePublication,forgetPublication}=await import('../../src/publication.js');
 const time=Date.parse('2026-12-28T15:00:00Z'); // В Якутске уже 29 декабря.
 const fields={title:'Настолки',place:'Клуб',date:'2026-12-29',time:'00:01',community:'city',theme:'music',image:''};
 assert.equal(meetingIssue(fields,'review',time),undefined);
@@ -169,15 +169,15 @@ for(const point of [undefined,null,0,false,'62,129.5',[62,129.5],{},Object.creat
   const previous=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
   try{
     Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
-      setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)
+      setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key),removeItem:key=>storage.delete(key)
     }});
-    const secretFields={entrance:' 2а  ',floor:'0',room:'  Кабинет № 2 '};
+    const secretFields={landmark:' Я в жёлтой куртке у входа ',entrance:' 2а  ',floor:'0',room:'  Кабинет № 2 '};
     const pinned=publicationDraft({...guest,...secretFields,point:selectedPoint},guest.draftId);
-    const directions={entrance:'2а',floor:'0',room:'Кабинет № 2'};
+    const directions={landmark:'Я в жёлтой куртке у входа',entrance:'2а',floor:'0',room:'Кабинет № 2'};
     assert.deepEqual(pinned,{...guest,point:roundedPoint,...directions});
     assert.deepEqual(normalizeDirections({...secretFields,other:'не сохранять'}),directions);
-    assert.deepEqual(publicationDraft({...guest,entrance:'',floor:'   ',room:' '},guest.draftId),guest);
-    for(const [key,max] of Object.entries({entrance:12,floor:12,room:40})){
+    assert.deepEqual(publicationDraft({...guest,entrance:'',floor:'   ',room:' ',landmark:'  '},guest.draftId),guest);
+    for(const [key,max] of Object.entries({entrance:12,floor:12,room:40,landmark:100})){
       const limit='Я'.repeat(max);
       assert.deepEqual(normalizeDirections({[key]:' '+limit+' '}),{[key]:limit});
       for(const bad of [0,null,false,[],{},limit+'Я','1\n2','3\u202e4']){
@@ -190,6 +190,9 @@ for(const point of [undefined,null,0,false,'62,129.5',[62,129.5],{},Object.creat
     assert.equal(restorePublication('owner'),undefined);
     assert.ok(rememberPublication(restorePublication(),'owner'));
     assert.deepEqual(restorePublication('owner'),pinned);
+    forgetPublication('owner');
+    assert.equal(restorePublication('owner'),undefined);
+    assert.deepEqual(restorePublication(),pinned);
     assert.ok(rememberPublication({...pinned,point:{lat:200,lng:1}}));
     assert.deepEqual(restorePublication(),{...guest,...directions});
   }finally{

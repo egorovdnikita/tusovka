@@ -1,10 +1,14 @@
 import {createElement, useLayoutEffect, useState, useRef} from '../vendor/ui.js';
-import {Button} from './product.jsx';
 import {compact} from './ui.jsx';
 import {Avatar,Glyph,palette,avatarStyle} from './person.jsx';
 import {validEmoji} from './identity.js';
 import {BottomSheet} from './sheets.jsx';
 import {emojiGroups,quickEmojis,tones} from './emoji-groups.js';
+
+const automaticSwatch={
+  '--light-swatches':palette.map(entry=>entry[2]).join(','),
+  '--dark-swatches':palette.map(entry=>entry[3]).join(',')
+};
 
 function EmojiSheet({emoji,select,close,status}){
   const title=status?'Выбрать статус':'Выбрать эмодзи';
@@ -98,9 +102,14 @@ export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmo
     <div className="avatar-controls">
       <button type="button" className="emoji-trigger" ref={trigger} aria-label={'Выбрать эмодзи. Сейчас '+emoji}
         aria-haspopup="dialog" aria-expanded={open==='face'} disabled={busy} onClick={show}>
-        <Avatar person={{emoji,avatarColor,statusEmoji}} large/>
+        <Avatar person={{emoji,avatarColor}} large/>
       </button>
+      <button type="button" className="avatar-status" disabled={busy} aria-label={'Выбрать статус. Сейчас '+statusEmoji}
+        aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
+          opener.current=event.currentTarget;setOpen('status');
+        }}>{statusEmoji}<Glyph name="alt-arrow-down" size={16}/></button>
     </div>
+    <div className="avatar-caption">Аватар</div>
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}
@@ -109,17 +118,11 @@ export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmo
       <button className="more-emoji" type="button" disabled={busy} aria-label="Все эмодзи" title="Все эмодзи" aria-expanded={open==='face'} aria-haspopup="dialog"
         onClick={show}><Glyph name="menu-dots" size={24}/></button>
     </div>
+    <div className="avatar-caption">Цвет фона<span>{palette.find(([id])=>id===avatarColor)?.[1]||'Авто'}</span></div>
     <div className="avatar-palette" role="group" aria-label="Цвет фона">
       {[['','Авто'],...palette].map(([id,label])=><button key={id} type="button" aria-label={label} title={label}
-        disabled={busy} aria-pressed={avatarColor===id} style={avatarStyle(id,emoji)}
-        onClick={()=>setColor(id)}>{!id?'А':avatarColor===id?<Glyph name="check"/>:null}</button>)}
-    </div>
-    <div className="avatar-status">
-      <Button type="button" size="xs" family="neutral" className="soft-pill" disabled={busy}
-        aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
-          opener.current=event.currentTarget;setOpen('status');
-        }}>{statusEmoji?'Статус '+statusEmoji:'Добавить статус'}</Button>
-      {statusEmoji&&<button type="button" disabled={busy} aria-label="Убрать статус" onClick={()=>setStatus('')}><Glyph name="close"/></button>}
+        disabled={busy} aria-pressed={avatarColor===id} style={id?avatarStyle(id,emoji):automaticSwatch}
+        onClick={()=>setColor(id)}>{avatarColor===id?<Glyph name="check"/>:null}</button>)}
     </div>
     {open&&<EmojiSheet status={open==='status'} emoji={open==='status'?statusEmoji:emoji} select={open==='status'?setStatus:setEmoji} close={()=>setOpen(false)}/>}
   </div>;

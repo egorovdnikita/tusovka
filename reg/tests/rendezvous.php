@@ -54,7 +54,8 @@ $public=static function()use($id,$board,$host):void {
     }
 };
 
-denied(404,fn()=>$run($host));
+$early=$run($host);
+check(!$early['arrived']&&!$early['hostHere']);
 denied(404,fn()=>$arrive($host));
 $when(900);
 $read=['op'=>'rendezvous','id'=>$id,'profileId'=>$host['id']];
@@ -67,6 +68,7 @@ denied(400,fn()=>$run($host,'arrival',['here'=>true,'lat'=>1]));
 denied(403,fn()=>$run($outsider));
 denied(403,fn()=>$arrive($outsider));
 $before=$run($host);
+check($early['sign']===$before['sign']);
 check(!$before['hostHere']&&!$before['arrived']&&$before['othersHere']===0&&
     preg_match('/^[0-9a-f]{6}$/D',$before['sign'])&&$before['expires']>time()*1000);
 check(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_arrivals'")->fetchColumn());

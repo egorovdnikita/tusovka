@@ -192,7 +192,7 @@ img{max-width:100%}
 }
 #side :is(.profile-content,.profile-fields,.creation-fields)+.action-bar>*{pointer-events:auto}
 /* У списков без панели действий нижний край остаётся над прокруткой. */
-#side[data-screen=communities]::after,.public-profile::after,#detail:not(:has(.event-actions))::after{
+#side[data-screen=communities]::after,.public-profile::after,#detail:not(:has(.event-actions,.rendezvous))::after{
   content:"";position:sticky;bottom:0;z-index:2;flex:none;pointer-events:none;
   height:calc(var(--edge) + var(--safe-bottom));margin-top:calc(-1 * (var(--edge) + var(--safe-bottom)));
   background:linear-gradient(var(--bottom-fade)) top/100% var(--edge) no-repeat,
@@ -200,7 +200,7 @@ img{max-width:100%}
   opacity:0;transition:opacity 180ms ease-in-out;
 }
 #side[data-screen=communities][data-after]::after,.public-profile:has(.profile-content[data-after])::after,
-#side[data-after] #detail:not(:has(.event-actions))::after{opacity:1}
+#side[data-after] #detail:not(:has(.event-actions,.rendezvous))::after{opacity:1}
 .choice-row,.face-options,.menu-list,.emoji-grid{--from:0px;--to:0px}
 :is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-before]{--from:var(--spacing-s)}
 :is(.choice-row,.face-options,.menu-list,.emoji-grid)[data-after]{--to:var(--spacing-s)}
@@ -209,17 +209,22 @@ img{max-width:100%}
 
 /* Аватар. Статус без отдельной подложки. */
 .person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:var(--spacing-4xs);--offset:0px;
-  display:inline-grid;place-items:center;position:relative;flex:none;width:var(--face);height:var(--face);border-radius:50%;font-size:var(--glyph);line-height:1;background:var(--avatar-color,transparent)}
+  display:inline-grid;place-items:center;position:relative;flex:none;width:var(--face);height:var(--face);border-radius:50%;font-size:var(--glyph);line-height:1;--avatar-fill:var(--avatar-color,transparent)}
 @media(prefers-color-scheme:dark){
   .person-avatar[data-face="🐙"]{--avatar-dark:#522937}
   .person-avatar:is([data-face="😀"],[data-face="🦊"],[data-face="🍊"],[data-face="🌻"]){--avatar-dark:#594014}
-  .person-avatar{background:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}
+  .person-avatar{--avatar-fill:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}
 }
 .profile-link .person-avatar{--face:var(--size-40);--glyph:var(--size-24);--offset:calc(-1 * var(--spacing-4xs))}
 .person-title .person-avatar{--face:var(--size-32);--glyph:var(--size-20);--badge:var(--size-12);--cut:var(--spacing-min)}
 .person-avatar.large-face{--face:calc(2 * var(--size-64));--glyph:var(--size-80);--badge:var(--size-40);--cut:var(--size-14);--offset:calc(-1 * var(--spacing-6))}
 .face-tag{position:absolute;display:grid;place-items:center;bottom:var(--offset);right:var(--offset);font-size:var(--badge);width:var(--badge);height:var(--badge)}
-.face-fallback{display:block}
+.face-fallback{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;background:var(--avatar-fill)}
+.person-avatar:has(.face-tag) .face-fallback{
+  --center:calc(100% - var(--offset) - var(--badge)/2);
+  --hole:calc(var(--badge)/2 + var(--cut));
+  mask-image:radial-gradient(circle at var(--center) var(--center),transparent calc(var(--hole) - 1px),black var(--hole))
+}
 .author,.event-top,.attendance,.event-meta,.category{display:flex;align-items:center;min-width:0;gap:var(--spacing-4xs)}
 .author strong{font:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 h3 .author{max-width:100%}
@@ -246,7 +251,7 @@ h3 .author strong{white-space:normal;overflow-wrap:anywhere}
 #side[data-screen=communities] .panel-controls{background:var(--page)}
 .school-field{gap:var(--spacing-2xs);font:var(--body);text-align:left}
 .school-field>span{flex:1;overflow-wrap:anywhere}
-.school-field small{display:block;color:var(--muted);font:var(--small)}
+.school-field small{display:block;margin-bottom:var(--spacing-4xs);color:var(--muted);font:var(--small)}
 .school-field>svg,.school-field[data-empty]{color:var(--muted)}
 .sheet-body:has(.school-picker){overflow:hidden}
 .sheet-body>.school-picker{display:flex;flex-direction:column;gap:var(--spacing-xs);flex:auto;min-height:0}

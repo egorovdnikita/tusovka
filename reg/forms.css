@@ -33,7 +33,7 @@
 }
 .profile-create:has(.profile-retry){gap:var(--spacing-2xs)}
 .profile-content{align-items:center;gap:var(--spacing-2xs)}
-.profile-meetings+.profile-meetings{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
+:is(.profile-summary,.profile-meetings)+.profile-meetings{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
 .profile-summary{padding-inline:var(--gap);display:flex;flex-direction:column;align-items:center;gap:var(--gap);width:100%}
 .profile-summary h3{
   display:flex;justify-content:center;align-items:center;max-width:100%;margin:0;
@@ -62,37 +62,37 @@
 
 @property --field-fill{syntax:"<color>";inherits:false;initial-value:transparent}
 /* Подложка Surface и нейтральный интерактивный слой управляются независимо. */
-:is(.float-field,.quick-title,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button){
+:is(.float-field,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button){
   --field-fill:transparent;
   background:linear-gradient(var(--field-fill),var(--field-fill)),var(--form-control-fill,var(--surface));
   color:var(--main);
 }
 @media(hover:hover){
-  :is(.float-field,.quick-title,.emoji-input):hover:not(:has(:disabled:only-child,[readonly])),
+  :is(.float-field,.emoji-input):hover:not(:has(:disabled:only-child,[readonly])),
   :is(.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):hover:not(:disabled,[aria-pressed=true]){
     --field-fill:var(--control-appearance-neutral-fill-hover);
   }
 }
-:is(.float-field,.quick-title,.emoji-input):active:not(:has([readonly])),
+:is(.float-field,.emoji-input):active:not(:has([readonly])),
 :is(.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button):active:not(:disabled,[aria-pressed=true]){
   --field-fill:var(--control-appearance-neutral-fill-active);
 }
-:is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within{
+:is(.float-field,.emoji-input,.schedule-chip):focus-within{
   outline:1px solid var(--surface-base-border-strong);outline-offset:-1px;
 }
-:is(.float-field,.quick-title,.emoji-input,.schedule-chip):has([aria-invalid=true]),.emoji-input[data-error=true]{
+:is(.float-field,.emoji-input,.schedule-chip):has([aria-invalid=true]),.emoji-input[data-error=true]{
   outline:1px solid var(--danger);outline-offset:-1px;
 }
-:is(.float-field,.quick-title,.emoji-input) input{
+:is(.float-field,.emoji-input) input{
   appearance:none;min-width:0;padding:0;margin:0;outline:none;border:0;border-radius:0;
   background:transparent;color:inherit;caret-color:var(--main);
   font:var(--body);
   letter-spacing:var(--type-body-l-letter-spacing);
 }
-:is(.float-field,.quick-title,.emoji-input) input::placeholder{color:color-mix(in srgb,var(--main) 60%,transparent);opacity:1}
-.field-body input[data-before],.quick-row input[data-before]{--text-start:var(--spacing-s)}
-.field-body input[data-after],.quick-row input[data-after]{--text-end:var(--spacing-s)}
-:is(.field-body,.quick-row) input:is([data-before],[data-after]){
+:is(.float-field,.emoji-input) input::placeholder{color:color-mix(in srgb,var(--main) 60%,transparent);opacity:1}
+.field-body input[data-before]{--text-start:var(--spacing-s)}
+.field-body input[data-after]{--text-end:var(--spacing-s)}
+:is(.field-body) input:is([data-before],[data-after]){
   mask-image:linear-gradient(to right,transparent,currentColor var(--text-start,0px),currentColor calc(100% - var(--text-end,0px)),transparent);
 }
 .float-field{
@@ -102,7 +102,7 @@
 .float-field:has(input:is([readonly],:disabled)){color:var(--muted)}
 .float-field .field-body{position:relative;flex:1;min-width:0}
 .float-field .field-body input{display:block;width:100%;height:var(--field-height)}
-.float-field label,.schedule-value{
+.float-field label{
   position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
   color:color-mix(in srgb,var(--main) 60%,transparent);font:var(--body);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;
@@ -110,7 +110,7 @@
 .float-field .field-body[data-label=true] input:is(:focus,:not(:placeholder-shown)){
   padding-top:calc(var(--type-body-m-line-height) + var(--spacing-4xs));
 }
-.float-field .field-body input:is(:focus,:not(:placeholder-shown))+label,.schedule-control.filled label{
+.float-field .field-body input:is(:focus,:not(:placeholder-shown))+label{
   margin-top:calc((var(--type-body-l-line-height) + var(--spacing-4xs)) / -2);
   font:var(--small);
 }
@@ -144,10 +144,12 @@
 
 /* Фото, закреплённый эмодзи и свайп по быстрому выбору. */
 .avatar-editor{
-  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-xs);
+  display:flex;flex-direction:column;align-items:center;gap:var(--gap);
   margin-bottom:calc(var(--spacing-m) - var(--gap));
 }
-.avatar-editor .face-strip{margin-top:calc(var(--spacing-m) - var(--spacing-xs))}
+.avatar-caption{display:flex;justify-content:space-between;width:100%;font:var(--label);margin-top:var(--spacing-4xs)}
+.avatar-caption span{color:var(--muted);font:var(--small)}
+.avatar-controls+.avatar-caption{margin-top:var(--inset)}
 .avatar-controls{
   position:relative;align-self:center;flex:none;
   width:calc(2 * var(--size-64));height:calc(2 * var(--size-64));
@@ -161,11 +163,11 @@
 .face-options,.emoji-categories,.emoji-tones{overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
 .face-options{padding-right:var(--size-xl)}
 .face-strip .face-options[data-after]{--to:calc(var(--size-xl) + var(--gap))}
-.face-strip button,.emoji-picker button,.quick-row button{
+.face-strip button,.emoji-picker button{
   display:grid;place-items:center;flex:none;width:var(--size-xl);height:var(--size-xl);padding:0;
   border:0;border-radius:var(--rounding-full);cursor:pointer;font-size:var(--size-3xs);
 }
-:is(.face-strip,.emoji-picker) button[aria-pressed=true],.send-title,.emoji-input button{
+:is(.face-strip,.emoji-picker) button[aria-pressed=true],.emoji-input button{
   background:var(--primary);color:var(--contrast);
 }
 :is(.emoji-picker,.face-strip) button:focus-visible{outline-offset:-3px}
@@ -182,7 +184,7 @@
 }
 .emoji-picker h2{margin-top:var(--spacing-4xs)}
 .emoji-picker h4{margin:0;font:var(--label)}
-.emoji-input,.quick-title{
+.emoji-input{
   --entry-inset:calc(var(--spacing-4xs) + 1px);
   min-width:0;width:100%;padding:calc((var(--control-height) - var(--size-xl)) / 2) var(--entry-inset);
   min-height:var(--control-height);border-radius:var(--control-radius);
@@ -206,12 +208,12 @@
 @media(hover:hover){
   .emoji-trigger:enabled:hover{filter:brightness(.92)}
   .round-check input:enabled:not(:checked):hover{border-color:var(--main)}
-  .quick-row button:enabled:not(.send-title):hover,.schedule-chip:hover{background:var(--control-appearance-neutral-fill-hover)}
-  :is(.quick-row .send-title,.emoji-input button):enabled:hover{background:color-mix(in srgb,var(--primary) 92%,var(--contrast))}
+  .schedule-chip:hover{background:var(--control-appearance-neutral-fill-hover)}
+  .emoji-input button:enabled:hover{background:color-mix(in srgb,var(--primary) 92%,var(--contrast))}
 }
-:is(.quick-row .send-title,.emoji-input button):enabled:active{background:color-mix(in srgb,var(--primary) 84%,var(--contrast))}
-[data-keyboard] :is(.float-field,.quick-title,.emoji-input) input:focus-visible{outline:none}
-[data-keyboard] :is(.float-field,.quick-title,.emoji-input):has(input:focus-visible){outline-color:var(--muted)}
+.emoji-input button:enabled:active{background:color-mix(in srgb,var(--primary) 84%,var(--contrast))}
+[data-keyboard] :is(.float-field,.emoji-input) input:focus-visible{outline:none}
+[data-keyboard] :is(.float-field,.emoji-input):has(input:focus-visible){outline-color:var(--muted)}
 
 /* Почта и код делят одну строку сетки. Клавиатура меняет место под ней. */
 .profile-fields[data-login],.verification-form{
@@ -292,61 +294,46 @@
 
 .code-form .resend-button:disabled:not([aria-busy=true]){color:var(--muted);background:var(--surface)}
 
-/* Общий инпут главной и следующих шагов создания. */
+/* Обе точки входа ведут в один редактор. */
 .create-morph{width:100%;min-width:0;display:flex;justify-content:center}
-.create-morph>.primary-pill,.create-morph .quick-title{pointer-events:auto;white-space:nowrap}
-.create-morph .quick-title{margin-inline:auto}
-.quick-entry{position:relative;min-width:0;width:100%;margin:0;padding:0}
-.quick-row{display:flex;align-items:center;min-width:0}
-.quick-row button:not(.send-title){
-  width:var(--size-m);margin-inline-start:var(--spacing-4xs);background:transparent;color:var(--main);
-}
-.quick-row button:disabled{color:var(--control-appearance-disabled-content);cursor:default}
-.quick-row input[name=title],.quick-row input[name=place]{flex:1 1 auto;height:var(--size-xl)}
-.quick-row>input:first-child{padding-inline-start:calc(var(--spacing-s) - var(--entry-inset))}
-.quick-row>.send-title{margin-inline-start:var(--gap)}
+.create-morph>.primary-pill{pointer-events:auto;white-space:nowrap}
+
 #form fieldset,.draft-conflict{
   width:100%;min-width:0;padding:0;margin:0;border:0;
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);
 }
 #form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-#form .schedule-control :is(label,.schedule-value){left:var(--spacing-s);right:var(--spacing-s)}
-#form .schedule-control .schedule-value{
-  margin-top:calc((var(--type-body-m-line-height) + var(--spacing-4xs)) / 2);
-  color:var(--main);
+#form .meeting-composer{padding-top:var(--spacing-2xs);gap:var(--spacing-s)}
+.meeting-composer textarea{
+  appearance:none;width:100%;resize:none;overflow:hidden;margin:0;border:0;padding:0;
+  background:transparent;color:var(--main);text-align:center;overflow-wrap:anywhere;
+  font:var(--headline);letter-spacing:var(--type-h3-letter-spacing);outline:none;
 }
-.schedule-row{display:flex;flex:1;align-items:center;gap:var(--spacing-4xs);min-width:0;border:0;outline:none}
+.meeting-composer textarea::placeholder{color:var(--muted);opacity:1}
+[data-keyboard] .meeting-composer textarea:focus-visible{outline:2px solid var(--focus)}
+.meeting-composer>.choice-rail{margin-inline:calc(-1 * var(--inset));padding-bottom:var(--gap)}
+.schedule-row{display:flex;align-items:center;gap:var(--spacing-4xs);min-width:0}
+.schedule-row>svg{margin-right:var(--gap);color:var(--surface-base-content-subtle)}
 .schedule-chip{
   position:relative;display:grid;place-items:center;min-width:0;
   height:var(--size-s);padding-inline:var(--spacing-2xs);
-  background:color-mix(in srgb,var(--system-color-neutral-500) 20%,transparent);border-radius:var(--rounding-full);
+  background:var(--surface);border-radius:var(--rounding-full);
   font-size:var(--type-body-l-font-size);line-height:var(--type-body-l-line-height);
   white-space:nowrap;
 }
 .schedule-chip[data-filled=false]{color:var(--muted)}
 .schedule-chip span{overflow:hidden;max-width:100%;text-overflow:ellipsis}
-.schedule-chip input,.schedule-control input{
+.schedule-chip input{
   position:absolute;inset:0;opacity:0;min-width:0;width:100%;height:100%;cursor:pointer;
 }
-.schedule-chip input::-webkit-calendar-picker-indicator,.schedule-control input::-webkit-calendar-picker-indicator{
+.schedule-chip input::-webkit-calendar-picker-indicator{
   position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer;
 }
 .creation-fields{gap:var(--spacing-m);padding-bottom:var(--spacing-m)}
-/* Фото и поля составляют один блок. Соседние группы отделены от него на 24. */
-/* В состоянии подключения над блоком фото остаётся дополнительный отступ. */
-.creation-fields>.choice-rail{margin-inline:calc(-1 * var(--inset))}
-.choice-row .place-mark{--mark-size:var(--size-20)}
-.place-summary>svg,.location-options button>svg{flex:none}
-.place-summary{
-  width:100%;gap:var(--gap);text-align:left;font:var(--body);
-  padding-block:var(--spacing-2xs);border-radius:calc(var(--field-height) / 2);
-}
-.place-summary>span,.place-label{min-width:0;flex:1;overflow-wrap:anywhere}
-.place-summary small,.place-label small{
-  display:block;font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)
-}
-.place-summary small{margin:0 0 var(--spacing-4xs);color:color-mix(in srgb,var(--main) 60%,transparent)}
-.place-summary>svg,.place-summary:not(:has(small))>span,.location-options button>svg{color:var(--muted)}
+#form .place-summary{width:100%;text-align:left;font:var(--label);padding-block:var(--spacing-4xs)}
+.place-summary>svg,.location-options button>svg{flex:none;color:var(--muted)}
+.place-summary>span:not(.location-logo),.place-label{min-width:0;flex:1;overflow-wrap:anywhere}
+.place-label small{display:block;font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)}
 .location-options{display:flex;flex-direction:column;min-height:0}
 #form[data-searching=false] .address-fields{
   --map-overlap:var(--spacing-48);--pin-offset:var(--size-28);
@@ -448,15 +435,9 @@
   position:absolute;bottom:calc(var(--map-overlap) + var(--gap));left:var(--gap);padding:var(--spacing-4xs) var(--gap);
   font:var(--small);background:var(--page);color:var(--main);border-radius:var(--rounding-full)
 }
-@media(max-width:380px){
-  .schedule-chip{padding-inline:var(--gap);font-size:var(--type-body-m-font-size)}
-  .schedule-chip[data-filled=false]{padding-inline:var(--spacing-4xs)}
-  .quick-row:has(.schedule-row) button{width:var(--size-m);height:var(--size-m)}
-  .quick-row:has(.schedule-row){min-height:var(--size-xl)}
-}
 /* Появляются только новые элементы шага. Поле с клавиатурой остаётся на месте. */
 @media(prefers-reduced-motion:no-preference){
-  :is(.float-field,.quick-title,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button){
+  :is(.float-field,.emoji-input,.code-digit,.face-strip button,.emoji-grid button,.emoji-tones button,.emoji-categories button){
     transition:--field-fill 130ms ease-out,background-color 130ms ease-out,outline-color 130ms ease-out;
   }
   @keyframes form-reveal{
@@ -464,7 +445,7 @@
     to{opacity:1;translate:0 0}
   }
   :is(.creation-fields fieldset>.float-field,.creation-fields .pair,
-    .schedule-row,.send-title,.draft-conflict,.round-check){
+    .schedule-row,.draft-conflict,.round-check){
     animation:form-reveal .18s var(--motion-out);
   }
   .float-field .field-body label{transition:margin-top .15s ease-out,font-size .15s ease-out,line-height .15s ease-out}
@@ -473,18 +454,53 @@
 @media(forced-colors:active){
   .round-check input{appearance:auto}
   .round-check>span{display:none}
-  .code-digit[data-focus=true],:is(.float-field,.quick-title,.emoji-input,.schedule-chip):focus-within{outline:2px solid Highlight}
+  .code-digit[data-focus=true],:is(.float-field,.emoji-input,.schedule-chip):focus-within{outline:2px solid Highlight}
 }
 
-.avatar-palette,.avatar-status{display:flex;justify-content:center;align-items:center;gap:var(--spacing-2xs);max-width:100%;flex-wrap:wrap}
-.avatar-palette{margin-block:var(--gap);gap:var(--spacing-4xs)}
-.avatar-palette button,.avatar-status>button[aria-label]{display:grid;place-items:center;width:clamp(32px,10vw,44px);height:var(--size-44);border-radius:50%;position:relative;isolation:isolate;font:var(--small)}
-.avatar-palette button:before{content:"";position:absolute;inset:auto;width:calc(100% - 8px);aspect-ratio:1;background:var(--avatar-color);border-radius:inherit;z-index:-1}
+.avatar-status{
+  position:absolute;bottom:calc(-1 * var(--spacing-12));right:calc(-1 * var(--size-44));
+  display:flex;align-items:center;justify-content:center;gap:var(--gap);font-size:var(--size-32);
+  height:var(--size-52);width:calc(var(--size-64) + var(--size-20));
+  border-radius:var(--rounding-full);background:var(--surface);box-shadow:0 0 0 var(--gap) var(--page)
+}
+.avatar-palette{display:grid;grid-template-columns:repeat(8,minmax(0,var(--size-40)));justify-content:space-between;width:calc(100% + var(--spacing-10));margin-block:calc(-1 * var(--spacing-4xs)) calc(-1 * var(--spacing-6))}
+.avatar-palette button{display:grid;place-items:center;height:var(--size-44);border-radius:50%;position:relative;isolation:isolate}
+.avatar-palette button:before{content:"";position:absolute;inset:auto;width:min(84%,var(--size-30));aspect-ratio:1;background:var(--avatar-color);border-radius:inherit;z-index:-1}
 .avatar-palette button[aria-pressed=true]:before{outline:2px solid var(--main);outline-offset:2px}
 @media(prefers-color-scheme:dark){.avatar-palette button:before{background:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}}
-.publish-alias{display:flex;gap:var(--spacing-xs);align-items:center;margin:0;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
-.publish-alias strong,.publish-alias a{color:var(--main)}
-.publish-alias a{text-decoration:underline}
+.avatar-palette button:first-child:before{background:conic-gradient(var(--swatches))}
+.avatar-palette button:first-child{--swatches:var(--light-swatches,var(--surface))}
+@media(prefers-color-scheme:dark){.avatar-palette button:first-child{--swatches:var(--dark-swatches,var(--surface))}}
+.publish-alias{display:flex;gap:var(--spacing-2xs);align-items:center;margin:0;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
+.publish-alias strong{display:block;font:var(--label);color:var(--main)}
+.publish-alias a{color:inherit;text-decoration:underline}
+:is(.meeting-composer,.profile-fields:not([data-login])){--field-height:var(--control-height)}
+.float-field input[name=landmark]:not(:focus)::placeholder{opacity:0}
+.school-field[data-empty]:is(:focus-visible,[aria-expanded=true])>span{
+  font:var(--small);padding-bottom:calc(var(--type-body-l-line-height) + var(--spacing-4xs))
+}
 
-.creation-fields .wayfinding {display:grid;gap:var(--gap);flex:none;min-width:0}
-.wayfinding p {margin:0;padding-inline:var(--inset);color:var(--muted);font:var(--small)}
+/* Единственная маска клавиатуры. Центр привязан к нижней границе visualViewport.
+   Значения прозрачности по smoothstep(t) = t²(3 − 2t). */
+[data-soft-keyboard] #side[data-screen=editor]{overflow:visible}
+[data-soft-keyboard] #form{position:relative}
+[data-soft-keyboard] #form::after{
+  content:"";position:absolute;inset-inline:0;bottom:calc(-1 * var(--size-64));
+  height:calc(2 * var(--size-64));z-index:1;pointer-events:none;background:var(--page);
+  mask-image:linear-gradient(__KEYBOARD_FADE__);
+}
+[data-soft-keyboard] #form .form-actions{z-index:2}
+[data-soft-keyboard] #side #form .form-actions::before{display:none}
+/* Последние 64 px списка продолжаются под системной панелью. */
+[data-soft-keyboard] #side #form .creation-fields{
+  --reserved:0px;
+  --clearance:calc(2 * var(--size-64) + var(--bottom));
+  margin-bottom:calc(-1 * (var(--reserved) + var(--size-64)));
+}
+[data-soft-keyboard] #side #form:not([data-searching=true]) .creation-fields{
+  padding-bottom:var(--clearance);scroll-padding-bottom:var(--clearance);
+}
+[data-soft-keyboard] #side #form[data-stage=composer]:has(textarea:focus, input[name=landmark]:focus) .form-actions:has(>.primary-pill:only-child){display:none}
+[data-soft-keyboard] #form[data-searching=true] .address-results{
+  mask-image:none;padding-bottom:var(--clearance);scroll-padding-bottom:var(--clearance);
+}

@@ -6,8 +6,10 @@ trait ProfileAppearance {
         if (!array_key_exists('avatarColor',$data)&&!array_key_exists('statusEmoji',$data)) return;
         $color=$data['avatarColor']??null;
         $status=$data['statusEmoji']??null;
+        // Старый клиент мог отправить пустой статус при смене цвета.
+        if ($status==='') $status='⚡';
         if (!in_array($color,['','berry','honey','mint','sky','iris','rose','slate'],true)||
-            ($status!==''&&!self::singleEmoji($status))) throw new ApiError(400,'emoji');
+            !self::singleEmoji($status)) throw new ApiError(400,'emoji');
         $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_profile_appearance (
             user_id TEXT PRIMARY KEY NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
             color TEXT NOT NULL,status TEXT NOT NULL)');

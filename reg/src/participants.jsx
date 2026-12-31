@@ -4,15 +4,25 @@ import {ProfileMeetingList} from './cards.jsx';
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Button,IconButton,ActionBar,EmptyState} from './product.jsx';
 import {api} from './api.mjs';
+import {schoolById} from './communities.mjs';
 import {Loader} from './ui.jsx';
 import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
+export function ParticipantNotice({restricted}){
+  return <section className="participant-notice">
+    <FluentEmoji symbol="🔒"/>
+    <h3>{restricted?'Список недоступен':'Участники скрыты'}</h3>
+    <p>{restricted?'Организатор ограничил доступ к встрече.':'Нажми «Я бы пошёл», чтобы увидеть список.'}</p>
+  </section>;
+}
+
 function ParticipantRow({person,children}){
+  const school=schoolById(person.school);
   return <li className="participant-row" data-self={person.mine||undefined}>
     <Avatar person={person}/>
-    <Author person={person}/>
+    <div className="participant-name"><Author person={person}/>{school&&<small>{school.name}</small>}</div>
     {children}
   </li>;
 }
@@ -106,6 +116,7 @@ export function ParticipantList({item,user,reload,past}){
       document.removeEventListener('visibilitychange',sync);
     };
   },[key]);
+  if(page&&!page.photos&&page.interest>0)return <ParticipantNotice restricted/>;
   const status=error?'Не удалось загрузить участников':!page?'Загружаем участников…':
     page.interest===0?'Пока никто не присоединился':null;
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>
@@ -134,7 +145,7 @@ export function ParticipantList({item,user,reload,past}){
 }
 
 // Только общие активные встречи. При потере доступа сбрасываем данные автора.
-// Переход к автору доступен из шапки его встречи.
+// Для ранее сохранённых прямых ссылок. В шапке встречи открывается карточка.
 export function PublicProfile({profileKey,items=[],go,now,user}){
   const [state,setState]=useState({});
   const [attempt,retry]=useState(0);

@@ -1,3 +1,4 @@
+import {composerDocuments} from './composer-documents.mjs';
 import {guideDocuments} from './guide-documents.mjs';
 import {linkDocuments} from './link-documents.mjs';
 import {publicPatterns,contactPattern} from '../src/public-fields.mjs';
@@ -60,7 +61,8 @@ const edition21=incidentDocuments(edition20);
 const edition22=publicationDocuments(edition21);
 const edition23=emojiDocuments(edition22);
 const edition24=linkDocuments(edition23);
-const connected=guideDocuments(edition24);
+const edition25=guideDocuments(edition24);
+const connected=composerDocuments(edition25);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -78,10 +80,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V24_AGREEMENT__',version('agreement',edition24))
-  .replaceAll('__V24_PRIVACY__',version('privacy',edition24))
-  .replaceAll('__V24_CONTACTS__',version('contacts',edition24))
-  .replaceAll('__V24_AVATAR__',version('avatar',edition24))
+  .replaceAll('__V25_AGREEMENT__',version('agreement',edition25))
+  .replaceAll('__V25_PRIVACY__',version('privacy',edition25))
+  .replaceAll('__V25_CONTACTS__',version('contacts',edition25))
+  .replaceAll('__V25_AVATAR__',version('avatar',edition25))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -116,8 +118,14 @@ const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,mi
 const js="if(location.hostname==='www."+host+"')location.replace('"+origin+"/'+location.search+location.hash);\n"+result.outputFiles[0].text;
 if(/workers\.dev|firebaseapp|tusovka-online|internal\/redeem|за кофе кто|\/api\/visitor|На стенде/.test(js))throw Error('В выпуск попала другая среда');
 const foundation=['primitives','theme','adaptive','controls'].map(file=>read('reg/foundation/'+file+'.css'));
+// Маска клавиатуры. На XS вычисляем прозрачность для каждого пикселя.
+const keyboardFade=Array.from({length:129},(_,row)=>{
+  const t=row/128;
+  return 'rgba(0,0,0,'+Number((t*t*(3-2*t)).toFixed(5))+')';
+}).join(',');
 const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','rendezvous',
   ...(meetingNotifications?['notifications']:[]),'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
+  .replace('__KEYBOARD_FADE__',keyboardFade)
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
 put(prefix+'.js',js);
@@ -163,13 +171,15 @@ writeFileSync(out+'/requisites-v19.html',v19);
 const v20=caseDocuments(v19);
 const v22=publicationDocuments(incidentDocuments(v20));
 const v23=emojiDocuments(v22);
-const installed=linkDocuments(v23);
-const currentPage=guideDocuments(installed);
+const v24=linkDocuments(v23);
+const installed=guideDocuments(v24);
+const currentPage=composerDocuments(installed);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
 writeFileSync(out+'/requisites-v23.html',v23);
-writeFileSync(out+'/requisites-v24.html',installed);
+writeFileSync(out+'/requisites-v24.html',v24);
+writeFileSync(out+'/requisites-v25.html',installed);
 writeFileSync(out+'/requisites-contacts.html',currentPage);
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+

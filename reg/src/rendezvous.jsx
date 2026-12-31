@@ -32,11 +32,11 @@ function MeetingSign({sign,close,panel}){
 export function Rendezvous({item,user,now}){
   const start=startsAt(item);
   if(!user?.id||!item.listed||item.hidden||!(item.mine||item.liked)||
-    !Number.isFinite(start)||now<start-15*60000||now>=start+30*60000)return null;
-  return <Arrival key={[item.id,user.id,start,item.mine].join(':')} id={item.id} profileId={user.id} mine={item.mine}/>;
+    !Number.isFinite(start)||now>=start+30*60000)return null;
+  return <Arrival key={[item.id,user.id,start,item.mine].join(':')} id={item.id} profileId={user.id} mine={item.mine} now={now} start={start}/>;
 }
 
-function Arrival({id,profileId,mine}){
+function Arrival({id,profileId,mine,now,start}){
   const [state,setState]=useState(null);
   const [show,setShow]=useState(false);
   const [busy,setBusy]=useState('');
@@ -107,17 +107,20 @@ function Arrival({id,profileId,mine}){
     <InlineAlert>{error}</InlineAlert>
     <Button family="neutral" size="xs" onClick={()=>actions.current.refresh()}>Обновить</Button>
   </div>:null;
+  const opens=start-15*60000;
+  const early=now<opens;
+  const time=new Date(opens+9*3600000).toISOString().slice(11,16);
   const present=state.othersHere+Number(!mine&&state.arrived);
   const status=mine?(state.arrived?'Ты на месте':'Отметься, когда придёшь'):
-    state.hostHere?'Организатор на месте':'Организатор пока не отметился';
+    state.hostHere?'Организатор на месте':'Ждём организатора';
   return <Fragment>
     <section className="rendezvous" ref={block} aria-label="На месте встречи">
       <div className="arrival-status" aria-live="polite" aria-atomic="true">
-        <FluentEmoji symbol={state.hostHere?'👋':'📍'}/>
-        <div><h3>{status}</h3><p>Участников на месте · {present}</p></div>
+        <FluentEmoji symbol={mine?'📍':'👋'}/>
+        <div><h3>{status}</h3><p>{early?'На месте '+present+' человек · Отметка с '+time:'Участников на месте · '+present}</p></div>
       </div>
       <div className="arrival-actions">
-        <Button size="xs" family={state.arrived?'neutral':'static'} disabled={!!busy} loading={busy==='arrival'}
+        <Button size="xs" family={state.arrived?'neutral':'static'} disabled={early||!!busy} loading={busy==='arrival'}
           onClick={()=>actions.current.run('arrival',!state.arrived)}>
           {state.arrived?'Снять отметку':'Я на месте'}
         </Button>

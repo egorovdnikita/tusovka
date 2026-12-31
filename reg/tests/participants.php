@@ -37,7 +37,7 @@ $guestId=$guest['user']['id'];
 $otherId=$other['user']['id'];
 $save=['op'=>'save','draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0','title'=>'Встреча','place'=>'Парк','community'=>'svfu','district'=>null,
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),'listed'=>true,'profileId'=>$hostId];
-$where=['entrance'=>'door-only','floor'=>'floor-only','room'=>'room-only'];
+$where=['entrance'=>'door-only','floor'=>'floor-only','room'=>'room-only','landmark'=>'Я в жёлтой куртке у входа'];
 $card=$board->handle($where+$save,$host['token']);
 $id=$card['id'];
 $detail=['op'=>'get','id'=>$id];
@@ -96,8 +96,12 @@ check($getAuthor($organizer['publicId'],$guest)['name']==='Организато�
 $page=$board->handle($members,$host['token']);
 check($page['interest']===1&&!$page['liked']&&!$page['anonymous']&&count($page['participants'])===1);
 $person=$page['participants'][0];
-check($person===['publicId'=>'row-1','name'=>str_repeat('Я',40),'emoji'=>'📋','mine'=>false]);
+check($person===['publicId'=>'row-1','name'=>str_repeat('Я',40),'emoji'=>'📋','mine'=>false,'school'=>'svfu']);
 check($board->handle($members,$guest['token'])['participants'][0]===array_replace($person,['mine'=>true]));
+// Старая запись не разрешала раскрывать выбранное учебное заведение.
+$db->exec("UPDATE tvs_board_participants SET privacy_version='old'");
+check(!isset($board->handle($members,$host['token'])['participants'][0]['school']));
+$db->prepare('UPDATE tvs_board_participants SET privacy_version=?')->execute([$accounts->privacyVersion()]);
 denied(400,fn()=>$public($person['publicId']));
 denied(404,fn()=>$public($guestKey));
 // Частная картинка профиля никогда не выдаётся в списке.

@@ -1,7 +1,7 @@
 /* Отдельная кнопка организатора. Имя и сама строка участника не интерактивны. */
 .participant-list .contact-controls {
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  column-gap:var(--gap);margin-block-end:var(--spacing-2xs);
+  column-gap:var(--gap);margin-block-end:var(--gap);
 }
 .participant-row .contact-block {
   flex:none;margin-inline-start:auto;min-height:var(--size-l);

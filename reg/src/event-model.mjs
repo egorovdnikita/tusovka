@@ -24,8 +24,9 @@ export function meetingLink(item,origin){
 // обновляет публичные данные, не дублирует строку и не добавляет фиктивных людей.
 export function mergeMembers(existing,page,photos=false){
   const people=new Map(existing.map(person=>[person.publicId,person]));
-  for(const {publicId,name,emoji,avatarColor,statusEmoji,mine,blockId,blocked} of page){
+  for(const {publicId,name,emoji,avatarColor,statusEmoji,school,mine,blockId,blocked} of page){
     const person={publicId,name,emoji,mine:mine===true};
+    if(photos&&school)person.school=school;
     if(avatarColor)person.avatarColor=avatarColor;
     if(statusEmoji)person.statusEmoji=statusEmoji;
     if(!person.mine&&typeof blockId==='string'&&/^[1-9]\d{0,17}\.[a-f0-9]{64}$/.test(blockId)&&typeof blocked==='boolean'){

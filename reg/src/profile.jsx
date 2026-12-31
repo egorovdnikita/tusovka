@@ -75,7 +75,7 @@ function SchoolField({choice,disabled,select}){
   return <>
     <button type="button" className="float-field school-field" data-empty={!choice||undefined}
       disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
-      <span>{choice?<><small>Лента новых встреч</small>{choice.name}</>:label}</span>
+      <span>{choice?<><small>{label}</small>{choice.name}</>:label}</span>
       <Glyph name="alt-arrow-right" size={20}/>
     </button>
     {open&&<BottomSheet label={label} close={()=>setOpen(false)} centered={!compact.matches}>
@@ -95,7 +95,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
   const [avatarColor,setColor]=useState(initial?.avatarColor||'');
-  const [statusEmoji,setStatus]=useState(initial?.statusEmoji||'');
+  const [statusEmoji,setStatus]=useState(initial?.statusEmoji||'⚡');
   const [busy,setBusy]=useState(false);
   const locked=busy;
   const [enteredAddress,setAddress]=useState('');
@@ -111,7 +111,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const active=useRef(0),running=useRef(false),redirectNotice=useRef();
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
-  const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||'')||statusEmoji!==(original.statusEmoji||''));
+  const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||'')||statusEmoji!==(original.statusEmoji||'⚡'));
   const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit);
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
@@ -235,7 +235,7 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
         <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
         <FloatingField name="nickname" label="Ваш псевдоним"
-          autoComplete="nickname" showLabel={!!initial} maxLength={40} required disabled={locked} value={name}
+          autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
           aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
             setName(e.target.value);setNotice(null);
           }}/>

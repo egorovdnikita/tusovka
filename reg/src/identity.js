@@ -31,6 +31,7 @@ export function meetingAuthor(item,localProfile){
   if(item.author){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
+      ...(item.author.verified===true?{verified:true}:{}),
       ...(item.author.avatarColor?{avatarColor:item.author.avatarColor}:{}),
       ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{})};
   }

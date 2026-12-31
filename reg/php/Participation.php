@@ -142,12 +142,13 @@ trait Participation {
         return $owner&&$this->meetingMember($meeting,$viewer,$owner);
     }
 
-    // В списке достаточно номера версии. За JPEG обращаемся только после проверки прав.
-    // Личные фото и согласия на показ лишь из публикации здесь не подходят.
+    // Выбор ленты выдаём только внутри проверенного списка участников.
     private function participantRow(array $row,string $viewer,string $meeting):array {
 
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
+        // В прежних редакциях политики учебное заведение не входило в список.
+        if (!empty($row['school'])&&$row['privacy_version']===$this->accounts->privacyVersion()) $person['school']=$row['school'];
         $person+=$this->accounts->appearance($row['id']);
         return $person;
     }
@@ -171,7 +172,9 @@ trait Participation {
         $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',(SELECT b.blocked FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
         $out['participantPhotos']=true;
-        $people='SELECT u.id,u.name,u.emoji,p.position'.$blocked.' FROM tvs_board_participants p
+        $schools=$this->hasTable('tvs_profile_schools')?
+            ',(SELECT s.school FROM tvs_profile_schools s WHERE s.user_id=p.member_id) AS school':'';
+        $people='SELECT u.id,u.name,u.emoji,p.privacy_version,p.position'.$schools.$blocked.' FROM tvs_board_participants p
             JOIN tvs_email_users u ON u.id=p.member_id WHERE p.meeting_id=?';
         $args=[];
         if ($withBlocks) $args[]=$viewer;

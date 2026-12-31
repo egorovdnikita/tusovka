@@ -61,7 +61,7 @@ trait Rendezvous {
         $blocks=$this->hasTable('tvs_contact_blocks');
         if (!$host&&$blocks&&$this->query('SELECT 1 FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',
             $owner,$viewer)->fetchColumn()) throw new ApiError(403,'forbidden');
-        if ($now<$start-900||$now>=$end) throw new ApiError(404,'missing');
+        if ($now>=$end||($op==='arrival'&&$now<$start-900)) throw new ApiError(404,'missing');
         if ($op==='arrival') {
             if (!is_bool($a['here']??null)) throw new ApiError(400,'fields');
             $this->clearExpiredArrivals($now);

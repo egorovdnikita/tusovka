@@ -1,8 +1,7 @@
 import {useLayoutEffect} from '../vendor/ui.js';
 import {viewportBox} from './layout.mjs';
 
-// Общая геометрия сохраняется при переходе из быстрого ввода в редактор.
-// Двигаем панель ввода вместе с клавиатурой, оставляя ленту на месте.
+// Редактор следует за видимой областью. Размер ленты за ним не меняется.
 export function useViewport(){
   useLayoutEffect(()=>{
     const view=window.visualViewport;
@@ -14,6 +13,7 @@ export function useViewport(){
       else root.style.setProperty(name,value+'px');
     };
     function clear(){
+      delete root.dataset.softKeyboard;
       for(const name of ['--view-top','--view-height','--view-bottom','--feed-height','--covered-height'])set(name,null);
     }
     function update(){
@@ -35,6 +35,7 @@ export function useViewport(){
         clear();
         return;
       }
+      root.toggleAttribute('data-soft-keyboard',box.keyboard);
       set('--view-top',box.top);
       set('--view-height',box.height);
       set('--view-bottom',box.bottom);
@@ -45,7 +46,9 @@ export function useViewport(){
       if(scroll){
         const field=active.getBoundingClientRect(),area=scroll.getBoundingClientRect();
         const top=area.top+(parseFloat(getComputedStyle(scroll).scrollPaddingTop)||0);
-        if(field.bottom>area.bottom)scroll.scrollTop+=field.bottom-area.bottom;
+        const bottom=area.bottom-(box.keyboard&&scroll.closest('#form')?
+          parseFloat(getComputedStyle(scroll).scrollPaddingBottom)||0:0);
+        if(field.bottom>bottom)scroll.scrollTop+=field.bottom-bottom;
         else if(field.top<top)scroll.scrollTop-=top-field.top;
       }
     }

@@ -133,7 +133,17 @@ const row=participants.slice(participants.indexOf('function ParticipantRow('),pa
 assert.match(row,/<li className="participant-row"/);
 assert.doesNotMatch(row,/<(?:a|button)\b|\bonClick\b|\btabIndex\b|\brole=|data-box-control|#(?:mine|person-)/);
 assert.doesNotMatch(css,/\.participant-row:(?:active|hover)/);
-assert.match(read('src/app.jsx'),/className="person-title".*onClick=\{\(\)=>go\(toProfile\)\}/);
+assert.match(read('src/detail.jsx'),/function OrganizerCard/);
+assert.doesNotMatch(read('src/detail.jsx'),/go\(toProfile\)/);
+const builtStyles=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(name=>name.endsWith('.css')),'utf8');
+const fade=builtStyles.match(/mask-image:linear-gradient\((rgba\(0,0,0,0\),rgba[^;]+?)\);/);
+assert.ok(fade,'Маска клавиатуры не собрана');
+const stops=[...fade[1].matchAll(/rgba\(0,0,0,([.\d]+)\)/g)].map(match=>Number(match[1]));
+assert.equal(stops.length,129);
+stops.forEach((alpha,index)=>{
+  const t=index/128;
+  assert.ok(Math.abs(alpha-t*t*(3-2*t))<0.00001);
+});
 const vars=css+['primitives','theme','adaptive','controls'].map(name=>read('foundation/'+name+'.css')).join('\n');
 const declared=new Set([...vars.matchAll(/(--[\w-]+)\s*:/g)].map(m=>m[1]));
 for(const [,name] of css.matchAll(/var\((--[\w-]+)\)/g))assert.ok(declared.has(name),'Не найден токен '+name);

@@ -22,7 +22,7 @@ export function RoundButton({name,label,size=20,...props}) {
   return <IconButton family="neutral" appearance="soft" size="xs" icon={<Glyph name={name} size={size}/>}
     aria-label={label} title={label} {...props}/>;
 }
-export function FloatingField({label,action,multiline=false,className='',showLabel=true,...props}) {
+export function FloatingField({label,example,action,multiline=false,className='',showLabel=true,...props}) {
   const Field=multiline?'textarea':'input';
   const id=props.id||'event-'+props.name;
   const field=useRef();
@@ -33,7 +33,7 @@ export function FloatingField({label,action,multiline=false,className='',showLab
   },[]);
   return <div className={'float-field '+className}>
     <div className="field-body" data-label={showLabel}>
-      <Field ref={field} aria-label={label} placeholder={showLabel?' ':label} {...props} id={id}/>
+      <Field ref={field} aria-label={label} placeholder={showLabel?example||' ':label} {...props} id={id}/>
       {showLabel&&<label htmlFor={id}>{label}</label>}
     </div>
     {action}

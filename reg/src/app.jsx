@@ -6,7 +6,7 @@ import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
 import {StopDialog} from './personal-data.jsx';
 import {Profile,ProfileMenu,AdultAccess} from './profile.jsx';
-import {Avatar,Author,Glyph} from './person.jsx';
+import {Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
 import {profileStep} from './email-address.js';
 import {missingMeeting,publicationDraft,restorePublication,rememberPublication,forgetPublication} from './publication.js';
@@ -17,14 +17,13 @@ import {useMeetings} from './use-meetings.jsx';
 import {api} from '../src/api.mjs';
 import {createElement, useEffect, useLayoutEffect, useRef, useState, createRoot, Fragment} from '../vendor/ui.js';
 import {feeds, inCommunity, loadCommunity, schoolById, publicationFeed} from '../src/communities.mjs';
-import {fromMessage} from '../src/experience.mjs';
 import {visibleInFeed} from '../src/promotion.mjs';
 import {compact, Loader} from './ui.jsx';
 import {LikesContext} from './cards.jsx';
 import {CommunityList, Feed} from './feed.jsx';
 import {MeetingMenu,ReportReceipt} from './meeting-menu.jsx';
 import {Editor} from './editor.jsx';
-import {Detail} from './detail.jsx';
+import {Detail,OrganizerBadge} from './detail.jsx';
 import {Admin} from './moderation.jsx';
 
 function scrollFeedToTop(){
@@ -133,8 +132,8 @@ function MeetingApp({account}) {
     setSeed(saved);
     go('#create');
   }
-  function newDraft(title){
-    setSeed(fromMessage(title));
+  function newDraft(){
+    setSeed(undefined);
     go('#create');
   }
   const [hash,setHash] = useState(location.hash);
@@ -156,7 +155,7 @@ function MeetingApp({account}) {
   const [mobile,setMobile] = useState(compact.matches);
   const [topic,setTopic] = useState('');
   const [toast,setToast] = useState(null);
-  const sequence=useRef(0), panel = useRef(), previous = useRef(), editorBack=useRef();
+  const sequence=useRef(0), panel = useRef(), previous = useRef();
   const [reports,setReports]=useState({});
   const mutations=useRef(new Set());
   const [now,tick]=useState(Date.now);
@@ -331,7 +330,6 @@ function MeetingApp({account}) {
     if(personal&&step!=='view'&&account.user){setStep('view');return;}
     if(choosing && editing){go(editorHash);return;}
     if(editing&&editorPage){history.back();return;}
-    if(editing&&editorBack.current){editorBack.current();return;}
     dismiss(()=>{
       if(history.state?.panel)history.back();
       else {
@@ -460,7 +458,7 @@ function MeetingApp({account}) {
       returning.current=true;
       const page=location.hash==='#create'?history.state?.editorPage:'';
       setEditorPage(['address','search'].includes(page)?page:'');
-      if(location.hash==='#create'&&editorBack.current)return;
+      if(location.hash==='#create'&&hash==='#create')return;
       stopJoining();
       if(location.hash==='#create')setSeed(restorePublication(viewer.current));
       setHash(location.hash);
@@ -473,7 +471,7 @@ function MeetingApp({account}) {
       window.removeEventListener('popstate',navigate);
       window.removeEventListener('hashchange',navigate);
     };
-  },[]);
+  },[hash]);
   useEffect(()=>{
     if (!open) return;
     const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer,dialog[open]')) close();};
@@ -498,14 +496,11 @@ function MeetingApp({account}) {
     notify('Встреча недоступна');
   },[hash,!!selected,loading,status]);
   function content(){
-    const toProfile=active?.mine?'#mine':author?.publicId?'#person-'+author.publicId:null;
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
       ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
       <PageHeader backLabel={personal&&step==='code'?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
         {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
-        {active&&<button data-box-control="" data-appearance="ghost" className="person-title" type="button" disabled={!toProfile} onClick={()=>go(toProfile)}>
-          <Avatar person={author}/><Author person={author}/>
-        </button>}
+        {active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
         {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>
@@ -513,7 +508,7 @@ function MeetingApp({account}) {
         {...{account,items,step,setStep,go,newDraft,notify,now,status}}/>}
       {profileKey&&<PublicProfile key={profileKey+':'+owner} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} backRef={editorBack} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
       {checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
