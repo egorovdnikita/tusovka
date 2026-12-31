@@ -145,7 +145,7 @@ img{max-width:100%}
   /* Сохраняем позицию ленты, но не рисуем её под прозрачными панелями iOS. */
   .split #feed{visibility:hidden}
   #side{top:var(--view-top,0px)}
-  #side>*{width:var(--column);margin-inline:auto}
+  #side>:where(:not(.screen-loader)){width:var(--column);margin-inline:auto}
 }
 @media(min-width:1024px){
   :root{

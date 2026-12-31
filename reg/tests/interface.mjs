@@ -124,6 +124,10 @@ for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   if(source.includes('<>'))assert.match(source,/import\s*\{[^}]*\bFragment\b[^}]*\}\s*from/,file);
 }
 const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
+// В ожидании ответа лоадер — прямой потомок панели встречи или профиля.
+assert.match(css,/\.screen-loader\s*\{[^}]*width:var\(--size-28\);height:var\(--size-28\)/);
+assert.doesNotMatch(css,/#side\s*>\s*\*\s*\{[^}]*width:\s*var\(--column\)/,
+  'Ширина мобильной колонки не должна растягивать круглый лоадер');
 const participants=read('src/participants.jsx');
 const row=participants.slice(participants.indexOf('function ParticipantRow('),participants.indexOf('export function ParticipantList('));
 assert.match(row,/<li className="participant-row"/);
