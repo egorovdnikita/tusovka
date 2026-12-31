@@ -29,12 +29,14 @@
 }
 .profile-form .product-button.primary-pill{padding-inline:var(--size-28) var(--spacing-m)}
 @supports (width:calc-size(max-content,round(up,size,2px))){
-  :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button{width:calc-size(max-content,round(up,size,2px))}
+  :is(.code-form,.profile-form) .form-actions>.primary-pill,.code-form .resend-button,.profile-edit{width:calc-size(max-content,round(up,size,2px))}
 }
 .profile-create:has(.profile-retry){gap:var(--spacing-2xs)}
 .profile-content{align-items:center;gap:var(--spacing-2xs)}
 :is(.profile-summary,.profile-meetings)+.profile-meetings{margin-top:calc(var(--spacing-m) - var(--spacing-2xs))}
 .profile-summary{padding-inline:var(--gap);display:flex;flex-direction:column;align-items:center;gap:var(--gap);width:100%}
+.profile-summary:has(>.profile-identity){padding-inline:0}
+.profile-identity+.profile-edit{margin-top:calc(var(--spacing-xs) - var(--gap))}
 .profile-summary h3{
   display:flex;justify-content:center;align-items:center;max-width:100%;margin:0;
   text-align:center;overflow-wrap:anywhere;
@@ -43,7 +45,7 @@
 }
 .profile-summary h3 .author strong{display:inline}
 .profile-identity{
-  display:flex;flex-direction:column;align-items:center;gap:var(--spacing-4xs);
+  display:flex;align-self:stretch;flex-direction:column;align-items:center;gap:var(--spacing-4xs);
   min-width:0;max-width:100%;margin-top:calc(var(--spacing-4xs) - var(--gap));color:var(--muted);
   font:var(--label);text-align:center;overflow-wrap:anywhere;
 }

@@ -124,6 +124,9 @@ for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
   if(source.includes('<>'))assert.match(source,/import\s*\{[^}]*\bFragment\b[^}]*\}\s*from/,file);
 }
 const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
+// В обоих состояниях профиля общий gap входит в отступ перед кнопкой.
+assert.match(css,/\.profile-summary\s*\{[^}]*gap:var\(--gap\)/);
+assert.match(css,/\.profile-identity\+\.profile-edit\s*\{[^}]*margin-top:calc\(var\(--spacing-xs\) - var\(--gap\)\)/);
 // В ожидании ответа лоадер — прямой потомок панели встречи или профиля.
 assert.match(css,/\.screen-loader\s*\{[^}]*width:var\(--size-28\);height:var\(--size-28\)/);
 assert.doesNotMatch(css,/#side\s*>\s*\*\s*\{[^}]*width:\s*var\(--column\)/,
