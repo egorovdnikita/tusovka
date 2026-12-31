@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../../.data/reg/core.php';
+function check(bool $ok):void { if (!$ok) throw new RuntimeException('Ошибка проверки журнала'); }
+function blocked(Closure $action):void {
+    try { $action(); } catch (RuntimeException) { return; }
+    throw new RuntimeException('Восстановление должно быть заблокировано');
+}
+umask(0077);
+$root=getenv('TEST_PATH');
+check(!function_exists('mail')&&!function_exists('curl_exec')&&str_starts_with(basename($root),'tusovka-live.'));
+$base="$root/source";
+$mac="$root/isolated";
+$dir="$mac/backups";
+check(mkdir($base)&&mkdir($mac)&&mkdir($dir)&&ini_set('open_basedir',$root)!==false);
+file_put_contents("$base/object-storage.json",json_encode(['bucket'=>'example-bucket','accessId'=>'fixture-user-01','secret'=>str_repeat('example-',4)]));
+$secret=str_repeat('fixture-',4);
+$t=time();
+$stamp=(string)$t;
+$db=openLive($base);
+DeletionLog::begin($db);
+
+$db->exec("INSERT INTO tvs_email_users VALUES ('old','forget','Старое имя','test'),('active','keep','Сохранить','test');
+
+    INSERT INTO tvs_board_meetings VALUES ('event','keep','draft','Пример','Парк',$t+7200,$t,'svfu',NULL,NULL);
+    INSERT INTO tvs_board_reactions VALUES ('event','forget')");
+$accounts=new Accounts($db,$secret,1,static fn()=>false);
+$accounts->restrictAge('forget',1,true);
+$accounts->restrictAge('keep',2,true);
+$sent=[];
+$send=static function($url,$headers,$file)use(&$sent,$dir) {
+    $name=basename($url);
+    check(!isset($sent[$name])&&!str_contains(file_get_contents($file),'Старое имя'));
+    check(copy($file,"$dir/$name"));
+    $sent[$name]=true;
+    return [200,md5_file($file)];
+};
+Backup::run($base,$secret,'backup','',$t,$send);
+$put=fn($at)=>RecoveryJournal::publish($base,$secret,$at,$send);
+$put($t+1);
+$put($t+2);
+check(count($sent)===2&&RecoveryJournal::ready($base,$t+2));
+$db->exec("DELETE FROM tvs_board_reactions; DELETE FROM tvs_email_users WHERE id='forget';
+    UPDATE tvs_age_access SET restricted_at=NULL,report_id=NULL,confirmed_at=2 WHERE user_id='keep'");
+DeletionLog::finish($db,$secret,$t+5,'removeProfile');
+$seq=(int)$db->query('SELECT max(seq) FROM tvs_deletions')->fetchColumn();
+check($seq>0);
+blocked(fn()=>RecoveryJournal::publish($base,$secret,$t+6,fn()=>[403,'']));
+$at=$t+7;
+$put($at);
+check(count($sent)===3);
+$put($at+3600);
+check(count($sent)===4&&!RecoveryJournal::ready($base,$at+8100));
+$db->exec("UPDATE tvs_email_users SET name='Новое имя' WHERE id='keep'");
+$put($at+3610);
+$accounts=$db=null;
+check(ini_set('open_basedir',$mac)!==false);
+$run=fn($time,$until,$key=null)=>Backup::rehearse($mac,$key??$secret,$stamp,$time,$until);
+$stats=$run($at,$at+10);
+check($stats['seq']===$seq&&$stats['events']>0&&$stats['removed']===2&&$stats['updated']===1);
+blocked(fn()=>$run($at+3610,$at+3620));
+blocked(fn()=>$run($at,$at+4500));
+blocked(fn()=>$run($at,$at-1));
+blocked(fn()=>$run($at+42,$at+50));
+blocked(fn()=>$run($at,$at,str_repeat('x',32)));
+$journal="$dir/$stamp-$at.tvj";
+$original=file_get_contents($journal);
+file_put_contents($journal,$original.'x');
+blocked(fn()=>$run($at,$at));
+file_put_contents($journal,$original);
+file_put_contents("$dir/$stamp.tvs",'x',FILE_APPEND);
+blocked(fn()=>$run($at,$at));
+check(!file_exists("$dir/rehearsal.tmp")&&!file_exists("$mac/tusovka-v1.sqlite"));
+echo "OK: изолированное восстановление, удаление, возраст, повтор, отказ, срок и подмена\n";

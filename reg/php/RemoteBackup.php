@@ -73,27 +73,32 @@ final class RemoteBackup {
         } finally { fclose($handle); }
     }
 
-    // Вызывать только под блокировкой Backup после пробного восстановления.
-    public static function upload(string $base,string $record,?Closure $send=null):void {
-        self::requireOk(PHP_SAPI==='cli');
+    public static function putObject(string $base,string $name,string $archive,?Closure $send=null):void {
+        self::requireOk(PHP_SAPI==='cli'&&self::safe($archive)&&preg_match('/^[0-9]{10}(?:\.tvs|-[0-9]{10}\.tvj)$/D',$name));
         $config=$base.self::CONFIG;
-        if (self::ready($base,$record)) return;
         self::requireOk(self::safe($config)&&filesize($config)<=2048);
         $cfg=json_decode(file_get_contents($config),true,3,JSON_THROW_ON_ERROR);
         self::requireOk(is_array($cfg)&&count($cfg)===3
             &&preg_match('/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/D',$cfg['bucket']??'')
             &&preg_match('/^[A-Za-z0-9_-]{12,128}$/D',$cfg['accessId']??'')
             &&preg_match('~^[a-zA-Z0-9/_+=-]{20,128}$~D',$cfg['secret']??''));
-        self::requireOk((bool)preg_match('/^([0-9]{10}) ([1-9][0-9]*)$/D',$record,$parts));
-        $dir=$base.'/backups';
-        $name=$parts[1].'.tvs';
-        $archive=$dir.'/'.$name;
-        self::requireOk(self::safe($archive)&&filesize($archive)===(int)$parts[2]);
         $path='/'.$cfg['bucket'].'/daily/'.$name;
         [$headers,$expected]=self::request($cfg,$path,$archive,time());
         $send??=self::put(...);
         [$status,$etag]=$send('https://'.self::HOST.$path,$headers,$archive);
         self::requireOk($status===200&&is_string($etag)&&hash_equals($expected,strtolower($etag)));
+    }
+
+    // Вызывать только под блокировкой Backup после пробного восстановления.
+    public static function upload(string $base,string $record,?Closure $send=null):void {
+        self::requireOk(PHP_SAPI==='cli');
+        if (self::ready($base,$record)) return;
+        self::requireOk((bool)preg_match('/^([0-9]{10}) ([1-9][0-9]*)$/D',$record,$parts));
+        $dir=$base.'/backups';
+        $name=$parts[1].'.tvs';
+        $archive=$dir.'/'.$name;
+        self::requireOk(self::safe($archive)&&filesize($archive)===(int)$parts[2]);
+        self::putObject($base,$name,$archive,$send);
         $temp=$dir.'/uploaded.tmp';
         $out=fopen($temp,'xb');
         self::requireOk($out!==false);

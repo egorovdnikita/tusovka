@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 // Архив и пробное восстановление доступны только обработчику командной строки.
 final class Backup {
+    public const STRICT=['tvs_board_stops','tvs_board_decisions','tvs_contact_blocks','tvs_board_hidden',
+            'tvs_age_access','tvs_board_reports','tvs_case_events','tvs_rights_requests',
+            'tvs_incidents','tvs_incident_steps','tvs_deletions'];
+    public const META=['tvs_cleanup','tvs_cleanup_stopped','tvs_media_cleanup','tvs_contact_cleanup',
+            'tvs_deletion_exports','tvs_report_counter'];
     private const CHUNK=65536;
     private const KEEP=7;
     private const EPHEMERAL=['tvs_email_sessions','tvs_email_challenges','tvs_email_sends'];
@@ -38,7 +43,7 @@ final class Backup {
         return $db;
     }
 
-    private static function transientTables(PDO $db):array {
+    public static function transientTables(PDO $db):array {
         $tables=self::EPHEMERAL;
         foreach (['tvs_telegram_challenges','tvs_request_limits','tvs_phone_challenges','tvs_phone_sends','tvs_push_subscriptions','tvs_push_delivery','tvs_board_arrivals'] as $table)
             if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='$table'")->fetchColumn())
@@ -125,16 +130,11 @@ final class Backup {
         $restored=$tables($copy);
         // Ни старой строки, ни старого значения по тому же id. Решения, ограничения
         // и журнал проверяем в обе стороны, включая таблицы, созданные после снимка.
-        $both=['tvs_board_stops','tvs_board_decisions','tvs_contact_blocks','tvs_board_hidden',
-            'tvs_age_access','tvs_board_reports','tvs_case_events','tvs_rights_requests',
-            'tvs_incidents','tvs_incident_steps','tvs_deletions'];
-        $skip=['tvs_cleanup','tvs_cleanup_stopped','tvs_media_cleanup','tvs_contact_cleanup',
-            'tvs_deletion_exports','tvs_report_counter'];
         $stale=$missing=[];
         foreach ($restored+$source as $table=>$_) {
             self::ensure((bool)preg_match('/^tvs_[a-z0-9_]+$/D',$table));
-            if (in_array($table,$skip,true)) continue;
-            $strict=in_array($table,$both,true);
+            if (in_array($table,self::META,true)) continue;
+            $strict=in_array($table,self::STRICT,true);
             $rows=[];
             if (isset($restored[$table])) {
                 foreach ($copy->query("SELECT * FROM $table",PDO::FETCH_ASSOC) as $row) {
@@ -198,6 +198,31 @@ final class Backup {
             }
             self::ensure(fflush($out)&&fsync($out));
         } finally { fclose($in); fclose($out); }
+    }
+
+    // Отдельная пустая установка без доступа к рабочему файлу, даже только для чтения.
+    public static function rehearse(string $base,string $secret,string $stamp,int $at,int $cutoff):array {
+        umask(0077);
+        $dir=$base.'/backups';
+        self::ensure(PHP_SAPI==='cli'&&realpath($dir)===$dir&&realpath($base)===$base
+            &&!(fileperms($base)&0077)&&!(fileperms($dir)&0077)
+            &&!file_exists("$base/tusovka-v1.sqlite")&&!is_link("$base/tusovka-v1.sqlite"));
+        $state=RecoveryJournal::read($dir,$stamp,$at,$cutoff,$secret);
+        $path=$dir.'/rehearsal.tmp';
+        self::ensure(!file_exists($path)&&!is_link($path));
+        $lock=fopen($dir,'r');
+        self::ensure($lock!==false&&flock($lock,LOCK_EX|LOCK_NB));
+        try {
+            self::transfer("$dir/$stamp.tvs",$path,$secret,false);
+            self::inspect($path,$secret);
+            $stats=RecoveryJournal::reconcile(self::database($path),$secret,$state);
+            self::cleanCopy(self::database($path),$secret,$cutoff);
+            self::inspect($path,$secret);
+            return $stats;
+        } finally {
+            if (is_file($path)) self::ensure(unlink($path));
+            fclose($lock);
+        }
     }
 
     public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):?array {

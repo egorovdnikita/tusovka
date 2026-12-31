@@ -35,6 +35,7 @@ function scheduledCleanup(string $base,string $pepper):void {
         $db=openLive($base,false);
         Retention::run($db,new Accounts($db,$pepper,1,static fn()=>false),time());
         DeletionLog::export($db,$base,$pepper,time());
+        RecoveryJournal::publish($base,$pepper,time());
     } catch (Throwable) {
         // Сбой виден в мониторинге по просроченной отметке. Не останавливаем обработку сообщений.
         fwrite(STDERR,"Maintenance failed: retention\n");
@@ -78,7 +79,7 @@ function runMaintenance(array $args):int {
             if ($operator===''||!Accounts::documentsMatch($html,true)) return 1;
             [$base,$pepper]=privateStorage(dirname(__DIR__,2));
             if ($maintenance) scheduledCleanup($base,$pepper);
-            // Совместимость со старым именем задания. Только локальная очистка.
+            // Совместимость со старым именем задания. Очистка и резервирование журнала.
             return 0;
         }
         if (count($args)===2&&$args[1]==='app-install') {
@@ -183,7 +184,8 @@ function runLive():void {
         if ($token==='' && $data===['checkBoard'=>true]) {
             // Та же выборка, что при открытии ленты, без выдачи карточек проверке выпуска.
             $out['boardReady']=is_array($board->handle(['op'=>'list'],''));
-            $out['backupReady']=Backup::ready($base,time());
+            $out['recoveryJournalReady']=RecoveryJournal::ready($base,time());
+            $out['backupReady']=Backup::ready($base,time())&&$out['recoveryJournalReady'];
             $out['retentionReady']=Retention::ready($db,time());
             $out['contactCleanupReady']=Retention::contactsReady($db,time());
             $out['mediaCleanupReady']=Retention::mediaReady($db,time());
