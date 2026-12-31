@@ -5,7 +5,7 @@ import {useViewport} from './viewport.jsx';
 import {CreateButton} from './create-button.jsx';
 import {useScrollEdges} from './scroll-edges.jsx';
 import {StopDialog} from './personal-data.jsx';
-import {Profile,ProfileMenu,AdultAccess} from './profile.jsx';
+import {Profile,ProfileForm,ProfileMenu,AdultAccess} from './profile.jsx';
 import {Glyph} from './person.jsx';
 import {useEmail,enabled as emailEnabled} from './email.jsx';
 import {profileStep} from './email-address.js';
@@ -41,12 +41,22 @@ function PageHeader({title,backLabel,back,children}){
 
 function App(){
   const account=useEmail();
+  const intent=useRef(null);
+  // Обновление условий временно заменяет весь интерфейс. Не теряем переданный при входе черновик.
+  useLayoutEffect(()=>{
+    if(!account.user?.ageStatus)return;
+    if(account.signedInHere&&intent.current&&location.hash==='#create'&&history.state?.login){
+      if(rememberPublication(intent.current,account.user.id))forgetPublication(null);
+    }
+    intent.current=null;
+    if(history.state?.login)history.back();
+  },[account.user?.ageStatus,account.user?.id]);
   if(account.checking)return <Loader/>;
   if(account.user?.ageStatus)return <AdultAccess key={account.user.id} account={account}/>;
-  return <MeetingApp account={account}/>;
+  return <MeetingApp account={account} intent={intent}/>;
 }
 
-function MeetingApp({account}) {
+function MeetingApp({account,intent}) {
   useViewport();
   useScrollEdges();
   useEffect(()=>{
@@ -64,7 +74,7 @@ function MeetingApp({account}) {
   },[]);
   const {created,loading,status,reload,resetViewer,accept,updateDetail,forget,revision}=useMeetings();
   const [prefs,setPrefs]=useState({likes:{},views:{}});
-  const viewer=useRef();
+  const viewer=useRef(),departures=useRef(new Set());
   const [requestedStep,setStep]=useState('view');
   const step=profileStep(requestedStep,account,emailEnabled);
   const [community,setCommunity]=useState(loadCommunity);
@@ -84,7 +94,7 @@ function MeetingApp({account}) {
   const owner=account.user?.id||null;
   // Ожидание публикации существует только до явной отмены или ухода со страницы.
   // Восстановление вкладки и обычный вход по плюсу никогда не отправляют черновик.
-  const intent=useRef(null),sending=useRef(false);
+  const sending=useRef(false);
   const [joining,setJoining]=useState(false);
   function stopJoining(){
     intent.current=null;
@@ -102,12 +112,12 @@ function MeetingApp({account}) {
       // В том же кадре может завершиться регистрация. Очистить сообщения
       // прежнего сеанса, сохранив результат для нового владельца.
       setToast(current=>current?.audience===owner?current:null);
+      departures.current.clear();
       resetViewer();
       setReports({});
       setReceipt(null);
       if(previous===null&&owner&&account.signedInHere&&intent.current){
-        rememberPublication(intent.current,owner);
-        forgetPublication(null);
+        if(rememberPublication(intent.current,owner))forgetPublication(null);
         // Передаём черновик профилю до очистки намерения, даже если React
         // объединил ответ регистрации и возврат к форме в один рендер.
         if(schoolById(account.user.school)){
@@ -217,12 +227,46 @@ function MeetingApp({account}) {
     }catch(error){notify(error.message);}
   }
   const choosing = hash==='#communities';
-  const personal=hash==='#mine'||joining;
+  const [authOpen,setAuthOpen]=useState(false);
+  const modal=authOpen&&!owner&&(step==='email'||step==='code');
+  const onboarding=authOpen&&!owner&&(step==='age'||step==='intro');
+  const personal=(hash==='#mine'&&(!!owner||step==='view'))||joining||onboarding;
+  function beginLogin(){
+    if(authOpen)return;
+    history.pushState({...history.state,login:true},'',location.href);
+    setStep('view');
+    setAuthOpen(true);
+  }
+  function dismissLogin(){
+    setAuthOpen(false);
+    stopJoining();
+    if(history.state?.login)history.back();
+  }
+  useLayoutEffect(()=>{
+    if(hash==='#mine'&&!owner&&step!=='view'){
+      history.replaceState({},'',location.pathname+location.search);
+      setHash('');
+      beginLogin();
+    }
+  },[hash,owner,step]);
+  useLayoutEffect(()=>{
+    if(!authOpen||!owner)return;
+    setAuthOpen(false);
+    if(history.state?.login)history.back();
+  },[authOpen,owner]);
   const profileKey=hash.startsWith('#person-')?hash.slice(8):'';
   // При выборе вуза сохраняем введённые поля.
   const editorHash = choosing ? history.state?.editor : hash;
   const editing=draftReady&&editorHash==='#create';
-  const selected = items.find(item=>hash==='#meeting-'+item.id);
+  // После конца оставляем только открытые поля уже показанной встречи до ухода с экрана.
+  const lastPublic=useRef(null);
+  const current=items.find(item=>hash==='#meeting-'+item.id);
+  const last=lastPublic.current;
+  const finished=last&&hash==='#meeting-'+last.id&&!visibleInFeed(last,Date.now())?last:null;
+  const selected=finished||current;
+  useLayoutEffect(()=>{
+    if(hash!=='#meeting-'+lastPublic.current?.id)lastPublic.current=null;
+  },[hash]);
   // Чужую карточку открываем только после проверки по ID. Обновление ленты
   // не должно само снимать блокировку после ошибки или простоя.
   const detailId=selected?.mine===false&&created.includes(selected)?selected.id:null;
@@ -245,6 +289,12 @@ function MeetingApp({account}) {
           explain(error.message);
           return;
         }
+        const prior=lastPublic.current;
+        if(error.status===404&&prior?.id===detailId&&!visibleInFeed(prior,Date.now())){
+          tick(Date.now());
+          forget(detailId);
+          return;
+        }
         forget(detailId);
         leavePanel();
         notify('Встреча недоступна');
@@ -261,6 +311,14 @@ function MeetingApp({account}) {
   },[detailId,owner]);
   const checking=detailId&&verified!==detailId;
   const active=checking?null:selected;
+  useLayoutEffect(()=>{
+    if(!active?.listed||active.hidden||finished)return;
+    const {id,title,place,theme,time,date,community}=active;
+    const person=active.author;
+    // Имя, полученное только по правам участника, не переносим в закрытую карточку.
+    const author=person&&!person.publicId?person:{name:'Организатор',emoji:person?.emoji};
+    lastPublic.current={id,title,place,theme,time,date,community,author,listed:true};
+  },[active,finished]);
   const author=active&&meetingAuthor(active,account.user);
   const upcoming=items.filter(item=>visibleInFeed(item,now) &&
     !(checking&&detailMessage&&item.id===detailId) && inCommunity(item,community.id));
@@ -289,7 +347,7 @@ function MeetingApp({account}) {
     reload();
     notify('Показ прекращён');
   }
-  const profileTitle=['code','editCode'].includes(step)?'Код из почты':step==='email'?'Вход':
+  const profileTitle=step==='editCode'?'Код из почты':step==='age'?'Тебе есть 18 лет?':
     step==='intro'?'Знакомство':step==='account'?'Изменить профиль':'Профиль';
   const panelTitle=personal?profileTitle:profileKey?'Профиль':checking?'Встреча':choosing?'Выберите ленту':editing?(editorPage?'Адрес':'Новая встреча'):active?.title;
   function notify(message,duration=3000,emoji,action,audience=owner){
@@ -308,6 +366,7 @@ function MeetingApp({account}) {
       setHash('');
       return;
     }
+    if(next==='#mine'&&!owner&&step!=='view'){beginLogin();return;}
     if(next==='#mine')setStep('view');
     if (hash===next) { if(panel.current)panel.current.scrollTop=0;return; }
     if (!open) previous.current = document.activeElement;
@@ -323,10 +382,12 @@ function MeetingApp({account}) {
   function close() {
     returning.current=true;
     if(joining&&sending.current){stopJoining();return;}
-    if(personal&&step==='code'){setStep('email');return;}
+    if(onboarding){
+      if(step==='intro')setStep('age');else dismissLogin();
+      return;
+    }
     if(personal&&step==='editCode'){setStep('account');return;}
     if(joining){stopJoining();return;}
-    if(personal&&step==='intro'){setStep('email');return;}
     if(personal&&step!=='view'&&account.user){setStep('view');return;}
     if(choosing && editing){go(editorHash);return;}
     if(editing&&editorPage){history.back();return;}
@@ -351,6 +412,9 @@ function MeetingApp({account}) {
       const {previous,...saved}=await api.interest(item,replaceId?true:!item.liked,owner,replaceId);
       if(viewer.current!==owner)return;
       detailWatch.current?.invalidate();
+      if(saved.liked)departures.current.delete(item.id);
+      else if(item.liked&&saved.liked===false)departures.current.add(item.id);
+      if(replaceId&&saved.liked)departures.current.add(replaceId);
       if(previous)accept(previous,started);
       accept(saved,started);
       if(replaceId&&!previous)reload();
@@ -384,21 +448,26 @@ function MeetingApp({account}) {
       }
     }
     intent.current=draft;
+    if(!account.user){beginLogin();return;}
     setJoining(true);
-    setStep(account.user?'account':'view');
+    setStep('account');
   }
   async function finishProfile(user,warning,created){
     const draft=intent.current;
     const school=schoolById(user.school);
     if(!draft){
-      if(school)activateFeed(school);
+      if(school&&!hash)activateFeed(school);
+      if(authOpen){
+        if(warning||created)notify(warning||'Профиль создан',3000,undefined,undefined,user.id);
+        return;
+      }
       if(history.state?.from)history.back();else leavePanel();
       setStep('view');
       if(warning||created)notify(warning||'Профиль создан',3000,undefined,undefined,user.id);
       return;
     }
     if(location.hash!=='#create'||sending.current)return;
-    if(!school){setStep('account');return;}
+    if(!school){setJoining(true);setStep('account');return;}
     // Показываем подпись автору до явного нажатия «Опубликовать».
     if(viewer.current===user.id){
       setSeed(draft);
@@ -455,6 +524,11 @@ function MeetingApp({account}) {
   useEffect(()=>{
     const resize = ()=>setMobile(compact.matches);
     const navigate = ()=>{
+      if(authOpen&&!history.state?.login){
+        setAuthOpen(false);
+        if(!viewer.current)stopJoining();
+        if(location.hash===hash)return;
+      }
       returning.current=true;
       const page=location.hash==='#create'?history.state?.editorPage:'';
       setEditorPage(['address','search'].includes(page)?page:'');
@@ -471,7 +545,7 @@ function MeetingApp({account}) {
       window.removeEventListener('popstate',navigate);
       window.removeEventListener('hashchange',navigate);
     };
-  },[hash]);
+  },[hash,authOpen]);
   useEffect(()=>{
     if (!open) return;
     const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer,dialog[open]')) close();};
@@ -486,7 +560,7 @@ function MeetingApp({account}) {
       previous.current?.focus({preventScroll:true});
       previous.current=null;
     }
-  },[hash,open,step]);
+  },[hash,open,personal?step:null]);
   // Прямая ссылка проверяется после первого успешного ответа, отдельно от фокуса панели.
   const warned=useRef('');
   useEffect(()=>{
@@ -498,26 +572,26 @@ function MeetingApp({account}) {
   function content(){
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
       ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
-      <PageHeader backLabel={personal&&step==='code'?'Вернуться к вводу почты':'Назад'} back={close} title={active?null:panelTitle}>
-        {personal&&(step==='view'||step==='email')&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
-        {active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
-        {active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+      {!(onboarding&&step==='age')&&<PageHeader backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
+        {personal&&step==='view'&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
+        {!personal&&active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
+        {!personal&&!finished&&active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
-      </PageHeader>
-      {personal&&<Profile onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
+      </PageHeader>}
+      {personal&&<Profile dismiss={dismissLogin} onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
         {...{account,items,step,setStep,go,newDraft,notify,now,status}}/>}
-      {profileKey&&<PublicProfile key={profileKey+':'+owner} user={account.user} {...{profileKey,items,go,now}}/>}
+      {!personal&&profileKey&&<PublicProfile key={profileKey+':'+owner} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
-      {editing&&!joining&&<Editor {...{editorPage,openEditorPage,account}} key={editorHash+':'+owner} hidden={choosing} publish={publish}
+      {editing&&!personal&&<Editor {...{editorPage,openEditorPage,account}} key={editorHash+':'+owner} hidden={choosing} publish={publish}
         discardConflict={discardConflict} seed={seed} notify={notify}/>}
-      {checking&&(detailMessage?<Fragment>
+      {!personal&&checking&&(detailMessage?<Fragment>
         <EmptyState emoji="⏳" title="Обнови встречу" caption={detailMessage}/>
         <ActionBar><Button fullWidth family="neutral" onClick={()=>{explain('');detailWatch.current?.refresh();}}>Обновить встречу</Button></ActionBar>
       </Fragment>:<Loader/>)}
-      {active&&<Detail contactsEnabled={account.contactsEnabled} key={active.id+':'+owner+':'+account.expires} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,now,reload}}/>}
+      {!personal&&active&&<Detail left={departures.current.has(active.id)} contactsEnabled={account.contactsEnabled} key={active.id+':'+owner+':'+account.expires} item={active} user={account.user} onLogin={()=>go('#mine')} {...{notify,like,reload}} now={finished?Date.now():now}/>}
     </aside>;
   }
-  if(showLoader)return <Loader/>;
+  if(showLoader&&!modal)return <Loader/>;
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>
@@ -536,7 +610,9 @@ function MeetingApp({account}) {
         setReceipt(null);
         restore(receiptInfo.meeting,receiptInfo.temporary);
       }}/>}
-    <InstallPrompt enabled={!!account.contactsEnabled&&!receiptOpen&&!open&&!stopping&&!toast&&!status&&!hash&&!account.checking}/>
+    {modal&&<ProfileForm {...{account,step,setStep}} dismiss={dismissLogin}
+      finish={(warning,user)=>finishProfile(user,warning,false)}/>}
+    <InstallPrompt enabled={!authOpen&&!!account.contactsEnabled&&!receiptOpen&&!open&&!stopping&&!toast&&!status&&!hash&&!account.checking}/>
     {stopping&&<StopDialog viewer={owner} target={stopping} dismiss={()=>setStopping(null)} done={onStopped}/>}
     {toast?<Notification key={toast.sequence} {...toast} onDismiss={()=>setToast(null)}/>:
       !open&&status&&<Notification message={offline?'Нет сети':'Лента не обновилась'} emoji={offline?'📡':'⚠️'} duration={0}

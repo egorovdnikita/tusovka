@@ -151,8 +151,7 @@ trait Participation {
     // Данные об авторе и подписанный ключ фотографии выдаём только внутри общей встречи.
     private function viewerAllowed(string $viewer):bool {
         if ($viewer==='') return false;
-        $age=$this->accounts->ageRecord($viewer);
-        return isset($age['confirmed_at'])&&!isset($age['restricted_at']);
+        return $this->accounts->ageState($viewer)==='confirmed';
     }
 
     private function meetingMember(string $id,string $viewer,string $owner):bool {

@@ -42,6 +42,12 @@ $save=['op'=>'save','draftId'=>'06599fbf-983b-4914-abce-562249fc62aa','title'=>'
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'community'=>'svfu','listed'=>true,'profileId'=>$host['id']];
 $id=$legacy->handle($save,$host['token'])['id'];
+denied(503,fn()=>$legacy->handle(['op'=>'notices','profileId'=>$host['id']],$host['token']));
+// Встреча из прежней редакции. Перед новым действием пользователи принимают текущую.
+foreach ([$host,$member,$other,$outsider] as $person) {
+    $connected->confirmAge($person['token'],['profileId'=>$person['id'],'adult'=>true,
+        'agreement'=>$connected->agreementVersion(),'privacy'=>$connected->privacyVersion()]);
+}
 $when=static fn(int $offset)=>$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?')->execute([time()+$offset,$id]);
 $run=static fn(array $who,string $op='rendezvous',array $extra=[])=>$board->handle(
     $extra+['op'=>$op,'id'=>$id,'profileId'=>$who['id']],$who['token']);
@@ -53,7 +59,6 @@ $kinds=static fn($who)=>array_column($notices($who)['items'],'kind');
 check(!$kinds($host)&&!$kinds($member));
 denied(401,fn()=>$board->handle(['op'=>'notices','profileId'=>$host['id']],''));
 denied(409,fn()=>$board->handle(['op'=>'notices','profileId'=>$host['id']],$member['token']));
-denied(503,fn()=>$legacy->handle(['op'=>'notices','profileId'=>$host['id']],$host['token']));
 $join($member);
 check($kinds($host)===['joined']&&!$kinds($outsider));
 $when(600);

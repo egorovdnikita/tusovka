@@ -33,6 +33,8 @@ export function Avatar({person,large=false}){
     {person?.statusEmoji&&<span className="face-tag">{person.statusEmoji}</span>}
   </span>;
 }
-export function Author({person}){
-  return <span className="author"><strong>{person.name||person.host||'Участник'}</strong></span>;
+export function Author({person,size=16}){
+  return <span className="author"><strong>{person.name||person.host||'Участник'}</strong>
+    {person.verified===true&&<Glyph name="verified-check" size={size}/>}
+  </span>;
 }

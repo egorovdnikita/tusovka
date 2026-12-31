@@ -89,9 +89,9 @@ function SchoolField({choice,disabled,select}){
   </>;
 }
 
-function ProfileForm({initial,finish,account,setStep,step,publishing}){
+export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const original=useRef(initial).current;
-  const registration=step==='intro',login=step==='email';
+  const registration=step==='intro'||step==='age',login=step==='email';
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
   const [avatarColor,setColor]=useState(initial?.avatarColor||'');
@@ -119,6 +119,15 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
   const missingConsent=registration&&(!adult||!agreement||!privacy);
+  useEffect(()=>{
+    if(!challenge?.expiresAt)return;
+    const expire=()=>{
+      setChallenge(null);setCode('');
+      if(step==='code')inform('Запроси новый код','expired');
+    };
+    const timer=setTimeout(expire,Math.max(0,challenge.expiresAt-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[challenge,step]);
   function inform(message,reason){setNotice(message?{message,reason}:null);}
   const warning=notice&&<Notification message={notice.message} emoji={alerts[notice.reason]||'⚠️'} onDismiss={()=>setNotice(null)}/>;
   useLayoutEffect(()=>{
@@ -147,11 +156,14 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       if(error.retryAfter){tick(error.retryAfter);setUntil(Date.now()+error.retryAfter*1000);}
       if(confirm){
         setCode('');
-        if(error.status===410||error.reason==='cookie')setChallenge(null);
+        if(error.status===410||error.reason==='cookie'||error.reason==='delivery')setChallenge(null);
         else input.current?.focus({preventScroll:true});
       }
-      if(error.reason==='consent')clearConsent();
-      if((confirm&&['consent','name','emoji','school','changed','address','emailDomain'].includes(error.reason))||error.status===401){
+      if(error.reason==='consent'){
+        clearConsent();
+        if(registration){redirectNotice.current={message:error.message,reason:error.reason};setStep('age');}
+      }
+      if((step==='code'&&error.reason==='delivery')||(confirm&&['consent','name','emoji','school','changed','address','emailDomain'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -177,14 +189,14 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       }
       return send();
     }
-    if(confirm&&(!challenge||code.length!==6))return;
+    if(confirm&&(!challenge||code.length!==6||challenge.expiresAt<=Date.now()))return;
     run(async current=>{
       if(step==='code'){
         // Вход не отправляет имя, аватар и согласия. Ветку выбирает сервер
         // только после проверки кода, в том числе при публикации черновика.
         const result=await account.change('verify',{id:challenge.id,code,rememberEmail:challenge.email},challenge.email);
         if(!current())return;
-        if(result.pending)setStep('intro');
+        if(result.pending)setStep('age');
         else await finish(result.warning,result.user,false);
         return;
       }
@@ -212,6 +224,57 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
       }
     });
   }
+  if(login||step==='code'){
+    const delivery=notice?.reason==='delivery';
+    const title=delivery?'Письмо не отправлено':login?'Вход по почте':
+      notice?.reason==='expired'?'Код истёк':notice?.reason==='code'?'Код не подошёл':'Код из письма';
+    const explanation=delivery?'Не удалось отправить код. Попробуй ещё раз.':
+      notice&&(login||!['code','expired'].includes(notice.reason))?notice.message:null;
+    return <BottomSheet label={title} busy={busy} close={dismiss} centered={!compact.matches}>
+      {hide=><form className="action-sheet auth-sheet" noValidate onSubmit={submit}>
+        <div className="illustration" aria-hidden="true"><FluentEmoji symbol={login?'📭':'📨'}/></div>
+        <div className="sheet-copy">
+          <h2 aria-live="polite">{title}</h2>
+          {explanation&&<p role="alert">{explanation}</p>}
+          {login?<FloatingField name="email" label="Напиши свою почту" type="email" showLabel={false}
+            className="email-field" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+            aria-invalid={['email','emailDomain','address'].includes(notice?.reason)||undefined}
+            required maxLength={254} readOnly={busy} value={address} onChange={e=>{
+              setAddress(e.target.value);setNotice(null);
+              if(normalizeEmail(e.target.value)!==challenge?.email)setChallenge(null);
+            }}/>:<strong>{address.trim()}</strong>}
+          {login&&<span className="login-age"><DocumentLink id="age">18+</DocumentLink> · <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink></span>}
+          {!login&&<><CodeInput label="Код из письма" value={code} input={input} locked={busy||!challenge}
+            error={notice?.reason==='code'} onChange={value=>{setCode(value);setNotice(null);}}/>
+            <ResendButton compact {...{busy,seconds,send}}/></>}
+        </div>
+        <div className="sheet-actions">
+          <Button fullWidth type="submit" loading={busy}
+            disabled={!enabled||busy||(login?waiting||!address.trim():!challenge||code.length!==6)}>
+            {login?(waiting?'Повторить через '+remainingTime(seconds):'Получить код'):'Продолжить'}
+          </Button>
+          {login?<Button fullWidth className="auth-cancel" type="button" family="neutral" disabled={busy} onClick={hide}>Отмена</Button>:
+            <Button fullWidth type="button" family="neutral" disabled={busy} onClick={()=>setStep('email')}>Изменить почту</Button>}
+        </div>
+      </form>}
+    </BottomSheet>;
+  }
+  if(step==='age'||(registration&&missingConsent))return <section className="age-screen registration-age" aria-labelledby="age-title">
+    <section>
+      <h1 id="age-title">Тебе есть 18 лет?</h1>
+      <p>Встречи доступны только совершеннолетним.</p>
+      {notice&&<p role="alert">{notice.message}</p>}
+      <div className="sheet-actions">
+        <RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>
+      </div>
+      <div className="sheet-actions">
+        <Button fullWidth disabled={missingConsent} onClick={()=>setStep('intro')}>Продолжить</Button>
+        <Button fullWidth family="neutral" onClick={dismiss}>Назад</Button>
+      </div>
+      <footer><div><DocumentLink id="age">Правила 18+</DocumentLink> · <DocumentLink id="complaints">Написать нам</DocumentLink></div>
+        <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
+    </section>
+  </section>;
   if(confirm)return <form className="code-form" noValidate onSubmit={submit}>
     <div className="verification-form form-scroll">
       <div className="code-recipient"><span>Отправили код на</span><strong>{address.trim()}</strong></div>
@@ -227,29 +290,23 @@ function ProfileForm({initial,finish,account,setStep,step,publishing}){
   </form>;
 
   const invalid=['email','emailDomain','address','limit','paused','name','school','consent'].includes(notice?.reason);
-  const label=waiting?'Повторить через '+remainingTime(seconds):login?
-    (challenge&&seconds?'Продолжить':'Получить код'):
-    initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
+  const label=waiting?'Повторить через '+remainingTime(seconds):initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
-    <div className="profile-fields form-scroll" data-login={login||undefined} data-expanded={registration}>
-      {login?<div className="login-illustration"><FluentEmoji symbol="📬"/></div>:<>
-        <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
-        <FloatingField name="nickname" label="Ваш псевдоним"
-          autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
-          aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
-            setName(e.target.value);setNotice(null);
-          }}/>
-        <SchoolField choice={choice} disabled={locked} select={id=>{setSchool(id);setNotice(null);}}/>
-      </>}
-      {(login||initial)&&<FloatingField name="email" label={initial?'Почта профиля':'Напиши свою почту'}
+    <div className="profile-fields form-scroll" data-expanded={registration}>
+      <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
+      <FloatingField name="nickname" label="Ваш псевдоним"
+        autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
+        aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
+          setName(e.target.value);setNotice(null);
+        }}/>
+      <SchoolField choice={choice} disabled={locked} select={id=>{setSchool(id);setNotice(null);}}/>
+      {initial&&<FloatingField name="email" label="Почта профиля"
         className="email-field" type="email" showLabel={false} readOnly={!!initial&&!!account.ownerEmail}
         aria-invalid={['email','emailDomain','address'].includes(notice?.reason)||undefined}
         inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
         required={needsCode} maxLength={254} disabled={locked} value={displayAddress} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
-      {login&&<span className="login-age"><DocumentLink id="age">18+</DocumentLink> · <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink></span>}
-      {registration&&<RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>}
     </div>
     <ActionBar className="form-actions">
         {warning}
@@ -306,13 +363,13 @@ function ProfileEvents({status,items,now,go}){
   </>;
 }
 
-export function Profile({account,profile,items,now,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume}){
+export function Profile({account,profile,items,now,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume,dismiss}){
   const user=account.user,person=user||profile,school=schoolById(user?.school);
   const editing=step==='account'||step==='editCode';
-  if(step!=='view')return <ProfileForm key={editing&&user?user.id:step==='intro'?account.pendingId:'email'}
-    initial={editing?user:null} {...{account,step,setStep,publishing}}
+  if(step!=='view')return <ProfileForm key={editing&&user?user.id:account.pendingId}
+    initial={editing?user:null} {...{account,step,setStep,dismiss}}
     finish={(warning,verified,created)=>{
-      if(verified&&(publishing||step==='code'||!user))return finishProfile(verified,warning,created);
+      if(verified&&(publishing||!user))return finishProfile(verified,warning,created);
       const selected=schoolById(verified?.school);
       if(selected&&selected.id!==user?.school)onSchool(selected);
       setStep('view');notify(warning||'Профиль обновлён');
@@ -322,7 +379,7 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
     <div className="profile-content form-scroll">
       <div className="profile-summary">
         <Avatar person={person} large/>
-        <h3>{person?<Author person={person}/>:'Гость'}</h3>
+        <h3>{person?<Author person={person} size={24}/>:'Гость'}</h3>
         {user&&<div className="profile-identity">
           {identity&&<span>{identity}</span>}
           {!account.ownerEmail&&<button type="button" onClick={()=>setStep('account')}>Указать почту профиля</button>}
@@ -337,7 +394,7 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}
       {account.checking&&<Notification message="Проверяем вход…" emoji="⏳" duration={0}/>}
       {account.error&&<Button fullWidth className="profile-retry" family="neutral" onClick={account.refresh}>Повторить проверку</Button>}
-      <CreateButton key={user?.id} newDraft={newDraft} resume={resume} label={user?'Создать встречу':undefined}/>
+      <CreateButton key={user?.id} newDraft={newDraft} resume={resume} resumeLabel="Продолжить черновик" label={user?'Создать встречу':undefined}/>
     </ActionBar>
   </section>;
 }

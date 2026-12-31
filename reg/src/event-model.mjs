@@ -1,5 +1,5 @@
 import {normalizePoint} from './point.js';
-import {ended} from './experience.mjs';
+import {visibleInFeed} from './promotion.mjs';
 
 // 2ГИС принимает долготу перед широтой. В поиск попадает только публичное место.
 export function meetingMapLink({point,place,listed,hidden,snapshot}){
@@ -40,7 +40,7 @@ export function mergeMembers(existing,page,photos=false){
 
 // Отказ не зависит от доступности контакта организатора.
 export function canLeaveMeeting(user,item,now){
-  return !!user?.id&&item.listed===true&&item.liked===true&&!item.mine&&!item.hidden&&!ended(item,now);
+  return !!user?.id&&item.listed===true&&item.liked===true&&!item.mine&&!item.hidden&&visibleInFeed(item,now);
 }
 
 // При изменении состава начинаем с первой страницы. Вторая страница может
@@ -58,4 +58,15 @@ export function participantTitle(page,error){
 
 export function stopState(error){
   return [401,403,409].includes(error.status)?'session':error.status===404?'missing':'offline';
+}
+
+// Отсутствие записи само по себе не доказывает, что человек отказался.
+export function participantAccess(item,user,past,left){
+  if(!item.listed||item.hidden)return null;
+  if(past)return 'ended';
+  if(!user?.id)return 'guest';
+  if(item.reported)return 'reported';
+  if(item.mine||(item.liked&&item.participating===true&&item.author?.publicId))return 'inside';
+  if(item.liked&&item.participating===true)return 'restricted';
+  return left?'left':'available';
 }

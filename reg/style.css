@@ -96,7 +96,7 @@ img{max-width:100%}
 .product-button.icon-button{width:var(--size-m);height:var(--size-m);min-width:var(--size-m);padding:0!important}
 .product-button:disabled:not([aria-busy=true]){color:var(--control-appearance-disabled-content);background:var(--interaction-neutral-grayscale-soft-fill-default)}
 /* Подтверждение заполненных данных использует приглушённую основную кнопку. */
-:is(.profile-fields[data-expanded=false]:not([data-login])+.form-actions,.create-actions)
+:is(.profile-fields[data-expanded=false]+.form-actions,.create-actions,.auth-sheet .sheet-actions,.registration-age .sheet-actions)
   >.product-button[data-family=static]:disabled:not([aria-busy=true]){
   color:var(--contrast);background:var(--primary);opacity:.34
 }
@@ -181,13 +181,13 @@ img{max-width:100%}
 #side .event-actions{background:transparent;pointer-events:none}
 #side .event-actions>button{pointer-events:auto}
 /* Длинная форма прокручивается под кнопкой. В конце остаётся место для последнего поля. */
-#side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields):has(+.action-bar>.primary-pill, +.profile-create>.create-morph){
+#side :is(.profile-content,.profile-fields,.creation-fields):has(+.action-bar>.primary-pill, +.profile-create>.create-morph){
   --reserved:calc(var(--control-height) + var(--bottom));
   --clearance:calc(var(--reserved) + var(--size-32));
   margin-bottom:calc(-1 * var(--reserved));padding-bottom:var(--clearance);
   scroll-padding-bottom:var(--clearance);
 }
-#side :is(.profile-content,.profile-fields:not([data-login]),.creation-fields)+.action-bar:has(>.primary-pill,>.create-morph){
+#side :is(.profile-content,.profile-fields,.creation-fields)+.action-bar:has(>.primary-pill,>.create-morph){
   isolation:isolate;pointer-events:none;background:transparent;
 }
 #side :is(.profile-content,.profile-fields,.creation-fields)+.action-bar>*{pointer-events:auto}
@@ -319,7 +319,7 @@ h3 .author strong{white-space:normal;overflow-wrap:anywhere}
 .event-row[aria-busy=true]::after{width:46%;height:var(--spacing-2xs);margin-top:var(--spacing-4xs)}
 .event-content{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-4xs)}
 .event-top{justify-content:space-between;gap:var(--gap);align-items:baseline}
-.event-top .author strong{white-space:normal;overflow-wrap:anywhere}
+.author>svg{flex:none;color:var(--verified)}
 .event-content h2{font:inherit}
 .event-meta,.attendance{font:var(--small);letter-spacing:var(--type-body-m-letter-spacing);color:var(--muted)}
 .attendance{flex:none;gap:var(--spacing-min)}

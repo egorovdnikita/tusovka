@@ -35,11 +35,17 @@ $member=$login('member');
 $other=$login('second');
 $outsider=$login('outsider');
 $legacy=new Board($db,$accounts);
-$board=new Board($db,new Accounts($db,$key,80,$sender,contactsEnabled:true));
+$connected=new Accounts($db,$key,80,$sender,contactsEnabled:true);
+$board=new Board($db,$connected);
 $save=['op'=>'save','draftId'=>'06599fbf-983b-4914-abce-562249fc62aa','title'=>'Встреча','place'=>'Парк',
     'date'=>gmdate('Y-m-d',time()+36000),'time'=>gmdate('H:i',time()+36000),
     'community'=>'svfu','listed'=>true,'profileId'=>$host['id']];
 $id=$legacy->handle($save,$host['token'])['id'];
+// Встреча из прежней редакции. Перед новым действием пользователи принимают текущую.
+foreach ([$host,$member,$other,$outsider] as $person) {
+    $connected->confirmAge($person['token'],['profileId'=>$person['id'],'adult'=>true,
+        'agreement'=>$connected->agreementVersion(),'privacy'=>$connected->privacyVersion()]);
+}
 $when=static fn(int $offset)=>$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?')->execute([time()+$offset,$id]);
 $run=static fn(array $who,string $op='rendezvous',array $extra=[])=>$board->handle(
     $extra+['op'=>$op,'id'=>$id,'profileId'=>$who['id']],$who['token']);

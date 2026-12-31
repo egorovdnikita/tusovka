@@ -108,11 +108,15 @@ try{
 console.log('Проверены шаги создания, время Якутска, лимит в 90 дней, категория и восстановление черновика');
 
 const {profileNeedsCode,pendingChallenge,profileStep}=await import('../src/email-address.js');
+const {meetingAuthor}=await import('../src/identity.js');
+for(const verified of [undefined,null,false,1,'true',true]){
+  assert.equal(meetingAuthor({author:{name:'Тест',verified}}).verified===true,verified===true);
+}
 const pending={pendingId:'temporary',expires:Date.now()+300000};
 const signedIn={user:{id:'owner'},expires:Date.now()+604800000};
-for(const step of ['view','intro','account','editCode']){
+for(const step of ['view','age','intro','account','editCode']){
   assert.equal(profileStep(step,{}),'email');
-  assert.equal(profileStep(step,pending),'intro');
+  assert.equal(profileStep(step,pending),step==='intro'?'intro':'age');
 }
 assert.equal(profileStep('view',{checking:true}),'view');
 assert.equal(profileStep('view',{error:'offline'}),'view');
@@ -121,7 +125,7 @@ assert.equal(profileStep('intro',{expires:pending.expires}),'email');
 assert.equal(profileStep('code',{}),'code');
 assert.equal(profileStep('email',pending),'email');
 assert.equal(profileStep('code',pending),'code');
-for(const step of ['view','email','code','intro'])assert.equal(profileStep(step,signedIn),'view');
+for(const step of ['view','email','code','age','intro'])assert.equal(profileStep(step,signedIn),'view');
 for(const step of ['account','editCode'])assert.equal(profileStep(step,signedIn),step);
 console.log('Проверены вход, знакомство после кода, повторный вход и редактирование');
 const original={name:'Гость Клуба',emoji:'🌙',photo:'old',school:'svfu'};

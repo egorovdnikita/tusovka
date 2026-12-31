@@ -150,7 +150,7 @@ final class Accounts {
         // Пространства идентификаторов не пересекаются, в том числе со старыми версиями verify.
         $id = ($purpose==='login'?'':$purpose.'-').bin2hex(random_bytes(32));
         $code = sprintf('%06d', random_int(0, 999999));
-        $this->atomic(function () use ($id,$code,$emailHash,$source,$purpose,$session,$owner) {
+        $expires=$this->atomic(function () use ($id,$code,$emailHash,$source,$purpose,$session,$owner):int {
             if ($purpose!=='login' && !hash_equals($this->ownerHash($session,$owner,$purpose==='edit'),$emailHash))
                 throw new ApiError(400,'address');
             $this->cleanup();
@@ -168,6 +168,7 @@ final class Accounts {
             $proof=$this->codeProof($id,$session,$code);
             $this->query('INSERT INTO tvs_email_challenges VALUES(?,?,?,?,5,0)',
                 $id,$emailHash,$proof,$now+300);
+            return $now+300;
         });
         try {
             ($this->send)($address,$code,$purpose==='delete',$purpose==='edit');
@@ -177,7 +178,9 @@ final class Accounts {
         }
         if (!$this->query('UPDATE tvs_email_challenges SET ready=1 WHERE id=? AND expires>?',$id,time())->rowCount())
             throw new ApiError(410,'expired');
-        return ['id'=>$id,'retryAfter'=>60];
+        $result=['id'=>$id,'retryAfter'=>60];
+        if ($purpose==='login') $result['expiresAt']=$expires*1000;
+        return $result;
     }
 
     private function codeProof(string $id,string $token,string $code):string {

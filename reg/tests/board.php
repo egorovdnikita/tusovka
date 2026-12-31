@@ -18,7 +18,9 @@ $a=new Accounts($db,str_repeat('fixture-only',4),1,static function($addr,$code)u
 $ip='192.0.2.1';
 $email=['email'=>mailbox('person')];
 deny(400,fn()=>$a->start(['email'=>'invalid'],$ip));
-$id=$a->start($email,$ip)['id'];
+$challenge=$a->start($email,$ip);
+$id=$challenge['id'];
+check($challenge['expiresAt']===(int)$db->query('SELECT expires FROM tvs_email_challenges')->fetchColumn()*1000);
 check(count($box)===1);
 deny(429,fn()=>$a->start(['email'=>mailbox('second')],$ip));
 deny(400,fn()=>$a->verify(['id'=>$id,'code'=>$box[0]==='000000'?'111111':'000000'],''));

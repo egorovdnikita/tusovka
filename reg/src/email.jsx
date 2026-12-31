@@ -158,7 +158,7 @@ export function useEmail(){
       if(data.editProfileId&&[401,409].includes(error.status))await refresh();
       throw error;
     }
-    sent.current={email:data.email,editProfileId:data.editProfileId,id:next.id,until:Date.now()+next.retryAfter*1000};
+    sent.current={email:data.email,editProfileId:data.editProfileId,id:next.id,expiresAt:next.expiresAt,until:Date.now()+next.retryAfter*1000};
     return next;
   }
   function removed(id){

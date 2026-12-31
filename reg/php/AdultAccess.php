@@ -17,10 +17,11 @@ trait AdultAccess {
             FROM tvs_age_access WHERE user_id=?',$id)->fetch(PDO::FETCH_ASSOC)?:null;
     }
 
-    private function ageState(string $id):string {
+    public function ageState(string $id):string {
         $record=$this->ageRecord($id);
         if (isset($record['restricted_at'])) return 'restricted';
-        return isset($record['confirmed_at'])?'confirmed':'required';
+        return isset($record['confirmed_at'])&&$record['agreement_version']===$this->agreementVersion()
+            &&$record['privacy_version']===$this->privacyVersion()?'confirmed':'required';
     }
 
     public function requireAdult(string $id):void {
@@ -35,7 +36,8 @@ trait AdultAccess {
         $this->query('INSERT INTO tvs_age_access(user_id,confirmed_at,agreement_version,privacy_version)
             VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET confirmed_at=excluded.confirmed_at,
             agreement_version=excluded.agreement_version,privacy_version=excluded.privacy_version
-            WHERE confirmed_at IS NULL AND restricted_at IS NULL',$id,time(),$data['agreement'],$data['privacy']);
+            WHERE restricted_at IS NULL AND (confirmed_at IS NULL OR agreement_version IS NOT excluded.agreement_version
+                OR privacy_version IS NOT excluded.privacy_version)',$id,time(),$data['agreement'],$data['privacy']);
     }
 
     public function confirmAge(string $token,array $data):array {

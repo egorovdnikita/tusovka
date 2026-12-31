@@ -1,8 +1,3 @@
-/* В узкой карточке отклик переносится целиком, имя остаётся читаемым. */
-.event-top{flex-wrap:wrap;row-gap:var(--spacing-4xs)}
-.event-top .author,.event-top .attendance{max-width:100%}
-.event-top .author strong{white-space:normal;overflow-wrap:anywhere}
-
 /* Event Detail. Панель скроллится целиком между закреплёнными действиями. */
 #detail {
   display:flex;flex:1 0 auto;flex-direction:column;min-width:0;
@@ -53,10 +48,11 @@
 .meeting-directions dd {margin:0;font:var(--label)}
 .meeting-directions>div.landmark:not(:only-child){margin-top:var(--spacing-2xs)}
 .meeting-directions .landmark dt{font:var(--small)}
-.participant-notice{display:grid;justify-items:center;text-align:center;gap:var(--spacing-2xs);margin-block:auto;padding:var(--spacing-m) 0}
-.participant-notice .fluent-emoji{font-size:var(--size-40)}
-.participant-notice h3{font:var(--label)}
-.participant-notice p,.participant-name small{font:var(--small);color:var(--muted);margin:0}
+.closed-list{flex:1 0 auto}
+.participant-notice{padding-inline:var(--spacing-2xs);display:grid;justify-items:center;text-align:center;gap:var(--spacing-2xs);margin-block:auto;padding:var(--spacing-m) 0}
+.participant-notice .fluent-emoji{font-size:var(--size-48)}
+.participant-notice h4{font:var(--label);margin:0}
+.closed-list .participant-notice p,.participant-name small{font:var(--small);color:var(--muted);margin:0}
 .participant-name{display:grid;min-width:0;gap:var(--spacing-4xs);overflow-wrap:anywhere}
 .organizer-card .sheet-copy>h2{padding-inline:var(--size-l);margin-bottom:var(--spacing-4xs)}
 @media(max-width:340px){
@@ -64,7 +60,7 @@
 }
 .organizer-card .organizer-name{display:flex;align-items:center;justify-content:center;gap:var(--spacing-4xs);max-width:100%;font:var(--headline)}
 .organizer-name .author strong{white-space:normal;overflow-wrap:anywhere}
-.person-title>svg,.organizer-name svg{flex:none;color:var(--verified)}
+
 .organizer-card .sheet-copy>p{margin-top:calc(-1 * var(--spacing-4xs))}
 .organizer-card>.product-button{--control-neutral-fill:var(--interaction-neutral-grayscale-soft-fill-default)}
 .participant-list {

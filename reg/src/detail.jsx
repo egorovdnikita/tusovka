@@ -4,8 +4,8 @@ import {Button,ActionBar} from './product.jsx';
 import {CategoryIcon} from './ui.jsx';
 import {BottomSheet} from './sheets.jsx';
 import {ParticipantList,ParticipantNotice} from './participants.jsx';
-import {meetingMapLink} from './event-model.mjs';
-import {ended} from './experience.mjs';
+import {meetingMapLink,participantAccess} from './event-model.mjs';
+import {visibleInFeed} from './promotion.mjs';
 import {when,themes} from './meetings.mjs';
 import {MeetingDirections} from './directions.jsx';
 import {Rendezvous} from './rendezvous.jsx';
@@ -18,8 +18,7 @@ function OrganizerCard({person,school,close}){
       <h2>Организатор</h2>
       <Avatar person={person} large/>
       <div className="organizer-name">
-        <Author person={person}/>
-        {person.verified===true&&<Glyph name="verified-check" size={20}/>}
+        <Author person={person} size={20}/>
       </div>
       {school&&<p>{school.name}</p>}
     </div>
@@ -36,7 +35,6 @@ export function OrganizerBadge({person,school,mobile}){
         setOpen(true);
       }}>
       <Avatar person={person}/><Author person={person}/>
-      {person.verified===true&&<Glyph name="verified-check" size={16}/>}
     </button>
     {open&&<BottomSheet label="Организатор" close={()=>setOpen(false)} centered={!mobile}>
       {hide=><OrganizerCard person={person} school={school} close={hide}/>}
@@ -91,10 +89,10 @@ function EventActions({item,user,like,onLogin,notify,now}){
   </Fragment>;
 }
 
-export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload}){
-  const past=ended(item,now);
-  const inside=!!user?.id&&!past&&item.listed&&!item.hidden&&
-    (item.mine||(item.liked&&item.participating===true&&!!item.author?.publicId));
+export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload,left}){
+  const past=item.listed&&!visibleInFeed(item,now);
+  const access=participantAccess(item,user,past,left);
+  const inside=access==='inside';
   useEffect(()=>{
     if(past)notify('Встреча завершена',3000,'🏁');
   },[past]);
@@ -104,7 +102,7 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>
       {inside?<ParticipantList {...{item,user,reload,past}}/>:
-        item.listed&&!past&&!item.hidden&&<ParticipantNotice restricted={!!item.liked} reported={item.reported}/>}
+        access&&<ParticipantNotice state={access}/>}
     </div>
     {inside&&contactsEnabled&&<Rendezvous {...{item,user,now}}/>}
     {item.listed&&!past&&!item.mine&&<EventActions key={item.id+':'+user?.id} {...{item,user,like,onLogin,notify,now}}/>}

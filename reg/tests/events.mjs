@@ -10,13 +10,26 @@ const overlay=registerHooks({resolve(specifier,context,next){
   }
   return next(specifier,context);
 }});
-const {meetingLink,meetingMapLink,mergeMembers,stopState,participantPage,participantTitle,canLeaveMeeting}=await import('../src/event-model.mjs');
+const {meetingLink,meetingMapLink,mergeMembers,stopState,participantAccess,participantPage,participantTitle,canLeaveMeeting}=await import('../src/event-model.mjs');
 const {api}=await import('../src/api.mjs');
 overlay.deregister();
 
 const id='a'.repeat(32),user='b'.repeat(32),publicId='c'.repeat(32);
 const item={id,listed:true,title:'Вечер игр',place:'У входа',theme:'games',date:'2030-02-11',time:'18:00',
   author:{name:'Участник',emoji:'🐙',publicId},interest:1,liked:false};
+const viewer={id:user};
+const joined={...item,liked:true,participating:true};
+assert.equal(participantAccess(joined,null,false),'guest');
+assert.equal(participantAccess(item,viewer,false),'available');
+assert.equal(participantAccess(item,viewer,false,true),'left');
+assert.equal(participantAccess(joined,viewer,false,true),'inside');
+assert.equal(participantAccess({...item,liked:true},viewer,false),'available');
+assert.equal(participantAccess({...joined,author:{}},viewer,false),'restricted');
+assert.equal(participantAccess({...joined,reported:true},viewer,false),'reported');
+assert.equal(participantAccess({...item,mine:true},viewer,false),'inside');
+assert.equal(participantAccess(joined,viewer,true),'ended');
+assert.equal(participantAccess({...joined,hidden:true},viewer,false),null);
+assert.equal(canLeaveMeeting(viewer,joined,Date.parse('2030-02-11T18:30:00+09:00')),false);
 const link=meetingLink(item,'https://example.com/other?draft=1#mine');
 assert.equal(link,'https://example.com/#meeting-'+id);
 for(const fields of [{listed:false},{hidden:true},{snapshot:true},{id:'../draft'},{id:id+'?private=1'}])

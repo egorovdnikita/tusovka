@@ -2,11 +2,11 @@ import {createElement} from '../vendor/ui.js';
 import {Button} from './product.jsx';
 import {Glyph} from './person.jsx';
 
-export function CreateButton({newDraft,resume,label='Создать'}){
+export function CreateButton({newDraft,resume,resumeLabel='Черновик',label='Создать'}){
   return <div className="create-morph">
     <Button type="button" id="create" family="static" className="primary-pill" aria-label={resume?'Продолжить черновик':'Создать встречу'}
       startIcon={<Glyph name={resume?'pen':'add'} size={24}/>} onClick={resume||newDraft}>
-      <span className="create-label">{resume?'Черновик':label}</span>
+      <span className="create-label">{resume?resumeLabel:label}</span>
     </Button>
   </div>;
 }

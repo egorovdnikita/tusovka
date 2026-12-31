@@ -10,12 +10,23 @@ import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
-export function ParticipantNotice({restricted,reported}){
-  return <section className="participant-notice">
-    <FluentEmoji symbol="🔒"/>
-    <h3>{restricted||reported?'Список недоступен':'Участники скрыты'}</h3>
-    <p>{reported?'После твоей жалобы список, детали адреса, ориентир и знак встречи недоступны.':
-      restricted?'Организатор ограничил доступ к встрече.':'Нажми «Я бы пошёл», чтобы увидеть список.'}</p>
+const notices={
+  guest:['Список скрыт','Войди и запишись на встречу, чтобы увидеть их.'],
+  available:['Список скрыт','Нажми «Я бы пошёл», чтобы увидеть участников.'],
+  left:['Ты больше не участвуешь','Запишись снова, чтобы увидеть участников.'],
+  ended:['Список закрыт','Участники видны только во время активной встречи.'],
+  restricted:['Доступ ограничен','Ты в списке, но данные других участников скрыты.'],
+  reported:['Список недоступен','После твоей жалобы список, детали адреса, ориентир и знак встречи недоступны.']
+};
+export function ParticipantNotice({state}){
+  const [title,caption]=notices[state];
+  return <section className="participant-list closed-list">
+    <h3>Участники</h3>
+    <div className="participant-notice" role="status">
+      <FluentEmoji symbol="🔒"/>
+      <h4>{title}</h4>
+      <p>{caption}</p>
+    </div>
   </section>;
 }
 
@@ -117,7 +128,7 @@ export function ParticipantList({item,user,reload,past}){
       document.removeEventListener('visibilitychange',sync);
     };
   },[key]);
-  if(page&&!page.photos&&page.interest>0)return <ParticipantNotice restricted reported={item.reported}/>;
+  if(page&&!page.photos&&page.interest>0)return <ParticipantNotice state={item.reported?'reported':'restricted'}/>;
   const status=error?'Не удалось загрузить участников':!page?'Загружаем участников…':
     page.interest===0?'Пока никто не присоединился':null;
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>

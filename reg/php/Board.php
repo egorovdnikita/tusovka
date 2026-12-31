@@ -218,7 +218,8 @@ final class Board {
             $expected=$a['signature'];
             if (!is_array($expected)||count($expected)!==4) throw new ApiError(400,'fields');
             foreach ($author as $k=>$value) if (($expected[$k]??null)!==$value) throw new ApiError(409,'changed');
-            if (self::publicIssue($author['name'],true)) throw new ApiError(422,'alias');
+            if ($issue=self::publicIssue($author['name'],true))
+                throw new ApiError(422,$issue==='details'?'aliasDetails':($issue==='fields'?'fields':'alias'));
         }
         $now=time();
         if ($start->getTimestamp()<=$now || $start->format('Y-m-d')>gmdate('Y-m-d',$now+32400+90*86400)) throw new ApiError(400,'date');

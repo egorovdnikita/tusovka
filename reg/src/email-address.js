@@ -49,7 +49,7 @@ export function profileNeedsCode(original,name,emoji,school=original?.school,app
 // Код входа нельзя повторно использовать для редактирования, и наоборот.
 export function pendingChallenge(recent,data,now=Date.now()){
   if(!recent||recent.email!==data.email||recent.editProfileId!==data.editProfileId||recent.until<=now)return null;
-  return {id:recent.id,retryAfter:Math.ceil((recent.until-now)/1000)};
+  return {id:recent.id,...(recent.expiresAt?{expiresAt:recent.expiresAt}:{}),retryAfter:Math.ceil((recent.until-now)/1000)};
 }
 
 // Один и тот же переход для плюса в шапке, прямой ссылки и черновика.
@@ -58,5 +58,6 @@ export function profileStep(requested,account,enabled=true){
   if(account.user)return ['account','editCode'].includes(requested)?requested:'view';
   if(!enabled||account.checking||account.error)return 'view';
   if(requested==='code'||requested==='email')return requested;
-  return account.pendingId&&account.expires?'intro':'email';
+  if(!account.pendingId||!account.expires)return 'email';
+  return requested==='intro'?'intro':'age';
 }

@@ -166,6 +166,12 @@ $previousVersion=['agreement'=>$next->agreementVersion(),'privacy'=>hash('sha256
 ensure($previousVersion['privacy']!==$next->privacyVersion());
 needConsent(fn()=>$next->verify($nextChallenge+$details+$previousVersion,''));
 $current=['adult'=>true,'agreement'=>$next->agreementVersion(),'privacy'=>$next->privacyVersion()];
+ensure($next->current($again['token'])['user']['ageStatus']==='required');
+$renew=['profileId'=>$one['user']['id']];
+needConsent(fn()=>$next->confirmAge($again['token'],$renew+$both));
+ensure($next->confirmAge($again['token'],$renew+$current)['confirmed']);
+ensure(!isset($next->current($again['token'])['user']['ageStatus']));
+ensure($next->ageRecord($one['user']['id'])['privacy_version']===$current['privacy']);
 $new=$next->verify($nextChallenge+$details+$current,'');
 ensure($new['created']&&$current['agreement']!==Accounts::AGREEMENT&&$current['privacy']!==Accounts::PRIVACY);
 ensure(!isset($next->ownerSession($new['token'],[],null)['contacts']));

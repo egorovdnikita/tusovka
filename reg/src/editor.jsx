@@ -1,4 +1,4 @@
-import {Avatar,Glyph} from './person.jsx';
+import {Avatar,Author,Glyph} from './person.jsx';
 import {enabled as emailEnabled} from './email.jsx';
 import {ActionBar,Button,Notification} from './product.jsx';
 import {FilterBar} from './feed.jsx';
@@ -25,7 +25,7 @@ function ScheduleField({type,label,value,onChange,...props}){
 function PublicSignature({person}){
   return <div className="publish-alias">
     <Avatar person={person}/>
-    <div><strong>{person.name} · Видно всем</strong>
+    <div><div className="signature-name"><Author person={person}/> · Видно всем</div>
       Используй псевдоним без личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
     </div>
   </div>;
@@ -37,7 +37,8 @@ function formWarning(reason){
   if(reason==='consent')return {emoji:'📄',message:'Условия изменились. Обнови страницу.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
   if(reason==='landmark')return {emoji:'📍',message:'Убери контакты из деталей адреса. Для подсказки оставь только ориентир.'};
-  if(reason==='alias')return {emoji:'👤',message:'Убери контакты и личные данные из псевдонима в профиле.'};
+  if(reason==='alias')return {emoji:'👤',message:'Убери контакты из псевдонима'};
+  if(reason==='aliasDetails')return {emoji:'👤',message:'Убери детали адреса из псевдонима'};
   if(reason==='changed')return {emoji:'👤',message:'Подпись изменилась. Проверь профиль и повтори публикацию.'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};

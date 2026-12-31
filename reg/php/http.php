@@ -153,7 +153,7 @@ function runLive():void {
     $contactFlow=in_array($boardOp,['unblockContacts','subscribe','notices','readNotices','arrival','rendezvous'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge','participantAvatar'],true);
     $contacts=false;
-    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
+    if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','directions','restoreHidden','blockContacts','unsubscribe','export','stop','stopAll'],true)) {
         $path=$web.'/requisites.html';
         $html=is_file($path)&&!is_link($path)?(string)file_get_contents($path):'';
         $contacts=Accounts::documentsMatch($html,true);

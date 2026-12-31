@@ -37,7 +37,7 @@ function EmojiSheet({emoji,select,close,status}){
   const invalid=!!custom&&!validEmoji(custom);
   return <BottomSheet label={title} centered={!compact.matches} close={close}>{hide=>
     <section className="emoji-picker">
-      <div className="emoji-illustration" aria-hidden="true">😊</div>
+      <div className="emoji-illustration" aria-hidden="true">{status?emoji:'😊'}</div>
       <h2 id="emoji-title" aria-live="polite">{invalid?'Выбери один эмодзи':title}</h2>
       <div className="emoji-input" data-error={invalid}>
         <input aria-label="Свой эмодзи" aria-invalid={invalid} aria-describedby="emoji-title" autoComplete="off" placeholder="Вставьте свой эмодзи" value={value}

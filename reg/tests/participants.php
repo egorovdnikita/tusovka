@@ -247,7 +247,8 @@ for ($i=0;$i<34;$i++) {
     $digest=hash_hmac('sha256','session'.chr(0).$token,$key);
     $db->prepare('INSERT INTO tvs_email_users VALUES(?,?,?,?)')->execute([$who,$who,'Тест','😀']);
     $db->prepare('INSERT INTO tvs_email_sessions VALUES(?,?,?)')->execute([$digest,$who,time()+3600]);
-    $db->prepare('INSERT INTO tvs_age_access(user_id,confirmed_at) VALUES(?,?)')->execute([$who,time()]);
+    $db->prepare('INSERT INTO tvs_age_access(user_id,confirmed_at,agreement_version,privacy_version) VALUES(?,?,?,?)')
+        ->execute([$who,time(),$accounts->agreementVersion(),$accounts->privacyVersion()]);
     $board->handle(['profileId'=>$who]+$join,$token);
 }
 $withSelf=$board->handle($members,$token);

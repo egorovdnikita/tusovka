@@ -19,7 +19,7 @@
 .profile-fields{position:relative;padding-bottom:var(--spacing-4xs)}
 /* Ошибка почты над кнопкой профиля занимает до двух строк на узком экране.
    Контакты прокручиваются выше неё, поля и действия остаются на месте. */
-#side .profile-form .profile-fields:not([data-login]):has(.email-field input[aria-invalid=true]){
+#side .profile-form .profile-fields:has(.email-field input[aria-invalid=true]){
   margin-bottom:calc(max(var(--size-xl),2 * var(--type-body-l-line-height) + 2 * var(--gap)) + var(--spacing-2xs));
   padding-bottom:var(--spacing-2xs);scroll-padding-bottom:var(--spacing-2xs);
 }
@@ -135,9 +135,6 @@
 .round-check label{cursor:pointer}
 .round-check a{color:var(--main);text-decoration:none}
 .round-check a:hover{text-decoration:underline}
-.profile-fields>.round-check:has(#consent-adult){margin-top:calc(var(--spacing-m) - var(--gap))}
-.profile-fields>.round-check a{text-decoration:underline;text-underline-offset:var(--spacing-min)}
-.profile-fields>.round-check{gap:var(--gap)}
 .round-check:has(input:disabled){color:var(--muted)}
 .round-check:has(input:disabled) label{cursor:default}
 .round-check:has(input:focus-visible) input{outline:2px solid var(--main);outline-offset:var(--spacing-min)}
@@ -215,8 +212,8 @@
 [data-keyboard] :is(.float-field,.emoji-input) input:focus-visible{outline:none}
 [data-keyboard] :is(.float-field,.emoji-input):has(input:focus-visible){outline-color:var(--muted)}
 
-/* Почта и код делят одну строку сетки. Клавиатура меняет место под ней. */
-.profile-fields[data-login],.verification-form{
+/* Подтверждение изменений профиля. */
+.verification-form{
   --field-height:var(--control-height);
   --auth-top:minmax(calc(var(--size-80) + var(--size-6)),max-content);
   display:grid;grid-template-columns:minmax(0,1fr);
@@ -224,21 +221,25 @@
   gap:var(--spacing-xs);padding-bottom:var(--spacing-m);place-items:start center;
 }
 @media(min-width:1024px){
-  .profile-fields[data-login],.verification-form{--auth-top:minmax(min-content,1fr)}
+  .verification-form{--auth-top:minmax(min-content,1fr)}
 }
-:is(.profile-form:has(.profile-fields[data-login]),.code-form)>.form-actions{
+.code-form>.form-actions{
   padding-bottom:max(var(--bottom),var(--spacing-m));
 }
-.profile-fields[data-login] .email-field{width:100%}
+
 .profile-form .email-field:has(input[aria-invalid=true]):not(:focus-within),
 :root:not([data-keyboard]) .profile-form .email-field:has(input[aria-invalid=true]){outline:none}
-.profile-fields[data-login]>.login-age{
-  display:flex;align-items:center;justify-content:center;text-align:center;
-  min-height:var(--size-40);margin-top:calc((var(--type-body-m-line-height) - var(--size-40)) / 2);
-  padding-inline:var(--gap);border-radius:var(--rounding-full);
-  color:var(--muted);font:var(--small);letter-spacing:var(--type-body-m-letter-spacing);
-  gap:var(--spacing-4xs);
+.auth-sheet{--field-height:var(--control-height)}
+.auth-sheet .email-field{width:100%;--form-control-fill:var(--surface-base-fill-layer-subtle)}
+.auth-sheet [role=alert]+.email-field{margin-top:var(--spacing-4xs)}
+.auth-sheet .sheet-copy>strong{font:var(--label);max-width:100%}
+.auth-sheet :is(.login-age,.code-boxes,.resend-button){margin-top:var(--spacing-4xs)}
+.auth-sheet .product-button.resend-button{
+  height:auto;min-height:0;padding:0;font:var(--small);background:transparent;color:var(--main)
 }
+.auth-sheet .product-button.resend-button:disabled{color:var(--muted);opacity:1;background:transparent}
+[data-soft-keyboard] .auth-sheet .auth-cancel{display:none}
+.login-age{display:flex;justify-content:center;gap:var(--gap);font:var(--small);color:var(--muted)}
 .login-age a{color:inherit;text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .age-screen{
   position:fixed;inset:0;overflow:auto;display:flex;background:var(--page);color:var(--main);
@@ -251,15 +252,16 @@
 .age-screen a{color:inherit;text-decoration:underline;text-underline-offset:var(--spacing-min)}
 .age-screen .round-check+.product-button{margin-top:var(--spacing-2xs)}
 .login-age a:is(:hover,:focus-visible){color:var(--main)}
-.login-illustration,.code-recipient{align-self:end}
-.login-illustration{font-size:var(--size-80);line-height:1}
+.code-recipient{align-self:end}
+.registration-age>section{gap:var(--spacing-m)}
+.registration-age p{margin:calc(var(--spacing-2xs) - var(--spacing-m)) 0 0}
+.registration-age footer{margin:0;flex-direction:column;align-items:center;gap:var(--spacing-2xs)}
 @media(max-width:1023px){
-  #side:has(.profile-fields[data-login],.verification-form){container:auth / size}
+  #side:has(.verification-form){container:auth / size}
 }
 /* При высокой клавиатуре уменьшаем отступы, оставляя кнопки и значок в полном размере. */
 @container auth (height < 390px){
-  .profile-fields[data-login]>.login-age{margin-top:calc(-1 * var(--gap))}
-  .profile-fields[data-login],.verification-form{
+  .verification-form{
     --auth-top:minmax(var(--size-80),max-content);
     gap:var(--gap);padding-bottom:var(--gap);
   }
@@ -341,6 +343,7 @@
 }
 #form[data-searching=false] :is(.address-panel,.map-frame){border-radius:var(--rounding-48) var(--rounding-48) 0 0}
 #form[data-searching=false] .address-panel{
+  --field-height:var(--control-height);
   position:relative;display:flex;flex-direction:column;gap:var(--gap);margin-top:calc(-1 * var(--map-overlap));
   padding:var(--inset) var(--inset) 0;background:var(--page);
 }
@@ -472,9 +475,10 @@
 .avatar-palette button:first-child{--swatches:var(--light-swatches,var(--surface))}
 @media(prefers-color-scheme:dark){.avatar-palette button:first-child{--swatches:var(--dark-swatches,var(--surface))}}
 .publish-alias{display:flex;gap:var(--spacing-2xs);align-items:center;margin:0;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
-.publish-alias strong{display:block;font:var(--label);color:var(--main)}
+.publish-alias>div{min-width:0}
+.signature-name{display:flex;align-items:center;gap:var(--spacing-4xs);white-space:nowrap;font:var(--label);color:var(--main)}
 .publish-alias a{color:inherit;text-decoration:underline}
-:is(.meeting-composer,.profile-fields:not([data-login])){--field-height:var(--control-height)}
+:is(.meeting-composer,.profile-fields){--field-height:var(--control-height)}
 .float-field input[name=landmark]:not(:focus)::placeholder{opacity:0}
 .school-field[data-empty]:is(:focus-visible,[aria-expanded=true])>span{
   font:var(--small);padding-bottom:calc(var(--type-body-l-line-height) + var(--spacing-4xs))
