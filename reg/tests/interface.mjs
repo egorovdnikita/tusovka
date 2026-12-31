@@ -130,6 +130,12 @@ for(const file of readdirSync('reg/src').filter(name=>name.endsWith('.jsx'))){
 const css=['style','scroll-fade','forms','events'].map(name=>read(name+'.css')).join('\n');
 // В обоих состояниях профиля общий gap входит в отступ перед кнопкой.
 assert.match(css,/\.profile-summary\s*\{[^}]*gap:var\(--gap\)/);
+// Многострочный адрес расширяет только верхнюю часть панели, причину 18+ не скрываем.
+assert.match(read('src/detail.jsx'),/toggleAttribute\('data-multiline'/);
+assert.match(css,/:has\(\.event-location \[data-multiline\]\) \.event-actions\{padding-block-start:var\(--size-36\)/);
+assert.match(read('src/meeting-menu.jsx'),/commonReasons\.slice\(0,-1\),ageReason,commonReasons\.at\(-1\)/);
+assert.match(read('src/meeting-menu.jsx'),/data-compact-reasons=\{!onLogin&&reason!==ageReason/);
+assert.match(css,/\.report-sheet\[data-compact-reasons\] \.radio-option\{min-height:var\(--size-44\)/);
 assert.match(css,/\.profile-identity\+\.profile-edit\s*\{[^}]*margin-top:calc\(var\(--spacing-xs\) - var\(--gap\)\)/);
 // В ожидании ответа лоадер — прямой потомок панели встречи или профиля.
 assert.match(css,/\.screen-loader\s*\{[^}]*width:var\(--size-28\);height:var\(--size-28\)/);

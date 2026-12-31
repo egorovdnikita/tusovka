@@ -1,4 +1,4 @@
-import {createElement,Fragment,useState,useEffect,useRef} from '../vendor/ui.js';
+import {createElement,Fragment,useState,useEffect,useLayoutEffect,useRef} from '../vendor/ui.js';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {Button,ActionBar} from './product.jsx';
 import {CategoryIcon} from './ui.jsx';
@@ -44,6 +44,16 @@ export function OrganizerBadge({person,school,mobile}){
 
 function EventInfo({item,user,now,past}){
   const map=meetingMapLink(item);
+  const address=useRef(null);
+  useLayoutEffect(()=>{
+    const label=address.current;
+    if(!label)return;
+    const observer=new ResizeObserver(([entry])=>{
+      label.toggleAttribute('data-multiline',entry.contentRect.height>parseFloat(getComputedStyle(label).lineHeight)+1);
+    });
+    observer.observe(label);
+    return ()=>observer.disconnect();
+  },[map]);
   const logo=<span className="location-logo"><img src={locationLogo} alt=""/></span>;
   return <div className="event-info">
     <div className="event-line">
@@ -53,7 +63,7 @@ function EventInfo({item,user,now,past}){
     <div className="event-address">
       {map?<a className="event-line event-location" href={map} rel="noopener noreferrer" target="_blank"
         data-appearance="ghost" data-box-control="" aria-label={'Открыть в 2ГИС · '+item.place}>
-        {logo}<span>{item.place}</span><Glyph name="arrow-right-up" size={20}/>
+        {logo}<span ref={address}>{item.place}</span><Glyph name="arrow-right-up" size={20}/>
       </a>:<div className="event-line">{logo}<span>{item.place}</span></div>}
       {!past&&<MeetingDirections item={item} user={user} joined={item.liked}/>}
     </div>

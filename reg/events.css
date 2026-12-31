@@ -102,6 +102,14 @@
 .event-actions .interest {position:relative}
 .event-actions .interest>.spinner {position:absolute;left:var(--inset)}
 
+@media(max-width:1023px){
+  #detail:has(.event-location [data-multiline]) .event-actions{padding-block-start:var(--size-36)}
+  /* Седьмая причина видна сразу. У варианта с выбранным возрастом полная высота строк. */
+  .action-sheet.report-sheet[data-compact-reasons] .radio-option{min-height:var(--size-44)}
+  .action-sheet.report-sheet[data-compact-reasons]>.illustration{font-size:var(--size-48)}
+  .action-sheet.report-sheet[data-compact-reasons] fieldset+.product-button{margin-top:calc(-1 * var(--gap))}
+}
+
 /* Ручное копирование и выбор причины в общем Bottom Sheet. */
 .action-sheet.report-sheet p {max-width:min(100%,329px)}
 .action-sheet.report-sheet:has(fieldset)>.illustration+.sheet-copy,

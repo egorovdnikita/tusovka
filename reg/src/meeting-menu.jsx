@@ -33,7 +33,8 @@ export function ReportReceipt({receipt,mobile,close,restore}){
   </BottomSheet>;
 }
 
-const reasons=[...commonReasons.slice(0,-1),'Пользователю нет 18 лет',commonReasons.at(-1)];
+const ageReason='Пользователю нет 18 лет';
+const reasons=[...commonReasons.slice(0,-1),ageReason,commonReasons.at(-1)];
 
 function ReportSheet({item,onLogin,report,notify,mobile,close}){
   const [reason,setReason]=useState(reasons[0]);
@@ -60,7 +61,7 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
     }
   }
   return <BottomSheet label={title} close={close} centered={!mobile} busy={busy}>
-    {(hide,exit)=><section className="action-sheet report-sheet">
+    {(hide,exit)=><section className="action-sheet report-sheet" data-compact-reasons={!onLogin&&reason!==ageReason||undefined}>
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol={onLogin?'🔐':'🚩'}/></div>
       <div className="sheet-copy">
         <h2>{title}</h2>
