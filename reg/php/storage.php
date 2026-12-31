@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-function openLive(string $base,bool $initialize=true):PDO {
+function openLive(string $base,bool $initialize=true,bool $readOnly=false):PDO {
+    if ($initialize&&$readOnly) throw new RuntimeException();
     $path=$base.'/tusovka-v1.sqlite';
     if (!is_dir($base) || is_link($base) || realpath($base)!==$base) throw new RuntimeException();
     foreach (['','-wal','-shm','-journal'] as $suffix) {
@@ -13,8 +14,8 @@ function openLive(string $base,bool $initialize=true):PDO {
     $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION];
     if (!$initialize) {
         if (!is_file($path)||!filesize($path)) throw new RuntimeException();
-        if (PHP_VERSION_ID>=80400) $options[Pdo\Sqlite::ATTR_OPEN_FLAGS]=Pdo\Sqlite::OPEN_READWRITE;
-        else $options[PDO::SQLITE_ATTR_OPEN_FLAGS]=PDO::SQLITE_OPEN_READWRITE;
+        if (PHP_VERSION_ID>=80400) $options[Pdo\Sqlite::ATTR_OPEN_FLAGS]=$readOnly?Pdo\Sqlite::OPEN_READONLY:Pdo\Sqlite::OPEN_READWRITE;
+        else $options[PDO::SQLITE_ATTR_OPEN_FLAGS]=$readOnly?PDO::SQLITE_OPEN_READONLY:PDO::SQLITE_OPEN_READWRITE;
     }
     $db=new PDO('sqlite:'.$path,null,null,$options);
     clearstatcache(true,$path);

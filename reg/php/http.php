@@ -98,7 +98,12 @@ function runMaintenance(array $args):int {
             if ($maintenance) scheduledCleanup($base,$secret);
             return WebPush::maintenance($base,$secret,$args[1],$deliveryAllowed);
         }
-        Backup::run($base,$secret,$args[1]??'',$args[2]??'');
+        $audit=Backup::run($base,$secret,$args[1]??'',$args[2]??'');
+        if ($audit!==null) {
+            // Только номер архива и количество таблиц. Никаких строк или идентификаторов.
+            printf("RESTORE %s STALE %d MISSING %d\n",$audit['stamp'],$audit['stale'],$audit['missing']);
+            if ($audit['stale']||$audit['missing']) return 2;
+        }
         return 0;
     } catch (Throwable $e) {
         // Не выводим исключение, пути, содержимое базы или аргументы команды.

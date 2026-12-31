@@ -109,6 +109,55 @@ final class Backup {
         self::ensure(is_array((new Board($db,$accounts))->handle(['op'=>'list'],'')));
     }
 
+    // Два независимых соединения: ATTACH недоступен на хостинге с open_basedir.
+    // Отпечатки существуют только в памяти на время проверки одной таблицы.
+    private static function differences(string $base,string $file):array {
+        $live=openLive($base,false,true);
+        $copy=self::database($file);
+        foreach ([$live,$copy] as $db) {
+            $db->exec('PRAGMA query_only=ON');
+            $db->beginTransaction();
+        }
+        $tables=static fn(PDO $db)=>array_flip($db->query(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'tvs_*'"
+        )->fetchAll(PDO::FETCH_COLUMN));
+        $source=$tables($live);
+        $restored=$tables($copy);
+        // Ни старой строки, ни старого значения по тому же id. Решения, ограничения
+        // и журнал проверяем в обе стороны, включая таблицы, созданные после снимка.
+        $both=['tvs_board_stops','tvs_board_decisions','tvs_contact_blocks','tvs_board_hidden',
+            'tvs_age_access','tvs_board_reports','tvs_case_events','tvs_rights_requests',
+            'tvs_incidents','tvs_incident_steps','tvs_deletions'];
+        $skip=['tvs_cleanup','tvs_cleanup_stopped','tvs_media_cleanup','tvs_contact_cleanup',
+            'tvs_deletion_exports','tvs_report_counter'];
+        $stale=$missing=0;
+        foreach ($restored+$source as $table=>$_) {
+            self::ensure((bool)preg_match('/^tvs_[a-z0-9_]+$/D',$table));
+            if (in_array($table,$skip,true)) continue;
+            $strict=in_array($table,$both,true);
+            $rows=[];
+            if (isset($restored[$table])) {
+                foreach ($copy->query("SELECT * FROM $table",PDO::FETCH_ASSOC) as $row) {
+                    $id=hash('sha256',serialize($row),true);
+                    $rows[$id]=($rows[$id]??0)+1;
+                }
+            }
+            $new=false;
+            if (isset($source[$table])&&($rows||$strict)) {
+                foreach ($live->query("SELECT * FROM $table",PDO::FETCH_ASSOC) as $row) {
+                    $id=hash('sha256',serialize($row),true);
+                    if (!isset($rows[$id])) $new=true;
+                    elseif (--$rows[$id]===0) unset($rows[$id]);
+                }
+            }
+            if ($rows) $stale++;
+            if ($strict&&$new) $missing++;
+        }
+        $copy->commit();
+        $live->commit();
+        return [$stale,$missing];
+    }
+
     private static function write($out,string $bytes):void {
         self::ensure(fwrite($out,$bytes)===strlen($bytes));
     }
@@ -151,9 +200,9 @@ final class Backup {
         } finally { fclose($in); fclose($out); }
     }
 
-    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):void {
-        self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','restore-copy'],true));
-        self::ensure($command==='backup' ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
+    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):?array {
+        self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','verify-restore','restore-copy','quarantine-copy'],true));
+        self::ensure(in_array($command,['backup','verify-restore'],true) ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
         umask(0077);
         $dir=$base.'/backups';
         if (!file_exists($dir)) self::ensure(mkdir($dir,0700));
@@ -173,15 +222,30 @@ final class Backup {
                 if (file_exists($tmp)) self::ensure(self::privateFile($tmp)&&unlink($tmp));
             }
             if ($command!=='backup') {
+                if ($command==='verify-restore') {
+                    $record=$dir.'/verified';
+                    self::ensure(self::privateFile($record)&&filesize($record)<=128);
+                    self::ensure(preg_match('/^([0-9]{10}) ([0-9]+)$/D',(string)file_get_contents($record),$match)===1);
+                    $stamp=$match[1];
+                    self::ensure((int)$stamp<=$now&&self::privateFile("$dir/$stamp.tvs")&&filesize("$dir/$stamp.tvs")===(int)$match[2]);
+                }
                 self::transfer("$dir/$stamp.tvs",$test,$secret,false);
                 self::inspect($test,$secret);
-                if ($command==='restore-copy') {
-                    self::cleanCopy(self::database($test),$secret,$now);
-                    self::inspect($test,$secret);
+                if ($command==='verify') return null;
+                self::cleanCopy(self::database($test),$secret,$now);
+                self::inspect($test,$secret);
+                if ($command==='quarantine-copy') {
+                    // Аварийный разбор при потере исходной базы. Такая копия не прошла сверку.
+                    self::ensure(!file_exists("$base/tusovka-v1.sqlite")&&!is_link("$base/tusovka-v1.sqlite"));
+                    $target="$dir/quarantine-$stamp.sqlite";
+                } else {
+                    [$stale,$missing]=self::differences($base,$test);
+                    if ($command==='verify-restore') return compact('stamp','stale','missing');
+                    self::ensure(!$stale&&!$missing);
                     $target="$dir/restored-$stamp.sqlite";
-                    self::ensure(!file_exists($target)&&!is_link($target)&&rename($test,$target));
                 }
-                return;
+                self::ensure(!file_exists($target)&&!is_link($target)&&rename($test,$target));
+                return null;
             }
             $archive="$dir/$now.tvs";
             self::ensure(!file_exists($archive)&&!is_link($archive));
@@ -203,6 +267,7 @@ final class Backup {
             if (file_exists($dir.'/failed')) self::ensure(unlink($dir.'/failed'));
             $localReady=true;
             RemoteBackup::upload($base,$record,$upload);
+            return null;
         } catch (Throwable $e) {
             if ($command==='backup' && !$localReady && !file_exists($dir.'/failed')) {
                 $marker=@fopen($dir.'/failed','xb');

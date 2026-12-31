@@ -83,16 +83,59 @@ foreach ([substr($bytes,0,-1),$bytes.'x',substr_replace($bytes,~$bytes[75],75,1)
 file_put_contents($archive,$bytes);
 clearstatcache();
 $db->exec("UPDATE tvs_email_users SET name='Другое имя'; UPDATE tvs_profile_schools SET school='agatu'");
-Backup::run($base,$key,'restore-copy',$stamp,$now+180);
+$audit=static fn()=>Backup::run($base,$key,'verify-restore','',$now+180);
+$restore=static fn()=>Backup::run($base,$key,'restore-copy',$stamp,$now+180);
+$unsafe=static function()use($dir,$stamp,$restore):void {
+    blocked($restore);
+    check(!file_exists("$dir/restored-$stamp.sqlite")&&!file_exists("$dir/check.tmp"));
+};
+check($audit()===['stamp'=>$stamp,'stale'=>2,'missing'=>0]);
+$unsafe();
+check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
+$db->exec("UPDATE tvs_email_users SET name='Участник'; UPDATE tvs_profile_schools SET school='svfu'");
+check($audit()===['stamp'=>$stamp,'stale'=>0,'missing'=>0]);
+blocked(fn()=>Backup::run($base,$key,'quarantine-copy',$stamp,$now+180));
+$readonly=openLive($base,false,true);
+blocked(fn()=>$readonly->exec("UPDATE tvs_email_users SET name='Ошибка'"));
+$readonly=null;
+$db->exec('CREATE TEMP TABLE saved_age AS SELECT * FROM tvs_age_access');
+// После снимка удалили профиль, отозвали участие или сняли публикацию.
+foreach (["DELETE FROM tvs_email_users WHERE id='owner'",
+    "DELETE FROM tvs_board_reactions","UPDATE tvs_board_meetings SET starts=0 WHERE id='future'",
+    "DELETE FROM tvs_board_reports"] as $change) {
+    $db->exec($change);
+    check($audit()['stale']>0);
+    $unsafe();
+    if (str_contains($change,'email_users')) {
+        $db->exec("INSERT INTO tvs_email_users VALUES ('$emailHash','owner','Участник','test');
+            INSERT OR IGNORE INTO tvs_profile_schools VALUES ('owner','svfu')");
+        $db->exec('INSERT OR IGNORE INTO tvs_age_access SELECT * FROM saved_age');
+    } elseif (str_contains($change,'reactions')) $db->exec("INSERT INTO tvs_board_reactions VALUES ('id','owner')");
+    elseif (str_contains($change,'reports')) $db->exec("INSERT INTO tvs_board_reports VALUES (1,'id','owner','test',1)");
+    else $db->exec("UPDATE tvs_board_meetings SET starts=$now+7200 WHERE id='future'");
+}
+$db->exec("CREATE TABLE tvs_contact_blocks(owner_id TEXT,member_id TEXT,blocked INTEGER);
+    INSERT INTO tvs_contact_blocks VALUES ('owner','member',1)");
+check($audit()['missing']>0);
+$unsafe();
+$db->exec('DELETE FROM tvs_contact_blocks');
+check($audit()===['stamp'=>$stamp,'stale'=>0,'missing'=>0]);
+$db->exec("INSERT INTO tvs_deletions(removed,subject,category,item,reason,method)
+    VALUES ($now,'test','test','','test','delete')");
+check($audit()['missing']===1);
+$unsafe();
+$db->exec("DELETE FROM tvs_deletions WHERE subject='test'");
+check(!glob($dir.'/*.tmp')&&hash_file('sha256',$archive)===hash('sha256',$bytes));
+$restore();
 blocked(fn()=>Backup::run($base,$key,'restore-copy',$stamp));
 $recovered=new PDO("sqlite:$dir/restored-$stamp.sqlite");
 check($recovered->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll()===$events);
 check(!DeletionLog::ready($recovered,$now+180));
 check($db->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll()===$events);
 check($recovered->query('SELECT user_id,school FROM tvs_profile_schools')->fetchAll(PDO::FETCH_KEY_PAIR)===['owner'=>'svfu']);
-check($db->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='agatu');
+check($db->query('SELECT school FROM tvs_profile_schools')->fetchColumn()==='svfu');
 check($recovered->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Участник');
-check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
+check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Участник');
 check((int)$recovered->query('SELECT length(cover) FROM tvs_board_meetings WHERE starts=0')->fetchColumn()===140000);
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_reports JOIN tvs_board_reactions USING(meeting_id)')->fetchColumn()===1);
 check((int)$recovered->query('SELECT count(*) FROM tvs_board_join_days')->fetchColumn()===0);
@@ -113,8 +156,12 @@ check(rename($source,$source.'.offline'));
 blocked(fn()=>Backup::run($base,$key,'backup','',$now+1));
 check(!file_exists($source)&&!Backup::ready($base,$now+1));
 Backup::run($base,$key,'verify',$stamp);
+blocked($audit);
+check(!file_exists($source)&&!file_exists("$dir/check.tmp"));
+Backup::run($base,$key,'quarantine-copy',$stamp,$now+180);
+check(is_file("$dir/quarantine-$stamp.sqlite")&&(fileperms("$dir/quarantine-$stamp.sqlite")&0777)===0600);
 check(rename($source.'.offline',$source));
 for ($i=1;$i<=7;$i++) Backup::run($base,$key,'backup','',$now+86400*$i,$upload);
 check(count(glob($dir.'/*.tvs'))===7&&!file_exists($archive)&&!glob($dir.'/*.tmp'));
 check(Backup::ready($base,$now+7*86400));
-echo "Проверены снимок WAL, восстановление фото и связей, очистка сеансов, подмена, ключ, срок, блокировка, пропажа базы и ротация\n";
+echo "Проверены восстановление WAL, защита от возврата удалений, снятий, старых данных и утраты блокировок, карантин, ротация и целостность архива\n";
