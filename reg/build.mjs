@@ -1,3 +1,4 @@
+import {dailyAccessDocuments} from './daily-access-documents.mjs';
 import {composerDocuments} from './composer-documents.mjs';
 import {guideDocuments} from './guide-documents.mjs';
 import {linkDocuments} from './link-documents.mjs';
@@ -62,7 +63,8 @@ const edition22=publicationDocuments(edition21);
 const edition23=emojiDocuments(edition22);
 const edition24=linkDocuments(edition23);
 const edition25=guideDocuments(edition24);
-const connected=composerDocuments(edition25);
+const edition26=composerDocuments(edition25);
+const connected=dailyAccessDocuments(edition26);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -80,10 +82,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V25_AGREEMENT__',version('agreement',edition25))
-  .replaceAll('__V25_PRIVACY__',version('privacy',edition25))
-  .replaceAll('__V25_CONTACTS__',version('contacts',edition25))
-  .replaceAll('__V25_AVATAR__',version('avatar',edition25))
+  .replaceAll('__V26_AGREEMENT__',version('agreement',edition26))
+  .replaceAll('__V26_PRIVACY__',version('privacy',edition26))
+  .replaceAll('__V26_CONTACTS__',version('contacts',edition26))
+  .replaceAll('__V26_AVATAR__',version('avatar',edition26))
   .replaceAll('__V17_AVATAR__',version('avatar',edition17))
   .replaceAll('__V16_AVATAR__',version('avatar',edition16))
   .replaceAll('__V16_CONTACTS__',version('contacts',edition16))
@@ -172,14 +174,16 @@ const v20=caseDocuments(v19);
 const v22=publicationDocuments(incidentDocuments(v20));
 const v23=emojiDocuments(v22);
 const v24=linkDocuments(v23);
-const installed=guideDocuments(v24);
-const currentPage=composerDocuments(installed);
+const v25=guideDocuments(v24);
+const installed=composerDocuments(v25);
+const currentPage=dailyAccessDocuments(installed);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
 writeFileSync(out+'/requisites-v23.html',v23);
 writeFileSync(out+'/requisites-v24.html',v24);
-writeFileSync(out+'/requisites-v25.html',installed);
+writeFileSync(out+'/requisites-v25.html',v25);
+writeFileSync(out+'/requisites-v26.html',installed);
 writeFileSync(out+'/requisites-contacts.html',currentPage);
 // Старые закладки и контракт приёмника сохраняют путь credits.html.
 put('credits.html','<!doctype html><html lang="ru"><meta charset="utf-8"><title>Правила и документы</title>'+icons+

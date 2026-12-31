@@ -62,6 +62,7 @@ final class Retention {
                 $db->exec('DELETE FROM tvs_incidents WHERE frozen=0 AND closed<='.($now-30*self::DAY));
             if (isset($tables['tvs_request_limits'])) $db->exec("DELETE FROM tvs_request_limits WHERE expires<=$now");
             if (isset($tables['tvs_board_join_days'])) $db->exec("DELETE FROM tvs_board_join_days WHERE day<$today");
+            if (isset($tables['tvs_board_daily_entries'])) $db->exec("DELETE FROM tvs_board_daily_entries WHERE day<$today");
             $closed=$now-1800;
             if (isset($tables['tvs_board_arrivals'])) $db->exec("DELETE FROM tvs_board_arrivals WHERE meeting_id IN
                 (SELECT id FROM tvs_board_meetings WHERE starts<=$closed)");

@@ -10,11 +10,12 @@ import {participantPage,participantTitle} from './event-model.mjs';
 import {ended} from './experience.mjs';
 import {ContactConfirmation} from './contact-controls.jsx';
 
-export function ParticipantNotice({restricted}){
+export function ParticipantNotice({restricted,reported}){
   return <section className="participant-notice">
     <FluentEmoji symbol="🔒"/>
-    <h3>{restricted?'Список недоступен':'Участники скрыты'}</h3>
-    <p>{restricted?'Организатор ограничил доступ к встрече.':'Нажми «Я бы пошёл», чтобы увидеть список.'}</p>
+    <h3>{restricted||reported?'Список недоступен':'Участники скрыты'}</h3>
+    <p>{reported?'После твоей жалобы список, детали адреса, ориентир и знак встречи недоступны.':
+      restricted?'Организатор ограничил доступ к встрече.':'Нажми «Я бы пошёл», чтобы увидеть список.'}</p>
   </section>;
 }
 
@@ -116,7 +117,7 @@ export function ParticipantList({item,user,reload,past}){
       document.removeEventListener('visibilitychange',sync);
     };
   },[key]);
-  if(page&&!page.photos&&page.interest>0)return <ParticipantNotice restricted/>;
+  if(page&&!page.photos&&page.interest>0)return <ParticipantNotice restricted reported={item.reported}/>;
   const status=error?'Не удалось загрузить участников':!page?'Загружаем участников…':
     page.interest===0?'Пока никто не присоединился':null;
   return <section className="participant-list" aria-labelledby="member-title" aria-busy={busy}>

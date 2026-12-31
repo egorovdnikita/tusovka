@@ -22,6 +22,7 @@ final class DeletionLog {
         'cover_confirmations'=>['user_id','Подтверждение прав на обложку','meeting_id'],
         'board_reactions'=>['member_id','Отклик','meeting_id'],
         'board_participants'=>['member_id','Запись об участии','meeting_id'],
+        'board_daily_entries'=>['member_id','Суточный лимит разных встреч','meeting_id'],
         'board_join_days'=>['member_id','Дневной учёт участия','meeting_id'],
         'board_arrivals'=>['member_id','Отметка прибытия','meeting_id'],
         'board_hidden'=>['member_id','Скрытие встречи','meeting_id'],

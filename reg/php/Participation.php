@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 trait Participation {
     private const MAX_ACTIVE=2;
+    private const MAX_DISTINCT=4;
     private const MAX_PER_DAY=2;
     private const YAKUTSK_OFFSET=9*3600;
 
@@ -78,6 +79,35 @@ trait Participation {
         return null;
     }
 
+    // Отдельно от активных мест. Отказ и замена не стирают историю за текущие сутки.
+    // Выполняется под той же блокировкой записи, до удаления предыдущего отклика.
+    private function trackDistinct(string $viewer,string $meeting,int $today,bool $joining,int $now):void {
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_daily_entries (
+            member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+            meeting_id TEXT NOT NULL, day INTEGER NOT NULL,
+            PRIMARY KEY(member_id,day,meeting_id)
+        ); CREATE INDEX IF NOT EXISTS daily_entries_expiry ON tvs_board_daily_entries(day)');
+        $this->query('DELETE FROM tvs_board_daily_entries WHERE day<?',$today);
+        // Учитываем перенесённые с предыдущего дня записи и действующие на момент обновления.
+        if ($this->hasTable('tvs_board_participants')) {
+            $stops=$this->hasTable('tvs_board_stops');
+            $join=$stops?' LEFT JOIN tvs_board_stops s ON s.meeting_id=m.id':'';
+            $stopped=$stops?' OR (s.stopped>=? AND s.original_start>=?)':'';
+            $args=[$today,$viewer,$today-1800];
+            if ($stops) array_push($args,$today,$today-1800);
+            $this->query("INSERT OR IGNORE INTO tvs_board_daily_entries(member_id,meeting_id,day)
+                SELECT p.member_id,p.meeting_id,? FROM tvs_board_participants p
+                JOIN tvs_board_meetings m ON m.id=p.meeting_id $join
+                WHERE p.member_id=? AND (m.starts>=?$stopped)",...$args);
+        }
+        if (!$joining) return;
+        $entries=$this->query('SELECT meeting_id FROM tvs_board_daily_entries WHERE member_id=? AND day=?',
+            $viewer,$today)->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array($meeting,$entries,true)) return;
+        if (count($entries)>=self::MAX_DISTINCT) throw new ApiError(429,'distinctLimit',$today+86400-$now);
+        $this->query('INSERT INTO tvs_board_daily_entries(member_id,meeting_id,day) VALUES(?,?,?)',$viewer,$meeting,$today);
+    }
+
     private function changeInterest(array $input,string $meeting,string $viewer,bool $alreadyJoined):array {
         $liked=$input['liked']??null;
         $public=$input['participate']??false;
@@ -85,15 +115,16 @@ trait Participation {
         $replace=$input['replaceId']??null;
         if (array_key_exists('replaceId',$input)&&(!$liked||!$public||!is_string($replace)||
             !preg_match('/^[a-f0-9]{32}$/D',$replace)||$replace===$meeting)) throw new ApiError(400,'fields');
+        $now=time();
+        $today=intdiv($now+self::YAKUTSK_OFFSET,86400)*86400-self::YAKUTSK_OFFSET;
+        if ($alreadyJoined||($liked&&$public)) $this->trackDistinct($viewer,$meeting,$today,$liked&&$public,$now);
         if (!$liked) {
             // Внешний ключ снимает и публичное участие в той же транзакции.
             $this->query('DELETE FROM tvs_board_reactions WHERE meeting_id=? AND member_id=?',$meeting,$viewer);
             return $this->get($viewer,$meeting);
         }
-        $now=time();
         $previous=null;
         if (!$alreadyJoined) {
-            $today=intdiv($now+self::YAKUTSK_OFFSET,86400)*86400-self::YAKUTSK_OFFSET;
             $previous=$this->reserveParticipation($viewer,$replace,$now,$today);
             $this->query('INSERT INTO tvs_board_reactions(meeting_id,member_id) VALUES(?,?)',$meeting,$viewer);
             $this->query('INSERT INTO tvs_board_join_days(member_id,meeting_id,day) VALUES(?,?,?)',$viewer,$meeting,$today);
@@ -148,7 +179,7 @@ trait Participation {
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         // В прежних редакциях политики учебное заведение не входило в список.
-        if (!empty($row['school'])&&$row['privacy_version']===$this->accounts->privacyVersion()) $person['school']=$row['school'];
+        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V26_PRIVACY__'],true)) $person['school']=$row['school'];
         $person+=$this->accounts->appearance($row['id']);
         return $person;
     }

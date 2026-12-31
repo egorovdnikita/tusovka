@@ -75,7 +75,7 @@ function EventActions({item,user,like,onLogin,notify,now}){
     setBusy(true);
     try{await like(item);}
     catch(error){
-      if(error.code==='dayLimit'||(error.code==='activeLimit'&&error.choices?.meetings?.length)){
+      if(['dayLimit','distinctLimit'].includes(error.code)||(error.code==='activeLimit'&&error.choices?.meetings?.length)){
         setLimit(error);
       }else notify(error.message);
     }
@@ -104,7 +104,7 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>
       {inside?<ParticipantList {...{item,user,reload,past}}/>:
-        item.listed&&!past&&!item.hidden&&<ParticipantNotice restricted={!!item.liked}/>}
+        item.listed&&!past&&!item.hidden&&<ParticipantNotice restricted={!!item.liked} reported={item.reported}/>}
     </div>
     {inside&&contactsEnabled&&<Rendezvous {...{item,user,now}}/>}
     {item.listed&&!past&&!item.mine&&<EventActions key={item.id+':'+user?.id} {...{item,user,like,onLogin,notify,now}}/>}

@@ -47,20 +47,15 @@ trait Rendezvous {
         $host=$owner===$viewer;
         $members=$this->hasTable('tvs_board_participants');
         $hidden=$this->hasTable('tvs_board_hidden');
-        if ($hidden&&$this->query('SELECT 1 FROM tvs_board_hidden WHERE meeting_id=? AND member_id=?',
-            $id,$viewer)->fetchColumn()) throw new ApiError(403,'forbidden');
+        if (!$this->meetingMember($id,$viewer,$owner)) throw new ApiError(403,'forbidden');
         $confirmed='SELECT 1 FROM tvs_board_participants p JOIN tvs_board_reactions r
             ON r.meeting_id=p.meeting_id AND r.member_id=p.member_id';
-        if (!$host&&(!$members||!$this->query($confirmed.' WHERE p.meeting_id=? AND p.member_id=?',
-            $id,$viewer)->fetchColumn())) throw new ApiError(403,'forbidden');
 
         $now=time();
         $start=(int)$row['starts'];
         $end=$start+1800;
         // Блокировка закрывает и статус организатора, и общий знак.
         $blocks=$this->hasTable('tvs_contact_blocks');
-        if (!$host&&$blocks&&$this->query('SELECT 1 FROM tvs_contact_blocks WHERE owner_id=? AND member_id=?',
-            $owner,$viewer)->fetchColumn()) throw new ApiError(403,'forbidden');
         if ($now>=$end||($op==='arrival'&&$now<$start-900)) throw new ApiError(404,'missing');
         if ($op==='arrival') {
             if (!is_bool($a['here']??null)) throw new ApiError(400,'fields');
@@ -81,6 +76,7 @@ trait Rendezvous {
         if ($members) {
             $visible=$hidden?' AND NOT EXISTS(SELECT 1 FROM tvs_board_hidden h
                 WHERE h.meeting_id=a.meeting_id AND h.member_id=a.member_id)':'';
+            $visible.=' AND NOT EXISTS(SELECT 1 FROM tvs_board_reports r WHERE r.meeting_id=a.meeting_id AND r.member_id=a.member_id)';
             $args=[$id,$viewer,$owner];
             if ($blocks) {
                 $visible.=' AND NOT EXISTS(SELECT 1 FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=a.member_id)';

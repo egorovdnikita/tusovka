@@ -13,6 +13,7 @@ node reg/tests/domains.mjs
 node reg/tests/city.mjs
 node reg/tests/school.mjs
 node reg/tests/events.mjs
+node reg/tests/access-refresh.mjs
 node reg/tests/profile-meetings.mjs
 node reg/tests/pwa.mjs
 node reg/tests/push-client.mjs

@@ -117,6 +117,7 @@ final class Board {
             $args[]=$viewer;
         }
         $args[]=$viewer;
+        $args[]=$viewer;
         $args[]=time()-1800;
         if ($id!==null) $args[]=$id;
         $signature=$this->hasTable('tvs_board_signatures')?
@@ -125,6 +126,7 @@ final class Board {
             '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             '.$participating.' AS participating,
+            EXISTS(SELECT 1 FROM tvs_board_reports q WHERE q.meeting_id=m.id AND q.member_id=?) AS reported,
             EXISTS(SELECT 1 FROM tvs_board_reactions r WHERE r.meeting_id=m.id AND r.member_id=?) AS liked
             FROM tvs_board_meetings m '.$pointJoin.'
             WHERE m.starts>? '.($id===null?'':'AND m.id=? ').'ORDER BY m.starts,m.id',...$args);
@@ -163,6 +165,7 @@ final class Board {
                 'district'=>$r['district'],'point'=>self::pointDegrees($r),'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
                 'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>false,'hasAvatar'=>false,
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
+                'reported'=>$viewer!==''&&(bool)$r['reported'],
                 'description'=>'','group'=>'',
                 'author'=>$author];
         }

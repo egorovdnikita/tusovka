@@ -12,12 +12,14 @@ export function ParticipationLimit({item,like,limit,close,now,notify}){
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const {meetings=[],daily,leaveOnly}=limit.choices||{};
-  const dayFull=limit.code==='dayLimit';
+  const distinct=limit.code==='distinctLimit';
+  const dayFull=distinct||limit.code==='dayLimit';
   const options=meetings.filter(row=>!ended(row,now));
   const selected=options.find(row=>row.id===chosen);
   const replacing=!dayFull&&!leaveOnly&&options.length>0;
   const title=dayFull?'Лимит на сегодня':leaveOnly?'Слишком много встреч':daily?'Две встречи за день':'Заменить встречу?';
-  const caption=dayFull?'Завершённые встречи тоже учитываются. Присоединиться снова можно после полуночи по Якутску.':
+  const caption=distinct?'За день можно записаться на четыре разные встречи. Отказ и замена не обнуляют этот лимит. Вернуться на прежнюю встречу можно, если есть место. Новые будут доступны с полуночи по Якутску.':
+    dayFull?'Завершённые встречи тоже учитываются. Присоединиться снова можно после полуночи по Якутску.':
     !options.length?'Список встреч изменился. Нажми «Я бы пошёл» ещё раз.':
     leaveOnly?'Можно участвовать в двух встречах одновременно. Выбери, от какой отказаться.':
     daily?'Встречи, завершённые сегодня, тоже учитываются. Какую встречу заменить?':
@@ -32,7 +34,7 @@ export function ParticipationLimit({item,like,limit,close,now,notify}){
       const saved=leaveOnly?await like({id:selected.id,liked:true}):await like(item,selected.id);
       if(saved&&leaveOnly)exit(()=>{close();notify('Участие отменено');});
     }catch(e){
-      if(['staleInterest','dayLimit','activeLimit','missing','account','profile'].includes(e.code)){
+      if(['staleInterest','distinctLimit','dayLimit','activeLimit','missing','account','profile'].includes(e.code)){
         exit(()=>{close();notify(e.message);});
         return;
       }

@@ -95,7 +95,7 @@ check(!isset($people($visitor,$private)[0]['blockId'])&&!isset($people([],$priva
 $restrict=['op'=>'blockContacts','id'=>$private['id'],'member'=>$people($host,$private)[0]['blockId']];
 denied(404,fn()=>$operation($viewer,$restrict));
 check($operation($host,$restrict)['blocked']&&$people($host,$private)[0]['blocked']);
-check(!$get($visitor,$private)['hasDirections']);
+check(!$get($visitor,$private)['hasDirections']&&!$get($visitor,$private)['reported']);
 denied(403,fn()=>$directions($visitor,$private));
 $leave($visitor,$private);
 $join($visitor,$private);

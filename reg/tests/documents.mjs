@@ -31,9 +31,13 @@ assert.ok(html.includes("default-src 'none'; script-src 'self';"));
 const page=read('.data/reg/requisites.html');
 const launch=read('.data/reg/requisites-v24.html');
 const current=read('.data/reg/requisites-contacts.html');
-const edition25=read('.data/reg/requisites-v25.html');
-assert.match(edition25,/№ 25/);
-assert.match(current,/№ 26/);
+const edition26=read('.data/reg/requisites-v26.html');
+assert.match(edition26,/№ 26/);
+assert.match(current,/№ 27/);
+assert.match(current,/четырёх разных встречах/);
+assert.match(current,/каждые пять секунд/);
+assert.match(current,/Возврат встречи в ленту после жалобы/);
+assert.match(current,/внутренние идентификаторы профиля и встречи и дату учёта/);
 assert.match(current,/учебное заведение участника в списке/);
 assert.match(current,/Знак встречи доступен сразу/);
 assert.doesNotMatch(current,/необязательный статус|убрать его|В шапке можно открыть профиль организатора/);
@@ -55,8 +59,8 @@ for(const id of ['agreement','privacy','contacts']){
   assert.ok(section.includes('Telegram'),id);
   assert.match(section,/галочк[аи]/i);
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
-  const edition25Section=edition25.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
-  assert.ok(read(web+'live.php').includes(createHash('sha256').update(edition25Section).digest('hex')));
+  const edition26Section=edition26.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  assert.ok(read(web+'live.php').includes(createHash('sha256').update(edition26Section).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
 assert.ok(!launch.includes('начатая публикация может завершиться автоматически'));

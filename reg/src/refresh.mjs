@@ -54,7 +54,9 @@ export function watchRefresh({read,onData,onClear,onError,win=window,doc=documen
       transportFailure=false;
       attempt=retryAt=0;
       successes++;
-      schedule(detail?30000:45000);
+      // Быстрая проверка только в открытой карточке участника. Лента и опрос
+      // отметок прибытия сохраняют прежний интервал.
+      schedule(detail&&result.items?.participating?Math.max(0,5000-(finished-started)):detail?30000:45000);
     }catch(error){
       if(active!==controller||!canShow())return;
       clear();
@@ -117,7 +119,7 @@ export function watchRefresh({read,onData,onClear,onError,win=window,doc=documen
     return load();
   },stop,canShow,invalidate(){
     stamp=undefined;
-    if(active){
+    if(active||detail){
       cancel();
       if(canShow())schedule(1000);
     }

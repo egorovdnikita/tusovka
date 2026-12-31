@@ -134,6 +134,8 @@ try{
   assert.ok(canLeaveMeeting(member,swapped,now)&&!canLeaveMeeting(member,swapped.previous,now));
   status=429;response={error:'dayLimit'};
   await assert.rejects(api.interest(item,true,user),{code:'dayLimit',status:429,choices:undefined});
+  response={error:'distinctLimit'};
+  await assert.rejects(api.interest(item,true,user),{code:'distinctLimit',status:429,choices:undefined});
   status=409;response={error:'staleInterest'};
   await assert.rejects(api.interest(item,true,user,oldId),{code:'staleInterest',status:409});
   status=200;response=item;

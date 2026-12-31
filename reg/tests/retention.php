@@ -45,6 +45,8 @@ foreach (['active'=>$now+60,'today'=>$now-1800,'recent'=>$start+1,'expired'=>$st
 }
 $db->exec("INSERT INTO tvs_board_stops VALUES('stopped',$now+600,$day),('fresh',$now+600,$day+1);
     INSERT INTO tvs_board_reports VALUES(1,'reported','member','reason',$day);
+    CREATE TABLE tvs_board_daily_entries(meeting_id TEXT,member_id TEXT,day INTEGER);
+    INSERT INTO tvs_board_daily_entries VALUES('today','member',$now),('active','member',$day);
     INSERT INTO tvs_board_join_days VALUES('today','member',$now),('active','member',$day)");
 $db->exec("CREATE TABLE tvs_profile_photos (user_id TEXT PRIMARY KEY,jpeg BLOB);
     INSERT INTO tvs_profile_photos VALUES('owner',X'11'),('member',X'22'),('unrelated',X'33');
@@ -79,6 +81,7 @@ $remaining=['active','fresh','recent','reported','today','unknown'];
 check($ids('tvs_board_meetings','id')===$remaining);
 foreach (['participants','reactions','directions','points','feedback'] as $table) check($ids('tvs_board_'.$table)===$remaining);
 check($ids('tvs_board_stops')===['fresh']&&$ids('tvs_board_reports')===['reported']);
+check($ids('tvs_board_daily_entries')===['today']);
 check($ids('tvs_board_join_days')===['today']&&$ids('tvs_board_arrivals')===['active']);
 check(Retention::contactsReady($db,$now)&&$one('SELECT count(*) FROM tvs_private_contacts')===0);
 check($one("SELECT count(*) FROM tvs_deletions WHERE category='Привязка Telegram'")===3);

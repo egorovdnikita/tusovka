@@ -162,6 +162,35 @@ denied(403,'forbidden',fn()=>$read($member,$c));
 check($join($member,$spare)['liked']);
 $expect($second,$b,$spare);
 
+// Четыре подтверждения с двух устройств. Замена, повтор и отказ не стирают учёт.
+$entryCount=function($who)use($db):int {
+    $stmt=$db->prepare('SELECT count(*) FROM tvs_board_daily_entries WHERE member_id=?');
+    $stmt->execute([$who['id']]);
+    return (int)$stmt->fetchColumn();
+};
+check($entryCount($member)===4);
+$tooMany=denied(429,'distinctLimit',fn()=>$board->handle(['replaceId'=>$b]+$request($second,$d),$second['token']));
+check($tooMany->retryAfter>0&&$tooMany->retryAfter<=86400&&$tooMany->choices===null);
+$expect($member,$b,$spare);
+check($read($member,$b)===$where);
+check(!$leave($member,$b)['liked']);
+denied(429,'distinctLimit',fn()=>$join($second,$d));
+denied(403,'forbidden',fn()=>$read($member,$d));
+check($join($second,$b)['participating']&&$entryCount($member)===4);
+check(!$leave($member,$b)['liked']);
+// Анонимный отклик не открывает данные, подтверждение требует свободной квоты.
+check($board->handle(['participate'=>false]+$request($member,$d),$member['token'])['liked']);
+denied(429,'distinctLimit',fn()=>$join($member,$d));
+denied(403,'forbidden',fn()=>$read($member,$d));
+$leave($second,$d);
+// Полночь. При отказе на новой дате перешедшая встреча уже учитывается.
+$db->prepare('UPDATE tvs_board_daily_entries SET day=day-86400 WHERE member_id=?')->execute([$member['id']]);
+$db->prepare('UPDATE tvs_board_join_days SET day=day-86400 WHERE member_id=?')->execute([$member['id']]);
+check(!$leave($member,$spare)['liked']&&$entryCount($member)===1);
+check($join($second,$d)['participating']&&$entryCount($member)===2);
+$leave($second,$d);
+check($entryCount($other)===1);
+
 // Старый клиент без participate не обходит ограничение и не публикует имя.
 $legacy=$login('legacy');
 $anonymous=function($id)use($legacy,$board,$request):array {
@@ -180,6 +209,10 @@ check($going($legacy['token'])===[$c]);
 check($read($legacy,$c)===$where);
 $expect($legacy,$c,$d);
 
+// Досрочно снятая сегодня запись с прошлого дня тоже занимает одно из четырёх мест.
+check($join($other,$removed)['participating']);
+$db->prepare('UPDATE tvs_board_daily_entries SET day=day-86400 WHERE member_id=?')->execute([$other['id']]);
+
 // Старые записи без даты. Организатор снял первую встречу, вторая завершилась ещё вчера.
 $prior=$login('prior');
 $insert=$db->prepare('INSERT INTO tvs_board_reactions(meeting_id,member_id) VALUES(?,?)');
@@ -187,6 +220,7 @@ foreach ([$removed,$expired] as $id) $insert->execute([$id,$prior['id']]);
 denied(409,'activeLimit',fn()=>$join($prior,$spare));
 check($board->handle(['op'=>'stop','id'=>$removed,'profileId'=>$host['id']],$host['token'])['stopped']===1);
 denied(404,'missing',fn()=>$join($prior,$removed));
+check(!$leave($other,$a)['liked']&&$entryCount($other)===2);
 check($join($prior,$spare)['liked']);
 $expect($prior,$expired,$spare);
 $db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?')->execute([$midnight()-1801,$expired]);
@@ -344,5 +378,7 @@ check($outcomes===[0,1]);
 $expect($race,$a,$expected);
 check($read($device,$expected)===$where);
 denied(403,'forbidden',fn()=>$read($race,$rejected));
+$db->prepare('DELETE FROM tvs_email_users WHERE id=?')->execute([$member['id']]);
+check($entryCount($member)===0);
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo 'Лимиты откликов, границы суток Якутска, замена, откат, анонимность и '.($fork?'гонка за одно место':'два последовательных подключения')." проверены\n";
