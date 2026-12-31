@@ -53,7 +53,7 @@ final class Backup {
     }
 
     private static function snapshot(string $base,string $file,string $secret,int $now):void {
-        openLive($base,false); // Проверка пути, прав, журналов и версии схемы.
+        openLive($base,false,true); // Проверка пути, прав, журналов и версии схемы.
         self::ensure(!file_exists($file)&&!is_link($file));
         // Online Backup API работает и в SQLite 3.26 на хостинге. Сам источник открыт только для чтения.
         $source=new SQLite3($base.'/tusovka-v1.sqlite',SQLITE3_OPEN_READONLY);
@@ -130,7 +130,7 @@ final class Backup {
             'tvs_incidents','tvs_incident_steps','tvs_deletions'];
         $skip=['tvs_cleanup','tvs_cleanup_stopped','tvs_media_cleanup','tvs_contact_cleanup',
             'tvs_deletion_exports','tvs_report_counter'];
-        $stale=$missing=0;
+        $stale=$missing=[];
         foreach ($restored+$source as $table=>$_) {
             self::ensure((bool)preg_match('/^tvs_[a-z0-9_]+$/D',$table));
             if (in_array($table,$skip,true)) continue;
@@ -150,8 +150,8 @@ final class Backup {
                     elseif (--$rows[$id]===0) unset($rows[$id]);
                 }
             }
-            if ($rows) $stale++;
-            if ($strict&&$new) $missing++;
+            if ($rows) $stale[]=$table;
+            if ($strict&&$new) $missing[]=$table;
         }
         $copy->commit();
         $live->commit();
@@ -201,8 +201,8 @@ final class Backup {
     }
 
     public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):?array {
-        self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','verify-restore','restore-copy','quarantine-copy'],true));
-        self::ensure(in_array($command,['backup','verify-restore'],true) ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
+        self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','verify-restore','verify-fresh','restore-copy','quarantine-copy'],true));
+        self::ensure(in_array($command,['backup','verify-restore','verify-fresh'],true) ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
         umask(0077);
         $dir=$base.'/backups';
         if (!file_exists($dir)) self::ensure(mkdir($dir,0700));
@@ -221,7 +221,7 @@ final class Backup {
                 self::ensure(!is_link($tmp));
                 if (file_exists($tmp)) self::ensure(self::privateFile($tmp)&&unlink($tmp));
             }
-            if ($command!=='backup') {
+            if ($command!=='backup'&&$command!=='verify-fresh') {
                 if ($command==='verify-restore') {
                     $record=$dir.'/verified';
                     self::ensure(self::privateFile($record)&&filesize($record)<=128);
@@ -256,6 +256,13 @@ final class Backup {
             self::transfer($pending,$test,$secret,false);
             self::ensure(hash_equals($digest,hash_file('sha256',$test)));
             self::inspect($test,$secret);
+            // Контрольный прогон до ротации и выгрузки. Не меняет отметку verified.
+            if ($command==='verify-fresh') {
+                self::cleanCopy(self::database($test),$secret,$now);
+                self::inspect($test,$secret);
+                [$stale,$missing]=self::differences($base,$test);
+                return ['stamp'=>(string)$now,'stale'=>$stale,'missing'=>$missing];
+            }
             self::ensure(rename($pending,$archive));
             $record=$now.' '.filesize($archive);
             self::ensure(file_put_contents($status,$record)===strlen($record)&&rename($status,$dir.'/verified'));

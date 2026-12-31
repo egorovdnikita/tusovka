@@ -89,11 +89,13 @@ $unsafe=static function()use($dir,$stamp,$restore):void {
     blocked($restore);
     check(!file_exists("$dir/restored-$stamp.sqlite")&&!file_exists("$dir/check.tmp"));
 };
-check($audit()===['stamp'=>$stamp,'stale'=>2,'missing'=>0]);
+$outdated=$audit();
+sort($outdated['stale']);
+check($outdated===['stamp'=>$stamp,'stale'=>['tvs_email_users','tvs_profile_schools'],'missing'=>[]]);
 $unsafe();
 check($db->query('SELECT name FROM tvs_email_users')->fetchColumn()==='Другое имя');
 $db->exec("UPDATE tvs_email_users SET name='Участник'; UPDATE tvs_profile_schools SET school='svfu'");
-check($audit()===['stamp'=>$stamp,'stale'=>0,'missing'=>0]);
+check($audit()===['stamp'=>$stamp,'stale'=>[],'missing'=>[]]);
 blocked(fn()=>Backup::run($base,$key,'quarantine-copy',$stamp,$now+180));
 $readonly=openLive($base,false,true);
 blocked(fn()=>$readonly->exec("UPDATE tvs_email_users SET name='Ошибка'"));
@@ -104,7 +106,7 @@ foreach (["DELETE FROM tvs_email_users WHERE id='owner'",
     "DELETE FROM tvs_board_reactions","UPDATE tvs_board_meetings SET starts=0 WHERE id='future'",
     "DELETE FROM tvs_board_reports"] as $change) {
     $db->exec($change);
-    check($audit()['stale']>0);
+    check($audit()['stale']!==[]);
     $unsafe();
     if (str_contains($change,'email_users')) {
         $db->exec("INSERT INTO tvs_email_users VALUES ('$emailHash','owner','Участник','test');
@@ -116,14 +118,20 @@ foreach (["DELETE FROM tvs_email_users WHERE id='owner'",
 }
 $db->exec("CREATE TABLE tvs_contact_blocks(owner_id TEXT,member_id TEXT,blocked INTEGER);
     INSERT INTO tvs_contact_blocks VALUES ('owner','member',1)");
-check($audit()['missing']>0);
+check($audit()['missing']===['tvs_contact_blocks']);
 $unsafe();
 $db->exec('DELETE FROM tvs_contact_blocks');
-check($audit()===['stamp'=>$stamp,'stale'=>0,'missing'=>0]);
+check($audit()===['stamp'=>$stamp,'stale'=>[],'missing'=>[]]);
 $db->exec("INSERT INTO tvs_deletions(removed,subject,category,item,reason,method)
     VALUES ($now,'test','test','','test','delete')");
-check($audit()['missing']===1);
+check($audit()['missing']===['tvs_deletions']);
 $unsafe();
+// Свежая копия уже включает изменение. Она не заменяет плановый архив.
+$marker=file_get_contents("$dir/verified");
+$fresh=Backup::run($base,$key,'verify-fresh','',$now+180,static function(){throw new RuntimeException('Выгрузка запрещена');});
+check($fresh===['stamp'=>(string)($now+180),'stale'=>[],'missing'=>[]]);
+check(!file_exists($dir.'/'.($now+180).'.tvs')&&file_get_contents("$dir/verified")===$marker);
+check($audit()['missing']===['tvs_deletions']);
 $db->exec("DELETE FROM tvs_deletions WHERE subject='test'");
 check(!glob($dir.'/*.tmp')&&hash_file('sha256',$archive)===hash('sha256',$bytes));
 $restore();

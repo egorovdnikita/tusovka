@@ -100,8 +100,9 @@ function runMaintenance(array $args):int {
         }
         $audit=Backup::run($base,$secret,$args[1]??'',$args[2]??'');
         if ($audit!==null) {
-            // Только номер архива и количество таблиц. Никаких строк или идентификаторов.
-            printf("RESTORE %s STALE %d MISSING %d\n",$audit['stamp'],$audit['stale'],$audit['missing']);
+            // Только время и имена таблиц, без строк и идентификаторов пользователей.
+            printf("%s %s STALE %s MISSING %s\n",$args[1]==='verify-fresh'?'FRESH':'RESTORE',$audit['stamp'],
+                implode(',',$audit['stale'])?:'0',implode(',',$audit['missing'])?:'0');
             if ($audit['stale']||$audit['missing']) return 2;
         }
         return 0;
