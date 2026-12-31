@@ -26,7 +26,7 @@ function PublicSignature({person}){
   return <div className="publish-alias">
     <Avatar person={person}/>
     <div><div className="signature-name"><Author person={person}/> · Видно всем</div>
-      Используй псевдоним без личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a>
+      <span>Используй псевдоним без личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a></span>
     </div>
   </div>;
 }
@@ -37,9 +37,9 @@ function formWarning(reason){
   if(reason==='consent')return {emoji:'📄',message:'Условия изменились. Обнови страницу.'};
   if(reason==='school')return {emoji:'👤',message:'Лента профиля изменилась. Проверь её и повтори публикацию.'};
   if(reason==='landmark')return {emoji:'📍',message:'Убери контакты из деталей адреса. Для подсказки оставь только ориентир.'};
-  if(reason==='alias')return {emoji:'👤',message:'Убери контакты из псевдонима'};
-  if(reason==='aliasDetails')return {emoji:'👤',message:'Убери детали адреса из псевдонима'};
-  if(reason==='changed')return {emoji:'👤',message:'Подпись изменилась. Проверь профиль и повтори публикацию.'};
+  if(reason==='alias')return {signature:true,emoji:'👤',message:'Убери контакты из псевдонима'};
+  if(reason==='aliasDetails')return {signature:true,emoji:'👤',message:'Убери детали адреса из псевдонима'};
+  if(reason==='changed')return {signature:true,emoji:'👤',message:'Подпись изменилась. Проверь профиль'};
   const disabled=['title','place','date','time','fields','limit','slowDown','account'].includes(reason);
   return {...creationWarning(reason),disabled};
 }

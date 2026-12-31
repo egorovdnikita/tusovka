@@ -78,8 +78,11 @@ assert.deepEqual(feeds.filter(f=>f.section==='Колледжи').slice(0,3).map(
 assert.match(read('src/feed.jsx'),/feeds\.filter\(place=>place\.section===section\)/);
 assert.doesNotMatch(read('src/location-picker.jsx')+read('src/editor.jsx'),/schoolForAddress|autoSchool|CommunityList|currentFeed/);
 assert.match(read('src/profile.jsx'),/<SchoolField choice=/);
+assert.match(read('src/app.jsx'),/if\(account.checking\)return location.hash==='#mine'[\s\S]*?Проверяем вход…[\s\S]*?if\(account.user\?\.ageStatus\)/);
+assert.match(read('src/profile.jsx'),/if\(locked\|\|incomplete\|\|missingConsent/);
+assert.match(read('src/profile.jsx'),/Проверить условия/);
 assert.equal(read('src/profile.jsx').match(/name="nickname"/g)?.length,1);
-assert.match(read('src/profile.jsx'),/name="nickname" label="Ваш псевдоним"/);
+assert.match(read('src/profile.jsx'),/name="nickname" label="Ваш псевдоним" example="Например, Алина К."/);
 assert.match(read('src/profile.jsx'),/<CommunityList current=\{choice\} profile/);
 assert.doesNotMatch(read('src/editor.jsx'),/PublicationNote|legal-note|requisites\.html#(?:distribution|rules)/);
 assert.doesNotMatch(read('forms.css'),/legal-note|publication-links/);
@@ -154,6 +157,12 @@ for(const file of ['app','product','sheets','person','profile','detail','meeting
   const text=read('src/'+file+'.jsx');
   assert.doesNotMatch(text,/onClick=\{\(\)=>alert\(/);
 }
+// Размер кнопок шапки не должен затрагивать аватар и размеры меню.
+assert.match(css,/#close,\.context-menu>button\{width:var\(--size-l\);height:var\(--size-l\)/);
+assert.match(css,/\.emoji-grid\s*\{[^}]*justify-content:space-between;gap:var\(--gap\)/);
+assert.match(read('src/rendezvous.jsx'),/className="rendezvous" data-actions/);
+assert.match(read('src/participants.jsx'),/selected.blocked\?'Доступ возвращён':'Доступ закрыт'/);
+assert.match(read('src/participation-limit.jsx'),/replacing&&!selected\?'Уже две встречи':'Заменить встречу\?'/);
 assert.match(css,/body:has\(\.sheet-layer\) \.notification/);
 assert.doesNotMatch(css+read('src/detail.jsx')+read('src/product.jsx'),/participation-notice|--notice-space/);
 assert.doesNotMatch(css,/\.sheet-body\s*\{[^}]*box-shadow|data-over-mail/);

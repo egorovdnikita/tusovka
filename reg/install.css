@@ -12,9 +12,9 @@
   font:var(--label);color:var(--main);background:var(--interaction-neutral-grayscale-soft-fill-hover);
 }
 .install-sheet .install-link {
-  display:grid;gap:var(--gap);width:100%;min-width:0;color:var(--muted);font:var(--small);
+  display:grid;gap:var(--spacing-2xs);width:100%;min-width:0;color:var(--muted);font:var(--small);
 }
 .install-link input {
-  padding:var(--spacing-2xs) var(--inset);text-align:center;min-width:0;width:100%;
-  background:var(--page);border-radius:var(--control-radius);font:var(--label);color:var(--main);
+  padding:var(--spacing-2xs) var(--spacing-s);height:var(--control-height);text-align:left;min-width:0;width:100%;
+  background:var(--surface-base-fill-layer-subtle);border-radius:var(--control-radius);font:var(--body);color:var(--main);
 }

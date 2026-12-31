@@ -53,7 +53,27 @@ foreach(glob(__DIR__.'/../pwa/*') as $source) {
 }
 [$width,$height,$type]=getimagesize($web.'/social-v1.jpg');
 ensure($width===900&&$height===600&&$type===IMAGETYPE_JPEG);
+// Меняется только навигация и CSS. Правки владельца автоматически не заменяются.
+$prior=strtr(file_get_contents(__DIR__.'/../../.data/reg/requisites-v27-before-support.html'),$sub);
+ensure(Accounts::documentsMatch($prior,true)&&!str_contains($prior,'href="#age"'));
+file_put_contents($docs,$prior.'<!-- local change -->');
+refuse($upgrade);
+ensure(file_get_contents($docs)===$prior.'<!-- local change -->');
+file_put_contents($docs,$prior);
+$upgrade();
+$upgrade();
+ensure(file_get_contents($docs)===$expected&&str_contains($expected,'href="#age"'));
+ensure(file_get_contents($base.'/requisites-v27-before-support.html')===$prior);
 // Уже установленная редакция 27 отличается только значком в head.
+// Старая установка может ещё ждать и значков, и обновления меню.
+$legacy=preg_replace('~<link rel="icon" href="/favicon[.]ico[^>]+>.*?<link rel="apple-touch-icon"[^>]+>~s',
+    '<link rel="icon" href="data:,">',$prior,1,$count);
+ensure($count===1);
+file_put_contents($docs,$legacy);
+$run();
+ensure(file_get_contents($docs)===$prior);
+ensure(file_get_contents($base.'/requisites-v27-before-icons.html')===$legacy);
+unlink($base.'/requisites-v27-before-icons.html');
 $previous=preg_replace('~<link rel="icon" href="/favicon[.]ico[^>]+>.*?<link rel="apple-touch-icon"[^>]+>~s',
     '<link rel="icon" href="data:,">',$expected,1,$replacements);
 ensure($replacements===1&&Accounts::documentsMatch($previous,true));

@@ -114,7 +114,7 @@ function Arrival({id,profileId,mine,now,start}){
   const status=mine?(state.arrived?'Ты на месте':'Отметься, когда придёшь'):
     state.hostHere?'Организатор на месте':'Ждём организатора';
   return <Fragment>
-    <section className="rendezvous" ref={block} aria-label="На месте встречи">
+    <section className="rendezvous" data-actions="" ref={block} aria-label="На месте встречи">
       <div className="arrival-status" aria-live="polite" aria-atomic="true">
         <FluentEmoji symbol={mine?'📍':'👋'}/>
         <div><h3>{status}</h3><p>{early?'На месте '+present+' человек · Отметка с '+time:'Участников на месте · '+present}</p></div>

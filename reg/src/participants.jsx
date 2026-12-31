@@ -39,7 +39,7 @@ function ParticipantRow({person,children}){
   </li>;
 }
 
-export function ParticipantList({item,user,reload,past}){
+export function ParticipantList({item,user,reload,past,notify}){
   const [view,setView]=useState();
   const [busy,setBusy]=useState(false),[failed,setFailed]=useState(null);
   const controller=useRef(),current=useRef();
@@ -52,6 +52,7 @@ export function ParticipantList({item,user,reload,past}){
   const error=failed===key;
   const selected=target?.member&&page?.members.find(p=>p.blockId===target.member);
   function done(){
+    notify(selected.blocked?'Доступ возвращён':'Доступ закрыт',3000,'✅');
     select(null);
     controller.current?.abort();
     controller.current=null;

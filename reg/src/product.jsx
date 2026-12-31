@@ -135,7 +135,7 @@ function MenuItem({item,select}){
 
 const symbols={'Создано':'✅','Показ прекращён':'✅','Профиль обновлён':'✅','Почта сохранена':'✅','Профиль создан':'👋',
   'Встреча недоступна':'🔗','Встреча скрыта':'🙈','Встреча снова в ленте':'👀','Черновик до перезагрузки':'📝'};
-export function Notification({message,emoji,onDismiss,action,duration=3000}){
+export function Notification({message,emoji,onDismiss,action,signature,duration=3000}){
   const ref=useRef(),dismiss=useRef(onDismiss);
   dismiss.current=onDismiss;
   useEffect(()=>{
@@ -186,7 +186,7 @@ export function Notification({message,emoji,onDismiss,action,duration=3000}){
   if(!message)return null;
   const icon=emoji||symbols[message]||'⚠️';
   return createPortal(<div ref={ref} className="notification" role="status"
-    data-tone={noticeTone(message,icon)}>
+    data-signature={signature||undefined} data-tone={noticeTone(message,icon)}>
     <span aria-hidden="true"><FluentEmoji symbol={icon}/></span><span>{message}</span>
     {action&&<button type="button" onClick={action.onClick}>{action.label}</button>}
   </div>,document.body);

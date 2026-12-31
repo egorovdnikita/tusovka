@@ -17,6 +17,7 @@
 :is(.form-actions,.profile-create)>.primary-pill{max-width:100%;width:max-content}
 .profile-body.pending-profile>.empty-state{flex:1;margin:0 var(--inset) var(--spacing-2xs)}
 .profile-fields{position:relative;padding-bottom:var(--spacing-4xs)}
+.profile-fields[data-expanded=true] .face-strip+.avatar-caption{margin-top:var(--spacing-2xs)}
 /* Ошибка почты над кнопкой профиля занимает до двух строк на узком экране.
    Контакты прокручиваются выше неё, поля и действия остаются на месте. */
 #side .profile-form .profile-fields:has(.email-field input[aria-invalid=true]){
@@ -177,6 +178,7 @@
   min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
 }
 .emoji-picker>*:not(.emoji-grid){flex:none}
+.sheet-body:has(>.emoji-picker){padding-bottom:var(--spacing-2xs)}
 .emoji-illustration{font-size:var(--size-xl);line-height:var(--size-xl);text-align:center}
 .emoji-picker h2{
   margin:0;text-align:center;font:var(--title);
@@ -195,11 +197,12 @@
 .emoji-input input{flex:1;height:var(--size-xl)}
 .emoji-input button:disabled{background:var(--control-appearance-static-fill-disabled);cursor:default}
 .emoji-categories{gap:0;justify-content:safe center}
+.emoji-categories button{flex:1 1 0;min-width:var(--size-32)}
 .emoji-categories button,.emoji-tones button{width:var(--size-m);height:var(--size-m);font-size:var(--size-min)}
 .emoji-categories button:not([aria-pressed=true]){background:var(--field-fill,transparent)}
 .emoji-grid{
   display:grid;position:relative;min-height:min(var(--size-3xl),35dvh);max-height:calc(6 * var(--size-xl) + 5 * var(--gap));
-  grid-template-columns:repeat(auto-fit,var(--size-xl));justify-content:center;gap:var(--gap) var(--spacing-2xs);
+  grid-template-columns:repeat(auto-fit,var(--size-xl));justify-content:space-between;gap:var(--gap);
   overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-padding-block:var(--gap);
 }
 .emoji-tones{justify-content:center}
@@ -217,17 +220,12 @@
 /* Подтверждение изменений профиля. */
 .verification-form{
   --field-height:var(--control-height);
-  --auth-top:minmax(calc(var(--size-80) + var(--size-6)),max-content);
+  --auth-top:minmax(min-content,1fr);
   display:grid;grid-template-columns:minmax(0,1fr);
   grid-template-rows:var(--auth-top) var(--control-height) minmax(min-content,1fr);
   gap:var(--spacing-xs);padding-bottom:var(--spacing-m);place-items:start center;
 }
-@media(min-width:1024px){
-  .verification-form{--auth-top:minmax(min-content,1fr)}
-}
-.code-form>.form-actions{
-  padding-bottom:max(var(--bottom),var(--spacing-m));
-}
+.code-form>.form-actions{padding-bottom:var(--bottom)}
 
 .profile-form .email-field:has(input[aria-invalid=true]):not(:focus-within),
 :root:not([data-keyboard]) .profile-form .email-field:has(input[aria-invalid=true]){outline:none}
@@ -235,7 +233,7 @@
 .auth-sheet .email-field{width:100%;--form-control-fill:var(--surface-base-fill-layer-subtle)}
 .auth-sheet [role=alert]+.email-field{margin-top:var(--spacing-4xs)}
 .auth-sheet .sheet-copy>strong{font:var(--label);max-width:100%}
-.auth-sheet :is(.login-age,.code-boxes,.resend-button){margin-top:var(--spacing-4xs)}
+.auth-sheet :is(.login-age,.code-boxes,.resend-button,.cookie-hint){margin-top:var(--spacing-4xs)}
 .auth-sheet .product-button.resend-button{
   height:auto;min-height:0;padding:0;font:var(--small);background:transparent;color:var(--main)
 }
@@ -247,17 +245,17 @@
   position:fixed;inset:0;overflow:auto;display:flex;background:var(--page);color:var(--main);
   padding:calc(env(safe-area-inset-top) + var(--spacing-m)) var(--inset) calc(env(safe-area-inset-bottom) + var(--spacing-m));
 }
-.age-screen section{width:min(100%,400px);margin:auto;display:grid;gap:var(--gap);font:var(--body)}
+.age-screen>section{width:min(100%,400px);margin:auto;display:grid;gap:var(--spacing-m);font:var(--body)}
+.age-intro,.age-screen footer{display:flex;flex-direction:column;align-items:center;gap:var(--spacing-2xs)}
+.age-intro>.fluent-emoji{font-size:var(--size-72)}
 .age-screen h1{font:var(--headline);text-align:center}
-.age-screen p{font:var(--small);text-align:center;color:var(--muted);margin-bottom:var(--spacing-2xs)}
-.age-screen footer{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--gap);font:var(--small);margin-top:var(--gap)}
+.age-screen p,.age-screen footer{font:var(--small);text-align:center;color:var(--muted)}
+.age-screen [role=alert]{color:var(--danger)}
+.age-screen .round-check{gap:var(--gap)}
 .age-screen a{color:inherit;text-decoration:underline;text-underline-offset:var(--spacing-min)}
-.age-screen .round-check+.product-button{margin-top:var(--spacing-2xs)}
+.age-screen footer>div{display:flex;gap:var(--spacing-2xs);align-items:center;justify-content:center;flex-wrap:wrap}
 .login-age a:is(:hover,:focus-visible){color:var(--main)}
 .code-recipient{align-self:end}
-.registration-age>section{gap:var(--spacing-m)}
-.registration-age p{margin:calc(var(--spacing-2xs) - var(--spacing-m)) 0 0}
-.registration-age footer{margin:0;flex-direction:column;align-items:center;gap:var(--spacing-2xs)}
 @media(max-width:1023px){
   #side:has(.verification-form){container:auth / size}
 }
@@ -313,6 +311,7 @@
   background:transparent;color:var(--main);text-align:center;overflow-wrap:anywhere;
   font:var(--headline);letter-spacing:var(--type-h3-letter-spacing);outline:none;
 }
+.meeting-composer textarea:placeholder-shown{margin-block:var(--spacing-min)}
 .meeting-composer textarea::placeholder{color:var(--muted);opacity:1}
 [data-keyboard] .meeting-composer textarea:focus-visible{outline:2px solid var(--focus)}
 .meeting-composer>.choice-rail{margin-inline:calc(-1 * var(--inset));padding-bottom:var(--gap)}
@@ -334,11 +333,14 @@
   position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer;
 }
 .creation-fields{gap:var(--spacing-m);padding-bottom:var(--spacing-m)}
-#form .place-summary{width:100%;text-align:left;font:var(--label);padding-block:var(--spacing-4xs)}
+#form .place-summary{width:100%;text-align:left;font:var(--label);padding-block:var(--spacing-4xs);gap:var(--spacing-2xs)}
 .place-summary>svg,.location-options button>svg{flex:none;color:var(--muted)}
 .place-summary>span:not(.location-logo),.place-label{min-width:0;flex:1;overflow-wrap:anywhere}
 .place-label small{display:block;font:var(--small);color:var(--muted);margin-top:var(--spacing-4xs)}
 .location-options{display:flex;flex-direction:column;min-height:0}
+#side #form[data-searching=false] .address-fields:has(+.action-bar>.primary-pill){
+  --clearance:calc(var(--reserved) + var(--gap));
+}
 #form[data-searching=false] .address-fields{
   --map-overlap:var(--spacing-48);--pin-offset:var(--size-28);
   padding-inline:0;gap:0;
@@ -464,7 +466,7 @@
 
 .avatar-status{
   position:absolute;bottom:calc(-1 * var(--spacing-12));right:calc(-1 * var(--size-44));
-  display:flex;align-items:center;justify-content:center;gap:var(--gap);font-size:var(--size-32);
+  display:flex;align-items:center;justify-content:center;gap:var(--spacing-6);font-size:var(--size-32);
   height:var(--size-52);width:calc(var(--size-64) + var(--size-20));
   border-radius:var(--rounding-full);background:var(--surface);box-shadow:0 0 0 var(--gap) var(--page)
 }
@@ -476,8 +478,8 @@
 .avatar-palette button:first-child:before{background:conic-gradient(var(--swatches))}
 .avatar-palette button:first-child{--swatches:var(--light-swatches,var(--surface))}
 @media(prefers-color-scheme:dark){.avatar-palette button:first-child{--swatches:var(--dark-swatches,var(--surface))}}
-.publish-alias{display:flex;gap:var(--spacing-2xs);align-items:center;margin:0;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
-.publish-alias>div{min-width:0}
+.publish-alias{margin-block-start:var(--spacing-4xs);display:flex;gap:var(--spacing-2xs);align-items:center;font:var(--small);color:var(--muted);overflow-wrap:anywhere}
+.publish-alias>div{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-4xs)}
 .signature-name{display:flex;align-items:center;gap:var(--spacing-4xs);white-space:nowrap;font:var(--label);color:var(--main)}
 .publish-alias a{color:inherit;text-decoration:underline}
 :is(.meeting-composer,.profile-fields){--field-height:var(--control-height)}

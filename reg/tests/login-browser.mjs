@@ -28,7 +28,7 @@ export async function checkLoginFlow(register=false){
   const original=window.fetch,submit='.auth-sheet [type=submit]';
   const draft=()=>['title','landmark','date','time'].map(name=>find('[name='+name+']').value).join('|');
   const before=draft();
-  let session={user:null},sent=0,published=false,consent=false;
+  let session={user:null},sent=0,published=false,consent=false,attempts=0;
   window.fetch=async(url,options)=>{
     const data=JSON.parse(options.body);
     const response=(payload,status=200)=>new Response(JSON.stringify(payload),{status});
@@ -44,6 +44,7 @@ export async function checkLoginFlow(register=false){
     if(url==='/auth-api/session')return response(session);
     if(url==='/auth-api/profile'){
       consent=data.pendingId==='mock'&&data.adult===true&&!!data.agreement&&!!data.privacy;
+      if(++attempts===1)return response({error:'consent'},409);
       session=signed;
       return response({...signed,created:true});
     }
@@ -60,6 +61,12 @@ export async function checkLoginFlow(register=false){
     await click('.auth-cancel');
     check(!find('.auth-sheet')&&document.activeElement===find(trigger)&&scroll.scrollTop===top,'Отмена и фокус');
     await click(trigger);
+    const entryHeight=find('.sheet-body').offsetHeight;
+    enter('.auth-sheet input','tester@');
+    await click(submit);
+    check(find('.auth-sheet h2').textContent==='Проверь адрес почты'&&sent===0,
+      'Неверный адрес отклонён до отправки');
+    if(innerWidth===393)check(find('.sheet-body').offsetHeight===entryHeight,'Ошибка адреса не сдвигает поле');
     enter('.auth-sheet input',address);
     const sheet=find('.sheet-body');
     await click(submit);
@@ -75,6 +82,8 @@ export async function checkLoginFlow(register=false){
     await click(submit);
     if(register){
       const next='.registration-age button';
+      check(document.querySelectorAll('.registration-age input').length===3&&
+        find('.age-intro .fluent-emoji')?.dataset.symbol==='📝','Общий экран возраста и три отметки');
       for(const input of document.querySelectorAll('.registration-age input')){
         check(find(next).disabled,'Нужны все отметки');
         input.click();
@@ -83,10 +92,25 @@ export async function checkLoginFlow(register=false){
       await click(next);
       check(!find('.round-check')&&find('[name=nickname]'),'Знакомство без повторных отметок');
       enter('[name=nickname]',user.name);
+      if(innerWidth===393&&innerHeight===856){
+        await click('.more-emoji');
+        const grid=find('.emoji-grid');
+        check([...grid.children].filter(el=>el.offsetTop===grid.firstChild.offsetTop).length===6,
+          'Шесть эмодзи в первом ряду');
+        check(find('.sheet-body').offsetWidth===369,'Ширина окна эмодзи');
+        await click('.sheet-close');
+      }
       await click('.school-field');
       await click('.school-picker button:not(.chip)');
       await click('.profile-form [type=submit]');
-      check(consent,'Согласия привязаны к регистрации');
+      check(consent&&find('.profile-form .primary-pill').textContent.includes('Проверить условия'),'Смена условий требует повторной проверки');
+      await click('.profile-form .primary-pill');
+      check(find(next).disabled&&!document.querySelector('.registration-age input:checked'),'Прежние отметки сброшены');
+      for(const input of document.querySelectorAll('.registration-age input'))input.click();
+      await click(next);
+      check(find('[name=nickname]').value===user.name,'При проверке условий сохранился псевдоним');
+      await click('.profile-form [type=submit]');
+      check(attempts===2&&consent,'Согласия привязаны к регистрации');
     }
     check(!published&&before===draft()&&find('.publish-alias .author svg'),'Заполненный черновик с галочкой до публикации');
     return checks;

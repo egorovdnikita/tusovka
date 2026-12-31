@@ -41,6 +41,19 @@ function licenses(){
   ].map(([id,title,body])=>'<section id="'+id+'-LICENSE"><h2>'+title+'</h2>'+body+'</section>').join('\n');
 }
 
+// Навигация и оформление текущей страницы. Прежняя разметка остаётся
+// воспроизводимой для сверки файла перед обновлением на хостинге.
+export function supportLayout(page){
+  const rules=page.match(/<a class="action" href="#rules">.*?<\/a>/)?.[0];
+  if(!rules||!page.includes('id="age"')||page.includes('href="#age"'))throw Error('Проверьте меню документов');
+  const age=rules.replace('#rules','#age').replace('Правила сообщества','Правила 18+');
+  return page.replace(rules,rules+'\n        '+age)
+    .replace('header a{display:grid;place-items:center;width:var(--size-40);height:var(--size-40);',
+      'header a{display:grid;place-items:center;width:calc(var(--size-40) + var(--spacing-4));height:calc(var(--size-40) + var(--spacing-4));margin-inline-start:calc(-1 * var(--spacing-4));')
+    .replace('.caption,.space,dt{font-size:', '.caption,.space,dt,#complaints p{font-size:')
+    .replace('.contact .button{margin-top:var(--spacing-8)}','.contact .button{margin-top:var(--spacing-24)}');
+}
+
 export function renderDocuments(template){
   if(template.split('/* BOX_UI */').length!==2||template.split('<!-- LICENSE_TEXTS -->').length!==2)
     throw Error('Проверьте места вставки стилей и лицензий в документах');

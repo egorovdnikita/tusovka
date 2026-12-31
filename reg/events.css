@@ -49,11 +49,13 @@
 .meeting-directions>div.landmark:not(:only-child){margin-top:var(--spacing-2xs)}
 .meeting-directions .landmark dt{font:var(--small)}
 .closed-list{flex:1 0 auto}
-.participant-notice{padding-inline:var(--spacing-2xs);display:grid;justify-items:center;text-align:center;gap:var(--spacing-2xs);margin-block:auto;padding:var(--spacing-m) 0}
+.event-body:has(>.closed-list),.participant-list.closed-list{padding-bottom:0}
+.closed-list>h3{margin-bottom:var(--gap)}
+.participant-notice{display:grid;justify-items:center;text-align:center;gap:var(--spacing-2xs);margin-block:auto;padding:var(--spacing-m) var(--spacing-2xs)}
 .participant-notice .fluent-emoji{font-size:var(--size-48)}
 .participant-notice h4{font:var(--label);margin:0}
 .closed-list .participant-notice p,.participant-name small{font:var(--small);color:var(--muted);margin:0}
-.participant-name{display:grid;min-width:0;gap:var(--spacing-4xs);overflow-wrap:anywhere}
+.participant-name{display:grid;min-width:0;gap:var(--spacing-min);overflow-wrap:anywhere}
 .organizer-card .sheet-copy>h2{padding-inline:var(--size-l);margin-bottom:var(--spacing-4xs)}
 @media(max-width:340px){
   .organizer-card .sheet-copy>h2{font-size:var(--font-size-24)}
@@ -71,7 +73,7 @@
 .participant-list p {color:var(--muted);font:var(--body);text-align:center;margin:0}
 .participant-list ul {padding:0;margin:0;list-style:none}
 .participant-status {
-  display:flex;flex-direction:column;gap:var(--gap);padding-block:var(--spacing-2xs);
+  display:flex;flex-direction:column;gap:var(--gap);padding-block:var(--size-72);
 }
 .participant-status .fluent-emoji {font-size:var(--size-l)}
 .participant-list>.participant-more {
@@ -105,19 +107,12 @@
 .action-sheet.report-sheet:has(fieldset)>.illustration+.sheet-copy,
 .report-sheet .sheet-copy+fieldset {margin-top:calc(var(--spacing-2xs) - var(--spacing-m))}
 .action-sheet.report-sheet fieldset+.product-button {padding-inline-end:var(--spacing-l)}
-.participation-limit:not([data-replace]) h2 {padding-inline:var(--size-32)}
 .participation-limit .radio-option>div {min-width:0}
-.participation-limit[data-replace] .sheet-copy+fieldset {
-  margin-top:calc(var(--spacing-2xs) - var(--spacing-m));
-  background:transparent;padding-inline:0;border-radius:0;
-}
-.participation-limit small {display:block;margin-top:var(--spacing-4xs);font:var(--small);color:var(--muted)}
+.participation-limit .sheet-copy+fieldset {margin-top:calc(var(--spacing-2xs) - var(--spacing-m))}
 :is(.report-sheet,.participation-limit) fieldset {
   width:100%;border:0;min-width:0;display:block;margin:0;
-  padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-26);
-  background:var(--page);
+  padding:var(--spacing-4xs) 0;background:transparent;
 }
-.report-sheet fieldset {background:transparent;padding-inline:0;border-radius:0}
 .radio-option {
   display:flex;align-items:center;gap:var(--gap);position:relative;text-align:left;
   cursor:pointer;min-height:var(--size-48);padding-block:var(--gap);overflow-wrap:anywhere;

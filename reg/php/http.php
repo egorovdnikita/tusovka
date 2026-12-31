@@ -44,13 +44,15 @@ function runMaintenance(array $args):int {
     try {
         if (__DIR__!==dirname(__DIR__,2).'/www/__REG_HOST__'||count($args)>3) return 1;
         $maintenance=false;
-        // Только локальный планировщик и активный выпуск. Обновление 26 → 27
+        // Только локальный планировщик и активный выпуск. Обновление страницы
         // проверяет закреплённого владельца и хеш всего файла, не трогает PWA.
         if (PHP_SAPI==='cli'&&count($args)===2&&in_array($args[1],['push','telegram-inbox'],true)
             &&!is_link(__FILE__)&&!is_link(__DIR__.'/index.html')&&is_file(__DIR__.'/index.html')
             &&hash_file('sha256',__DIR__.'/index.html')==='__INDEX_SHA__') {
             $page=__DIR__.'/requisites.html';
-            if (is_file($page)&&!is_link($page)&&Accounts::documentsMatch((string)file_get_contents($page),true,true)) {
+            $previous=is_file($page)&&!is_link($page)?(string)file_get_contents($page):'';
+            if (Accounts::documentsMatch($previous,true,true)||
+                (!str_contains($previous,'href="#age"')&&Accounts::documentsMatch($previous,true))) {
                 ReleaseAssets::install(__DIR__,dirname(__DIR__,2).'/tusovka-live-v1','__MODERATOR_PIN__',true);
                 clearstatcache(true,$page);
             }

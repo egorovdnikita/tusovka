@@ -25,7 +25,7 @@ import {telegramDocuments} from './telegram-documents.mjs';
 import {copyDocuments} from './copy-documents.mjs';
 import {contactDocuments} from './contact-documents.mjs';
 import {pushConsent} from './src/push-consent.mjs';
-import {renderDocuments} from './documents.mjs';
+import {renderDocuments,supportLayout} from './documents.mjs';
 import {build} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -176,7 +176,9 @@ const v23=emojiDocuments(v22);
 const v24=linkDocuments(v23);
 const v25=guideDocuments(v24);
 const installed=composerDocuments(v25);
-const currentPage=dailyAccessDocuments(installed);
+const beforeSupport=dailyAccessDocuments(installed);
+const currentPage=supportLayout(beforeSupport);
+writeFileSync(out+'/requisites-v27-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
@@ -205,6 +207,8 @@ const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous'
 const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString('base64'))
   .replace('__APP_ICONS__',icons)
   .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
+  .replace('__LEGACY_ICONS__',sha(beforeSupport.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
+  .replace('__BEFORE_SUPPORT__',sha(beforeSupport.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);

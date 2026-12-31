@@ -51,7 +51,10 @@ function App(){
     intent.current=null;
     if(history.state?.login)history.back();
   },[account.user?.ageStatus,account.user?.id]);
-  if(account.checking)return <Loader/>;
+  // До ответа о сессии не показываем сохранённые данные прошлого профиля.
+  if(account.checking)return location.hash==='#mine'
+    ?<Fragment><Loader/><Notification message="Проверяем вход…" emoji="⏳" duration={0}/></Fragment>
+    :<Loader/>;
   if(account.user?.ageStatus)return <AdultAccess key={account.user.id} account={account}/>;
   return <MeetingApp account={account} intent={intent}/>;
 }

@@ -243,7 +243,13 @@ const profileForm=read('reg/src/profile.jsx');
 assert.match(profileForm,/login&&<span className="login-age"><DocumentLink id="age">18\+/);
 assert.match(profileForm,/name="adult" required checked=\{adult\}/);
 assert.match(profileForm,/missingConsent=registration&&\(!adult\|\|!agreement\|\|!privacy\)/);
-assert.equal(profileForm.split('<RegistrationChecks ').length,3);
+// Регистрация и действующий профиль используют одну и ту же группу обязательных отметок.
+assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
+assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
+assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
+assert.equal(current.match(/href="#age"/g)?.length,1);
+const oldLayout=read('.data/reg/requisites-v27-before-support.html');
+assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
 assert.doesNotMatch(launch,/Если вы несовершеннолетний/);

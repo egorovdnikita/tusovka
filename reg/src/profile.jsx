@@ -35,6 +35,28 @@ function RegistrationChecks({adult,setAdult,agreement,setAgreement,privacy,setPr
   </>;
 }
 
+function AgeScreen({registration=false,restricted=false,error,checks,children}){
+  const Panel=registration?'section':'main';
+  return <Panel className={registration?'age-screen registration-age':'age-screen'} aria-labelledby="age-title">
+    <section>
+      <div className="age-intro">
+        <FluentEmoji symbol={restricted?'🔒':'📝'}/>
+        <h1 id="age-title">{restricted?'Доступ ограничен':registration?'Тебе есть 18 лет?':'Тусовка — с 18 лет'}</h1>
+        <p>{restricted?'Профиль ограничен по возрасту. Если это ошибка, напиши нам.':
+          registration?'Встречи доступны только совершеннолетним.':'Подтверди возраст и прими обновлённые условия.'}</p>
+      </div>
+      {!restricted&&<div className="sheet-actions">
+        <RegistrationChecks {...checks}/>
+        {error&&<p role="alert">{error}</p>}
+      </div>}
+      {restricted&&error&&<p role="alert">{error}</p>}
+      <div className="sheet-actions">{children}</div>
+      <footer><div><DocumentLink id="age">Правила 18+</DocumentLink> · <DocumentLink id="complaints">Написать нам</DocumentLink></div>
+        <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
+    </section>
+  </Panel>;
+}
+
 export function AdultAccess({account}){
   const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -54,20 +76,29 @@ export function AdultAccess({account}){
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
-  return <main className="age-screen"><section aria-labelledby="age-title">
-    <h1 id="age-title">{restricted?'Доступ ограничен':'Тусовка — с 18 лет'}</h1>
-    <p>{restricted?'Профиль ограничен по возрасту. Если это ошибка, напиши нам.':
-      'Мы обновили условия. Чтобы продолжить, подтверди возраст и ознакомься с документами.'}</p>
-    {!restricted&&<RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>}
-    {error&&<p role="alert">{error}</p>}
+  return <AgeScreen restricted={restricted} error={error}
+    checks={{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}>
     {!restricted&&<Button fullWidth disabled={busy||!ready} onClick={()=>proceed(false)}>Продолжить</Button>}
     <Button fullWidth family="neutral" disabled={busy} onClick={()=>proceed(true)}>Выйти из профиля</Button>
-    <footer><DocumentLink id="age">Правила 18+</DocumentLink><DocumentLink id="complaints">Написать нам</DocumentLink>
-      <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
-  </section></main>;
+  </AgeScreen>;
 }
 
 const alerts={address:'✉️',emailDomain:'✉️',changed:'👤',session:'🔐',code:'✉️',expired:'✉️',email:'✉️',cookie:'🍪',delivery:'✉️',consent:'📄',name:'👤',slowDown:'⏱️',wait:'⏳',limit:'⏳',paused:'📨'};
+
+// Ошибки на месте заголовка не сдвигают адрес, ячейки кода и действия.
+const loginErrors={
+  email:['Проверь адрес почты'],
+  emailDomain:['Почта не подходит','Только Mail, Яндекс или Рамблер.'],
+  delivery:['Письмо не отправлено','Не удалось отправить код. Попробуй ещё раз.'],
+  limit:['Лимит писем исчерпан','Запроси код позже.'],
+  paused:['Код недоступен','Отправка кодов временно недоступна.'],
+  slowDown:['Много запросов'],
+  session:['Войди заново','Срок действия сессии истёк.'],
+  code:['Код не подошёл'],
+  expired:['Код истёк'],
+  wait:['Запроси код позже'],
+  cookie:['Нужны cookie']
+};
 
 function SchoolField({choice,disabled,select}){
   const [open,setOpen]=useState(false);
@@ -161,7 +192,6 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
       }
       if(error.reason==='consent'){
         clearConsent();
-        if(registration){redirectNotice.current={message:error.message,reason:error.reason};setStep('age');}
       }
       if((step==='code'&&error.reason==='delivery')||(confirm&&['consent','name','emoji','school','changed','address','emailDomain'].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
@@ -225,11 +255,9 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
     });
   }
   if(login||step==='code'){
-    const delivery=notice?.reason==='delivery';
-    const title=delivery?'Письмо не отправлено':login?'Вход по почте':
-      notice?.reason==='expired'?'Код истёк':notice?.reason==='code'?'Код не подошёл':'Код из письма';
-    const explanation=delivery?'Не удалось отправить код. Попробуй ещё раз.':
-      notice&&(login||!['code','expired'].includes(notice.reason))?notice.message:null;
+    const feedback=loginErrors[notice?.reason];
+    const title=feedback?.[0]||(login?'Вход по почте':'Код из письма');
+    const explanation=feedback?feedback[1]:notice?.message;
     return <BottomSheet label={title} busy={busy} close={dismiss} centered={!compact.matches}>
       {hide=><form className="action-sheet auth-sheet" noValidate onSubmit={submit}>
         <div className="illustration" aria-hidden="true"><FluentEmoji symbol={login?'📭':'📨'}/></div>
@@ -246,7 +274,8 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
           {login&&<span className="login-age"><DocumentLink id="age">18+</DocumentLink> · <DocumentLink id="privacy">Политика конфиденциальности</DocumentLink></span>}
           {!login&&<><CodeInput label="Код из письма" value={code} input={input} locked={busy||!challenge}
             error={notice?.reason==='code'} onChange={value=>{setCode(value);setNotice(null);}}/>
-            <ResendButton compact {...{busy,seconds,send}}/></>}
+            {notice?.reason==='cookie'?<p role="alert" className="cookie-hint">Разреши cookie для входа</p>:
+              <ResendButton compact {...{busy,seconds,send}}/>}</>}
         </div>
         <div className="sheet-actions">
           <Button fullWidth type="submit" loading={busy}
@@ -259,22 +288,11 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
       </form>}
     </BottomSheet>;
   }
-  if(step==='age'||(registration&&missingConsent))return <section className="age-screen registration-age" aria-labelledby="age-title">
-    <section>
-      <h1 id="age-title">Тебе есть 18 лет?</h1>
-      <p>Встречи доступны только совершеннолетним.</p>
-      {notice&&<p role="alert">{notice.message}</p>}
-      <div className="sheet-actions">
-        <RegistrationChecks {...{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}/>
-      </div>
-      <div className="sheet-actions">
-        <Button fullWidth disabled={missingConsent} onClick={()=>setStep('intro')}>Продолжить</Button>
-        <Button fullWidth family="neutral" onClick={dismiss}>Назад</Button>
-      </div>
-      <footer><div><DocumentLink id="age">Правила 18+</DocumentLink> · <DocumentLink id="complaints">Написать нам</DocumentLink></div>
-        <DocumentLink id="removal">Удаление данных</DocumentLink></footer>
-    </section>
-  </section>;
+  if(step==='age')return <AgeScreen registration error={notice?.message}
+    checks={{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}>
+    <Button fullWidth disabled={missingConsent} onClick={()=>setStep('intro')}>Продолжить</Button>
+    <Button fullWidth family="neutral" onClick={dismiss}>Назад</Button>
+  </AgeScreen>;
   if(confirm)return <form className="code-form" noValidate onSubmit={submit}>
     <div className="verification-form form-scroll">
       <div className="code-recipient"><span>Отправили код на</span><strong>{address.trim()}</strong></div>
@@ -294,7 +312,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" data-expanded={registration}>
       <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
-      <FloatingField name="nickname" label="Ваш псевдоним"
+      <FloatingField name="nickname" label="Ваш псевдоним" example="Например, Алина К."
         autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
         aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
           setName(e.target.value);setNotice(null);
@@ -310,9 +328,11 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
     </div>
     <ActionBar className="form-actions">
         {warning}
+        {missingConsent?<Button family="static" className="primary-pill" type="button" disabled={locked}
+          onClick={()=>setStep('age')} endIcon={<Glyph name="arrow-right" size={24}/>}>Проверить условия</Button>:
         <Button family="static" className="primary-pill" type="submit" loading={busy}
           disabled={!enabled||locked||invalid||missingConsent||waiting||(needsCode&&!address.trim())||incomplete}
-          endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>
+          endIcon={<Glyph name="arrow-right" size={24}/>}>{label}</Button>}
     </ActionBar>
   </form>;
 }
@@ -392,7 +412,6 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
     </div>
     <ActionBar className="profile-create">
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}
-      {account.checking&&<Notification message="Проверяем вход…" emoji="⏳" duration={0}/>}
       {account.error&&<Button fullWidth className="profile-retry" family="neutral" onClick={account.refresh}>Повторить проверку</Button>}
       <CreateButton key={user?.id} newDraft={newDraft} resume={resume} resumeLabel="Продолжить черновик" label={user?'Создать встречу':undefined}/>
     </ActionBar>

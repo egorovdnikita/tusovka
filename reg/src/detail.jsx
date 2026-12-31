@@ -101,7 +101,7 @@ export function Detail({item,user,contactsEnabled,like,onLogin,notify,now,reload
       <h2 id="event-title">{item.title}</h2>
       <div className="topic-label"><CategoryIcon theme={item.theme}/>{themes[item.theme]}</div>
       <EventInfo {...{item,user,now,past}}/>
-      {inside?<ParticipantList {...{item,user,reload,past}}/>:
+      {inside?<ParticipantList {...{item,user,reload,past,notify}}/>:
         access&&<ParticipantNotice state={access}/>}
     </div>
     {inside&&contactsEnabled&&<Rendezvous {...{item,user,now}}/>}

@@ -107,7 +107,7 @@ export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmo
       <button type="button" className="avatar-status" disabled={busy} aria-label={'Выбрать статус. Сейчас '+statusEmoji}
         aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
           opener.current=event.currentTarget;setOpen('status');
-        }}>{statusEmoji}<Glyph name="alt-arrow-down" size={16}/></button>
+        }}>{statusEmoji}<Glyph name="alt-arrow-down" size={24}/></button>
     </div>
     <div className="avatar-caption">Аватар</div>
     <div className="face-strip">

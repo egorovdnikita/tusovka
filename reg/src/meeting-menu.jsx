@@ -17,7 +17,7 @@ export function ReportReceipt({receipt,mobile,close,restore}){
     setFeedback(copied?'Номер скопирован':'Выдели номер и скопируй его вручную');
   }
   return <BottomSheet label={title} centered={!mobile} close={close}>
-    {(hide,exit)=><section className="action-sheet">
+    {(hide,exit)=><section className="action-sheet report-receipt">
       <div className="illustration" aria-hidden="true"><FluentEmoji symbol="🙈"/></div>
       <div className="sheet-copy">
         <h2>{title}</h2>
