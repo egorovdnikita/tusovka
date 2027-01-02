@@ -199,6 +199,10 @@ for(const file of ['app','product','sheets','person','profile','detail','meeting
 // Размер кнопок шапки не должен затрагивать аватар и размеры меню.
 assert.match(css,/#close,\.context-menu>button\{width:var\(--size-l\);height:var\(--size-l\)/);
 assert.match(css,/\.emoji-grid\s*\{[^}]*justify-content:space-between;gap:var\(--gap\)/);
+const arrivalCSS=read('rendezvous.css');
+assert.doesNotMatch(arrivalCSS,/\.rendezvous::before|\.rendezvous\s*\{[^}]*(?:position:\s*(?:sticky|fixed)|box-shadow:)/);
+assert.match(arrivalCSS,/#detail:has\(>\.rendezvous\)[^{]*\{\s*padding-bottom:var\(--bottom\);background:var\(--page\)/);
+assert.match(css,/\.participant-status\s*\{[^}]*justify-content:center[^}]*padding-block:var\(--inset\)/);
 assert.match(read('src/rendezvous.jsx'),/className="rendezvous" data-actions/);
 assert.match(read('src/participants.jsx'),/selected.blocked\?'Доступ возвращён':'Доступ закрыт'/);
 assert.match(read('src/participation-limit.jsx'),/replacing&&!selected\?'Уже две встречи':'Заменить встречу\?'/);

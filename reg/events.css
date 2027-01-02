@@ -1,4 +1,4 @@
-/* Event Detail. Панель скроллится целиком между закреплёнными действиями. */
+/* Детали встречи и список прокручиваются вместе с отметкой о приходе. */
 #detail {
   display:flex;flex:1 0 auto;flex-direction:column;min-width:0;
 }
@@ -72,8 +72,12 @@
 .participant-list h3 {font:var(--title);letter-spacing:var(--type-h4-letter-spacing);margin:0}
 .participant-list p {color:var(--muted);font:var(--body);text-align:center;margin:0}
 .participant-list ul {padding:0;margin:0;list-style:none}
+/* Пустое состояние занимает свободное место между заголовком и виджетом. */
+.event-body:has(.participant-status),.participant-list:has(>.participant-status){padding-bottom:0}
+.participant-list:has(>.participant-status){flex:1 0 auto}
 .participant-status {
-  display:flex;flex-direction:column;gap:var(--gap);padding-block:var(--size-72);
+  display:flex;flex:1 0 auto;flex-direction:column;justify-content:center;gap:var(--gap);
+  padding-block:var(--inset);
 }
 .participant-status .fluent-emoji {font-size:var(--size-l)}
 .participant-list>.participant-more {

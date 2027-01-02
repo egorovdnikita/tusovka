@@ -1,12 +1,15 @@
 /* Закрытый блок встречи использует те же поверхности и кнопки, что и остальная карточка. */
+/* Виджет завершает список в общем скролле. Нижний отступ принадлежит странице,
+   чтобы за панелью браузера не продолжался цвет карточки. */
+#detail:has(>.rendezvous):not(:has(>.event-actions)){
+  padding-bottom:var(--bottom);background:var(--page);
+}
 .rendezvous {
-  display:flex;flex-direction:column;align-items:stretch;gap:var(--inset);
-  position:sticky;bottom:var(--bottom);z-index:2;flex:none;
-  margin:0 var(--inset) var(--bottom);padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);box-shadow:0 0 0 var(--inset) var(--page);
+  display:flex;flex-direction:column;align-items:stretch;gap:var(--inset);flex:none;
+  margin-inline:var(--inset);padding:var(--inset);border-radius:var(--rounding-xl);background:var(--surface);
   overflow-wrap:anywhere;
 }
-.rendezvous::before{content:"";position:absolute;inset:100% calc(-1 * var(--inset)) auto;
-  height:var(--bottom);background:var(--page);pointer-events:none}
+.rendezvous+.event-actions{margin-top:var(--gap)}
 .rendezvous[hidden],.meeting-sign[hidden]{display:none}
 .arrival-status{display:flex;gap:var(--spacing-2xs);align-items:center;text-align:left}
 .arrival-status>.fluent-emoji{flex:none;margin:0;font-size:var(--size-32)}
