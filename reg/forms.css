@@ -486,8 +486,9 @@
 .signature-info{display:grid;min-width:0;flex:1;gap:var(--spacing-4xs)}
 .signature-heading{display:flex;align-items:center;gap:var(--spacing-4xs);min-width:0}
 .signature-info .author{font:var(--label)}
-.signature-info>span:last-child,.author-school{color:var(--muted);font:var(--small)}
+.signature-info>span:not(.signature-heading),.author-school{color:var(--muted);font:var(--small)}
 .author-school{white-space:nowrap;max-width:32%;overflow:hidden;text-overflow:ellipsis;margin-inline-end:auto}
+.signature-info:has(#avatar-hint) #organizer-consent-label{color:var(--main)}
 .signature-heading .author-school{flex:none;max-width:45%}
 :is(.meeting-composer,.profile-fields){--field-height:var(--control-height)}
 .float-field input[name=landmark]:not(:focus)::placeholder{opacity:0}

@@ -349,7 +349,7 @@ function MeetingApp({account,intent}) {
     if(viewer.current!==owner){reload();return;}
     if(signatureOnly){
       const currentItem=created.find(m=>m.id===item.id&&m.mine);
-      if(currentItem)accept({...currentItem,signatureVisible:false},revision());
+      if(currentItem)accept({...currentItem,signatureVisible:false,avatarVisible:false},revision());
       reload();
       notify('Подпись скрыта',3000,'✅');
       return;
@@ -459,7 +459,7 @@ function MeetingApp({account,intent}) {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data,contacts,publicSignature=false) {
+  async function publish(data,contacts,publicSignature=false,approvedAvatar) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -473,7 +473,7 @@ function MeetingApp({account,intent}) {
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user,contacts,publicSignature);}
+      try{return await sendDraft(draft,account.user,contacts,publicSignature,approvedAvatar);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -508,14 +508,14 @@ function MeetingApp({account,intent}) {
     }
     if(warning)notify(warning);
   }
-  async function sendDraft(draft,user,contacts,publicSignature){
+  async function sendDraft(draft,user,contacts,publicSignature,approvedAvatar){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
       const ticket={profileId:user.id,draftId,contacts};
       if(location.hash!=='#create')return;
-      const signature={publicSignature,author:publicationAuthor(user)};
+      const signature={publicSignature,approvedAvatar,author:publicationAuthor(user)};
       await saveMeeting({...data,...publicationFeed(user),...signature},ticket);
       if(viewer.current!==user.id)return;
       forgetPublication(user.id);

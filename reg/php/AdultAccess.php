@@ -20,12 +20,15 @@ trait AdultAccess {
     public function ageState(string $id):string {
         $record=$this->ageRecord($id);
         if (isset($record['restricted_at'])) return 'restricted';
-        if (!isset($record['confirmed_at'])||$record['agreement_version']!==$this->agreementVersion()) return 'required';
+        if (!isset($record['confirmed_at'])) return 'required';
         $privacy=$this->privacyVersion();
-        // В № 34 убрали уведомления, в № 35 сократили хранение копий. Соглашение прежнее.
-        // Не создаём за пользователя запись о принятии новой редакции.
-        if ($privacy==='__V35_PRIVACY__'&&in_array($record['privacy_version'],['__V33_PRIVACY__','__V34_PRIVACY__'],true)) return 'confirmed';
-        return $record['privacy_version']===$privacy?'confirmed':'required';
+        // В № 33–35 было общее соглашение. Отметку возраста сохраняем только
+        // для подлинной пары версий. Новое разрешение на картинку это не создаёт.
+        if ($privacy==='__V36_PRIVACY__'&&$record['agreement_version']==='__V35_AGREEMENT__'&&
+            in_array($record['privacy_version'],['__V33_PRIVACY__','__V34_PRIVACY__','__V35_PRIVACY__'],true))
+            return 'confirmed';
+        return $record['agreement_version']===$this->agreementVersion()&&$record['privacy_version']===$privacy?
+            'confirmed':'required';
     }
 
     public function requireAdult(string $id):void {

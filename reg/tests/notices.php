@@ -48,14 +48,18 @@ foreach ([$host,$member,$other,$outsider] as $person) {
     $connected->confirmAge($person['token'],['profileId'=>$person['id'],'adult'=>true,
         'agreement'=>$connected->agreementVersion(),'privacy'=>$connected->privacyVersion()]);
 }
-foreach ([33,34] as $edition) {
+foreach ([33,34,35] as $edition) {
     $prior=file_get_contents(__DIR__.'/../../.data/reg/requisites-v'.$edition.'.html');
     check(preg_match('~<section id="privacy">.*?</section>~s',$prior,$match)===1);
     $priorHash=hash('sha256',$match[0]);
-    $setPolicy=$db->prepare('UPDATE tvs_age_access SET privacy_version=? WHERE user_id=?');
-    $setPolicy->execute(['not-current',$host['id']]);
+    check(preg_match('~<section id="agreement".*?</section>~s',$prior,$terms)===1);
+    $termsHash=hash('sha256',$terms[0]);
+    $setPolicy=$db->prepare('UPDATE tvs_age_access SET agreement_version=?,privacy_version=? WHERE user_id=?');
+    $setPolicy->execute([$termsHash,'not-current',$host['id']]);
     check($connected->ageState($host['id'])==='required');
-    $setPolicy->execute([$priorHash,$host['id']]);
+    $setPolicy->execute([$connected->agreementVersion(),$priorHash,$host['id']]);
+    check($connected->ageState($host['id'])==='required');
+    $setPolicy->execute([$termsHash,$priorHash,$host['id']]);
     check($connected->ageState($host['id'])==='confirmed'&&$connected->ageRecord($host['id'])['privacy_version']===$priorHash);
 }
 $when=static fn(int $offset)=>$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?')->execute([time()+$offset,$id]);

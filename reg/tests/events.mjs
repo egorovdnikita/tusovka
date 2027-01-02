@@ -178,6 +178,17 @@ try{
   }
   await api.save({...data,image,author,publicSignature:true},ticket);
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature,publicSignature:true});
+  const stamp='f'.repeat(32),withAvatar={...author,portraitStamp:stamp,portrait:image};
+  await api.save({...data,author:withAvatar,publicSignature:true},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature,publicSignature:true});
+  await api.save({...data,author:withAvatar,publicSignature:false,approvedAvatar:stamp},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket});
+  await assert.rejects(api.save({...data,author:withAvatar,publicSignature:true,approvedAvatar:'a'.repeat(32)},ticket),{code:'changed'});
+  const grant={portraitStamp:stamp,publicAvatarConsent:'avatar-v1'};
+  await api.save({...data,author:withAvatar,publicSignature:true,approvedAvatar:stamp},ticket);
+  assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,signature,publicSignature:true,...grant});
+  await api.setPublicAvatar(user,id,stamp);
+  assert.deepEqual(calls.at(-1),{op:'setPublicAvatar',profileId:user,id,...grant});
   await api.hideSignature(user,id);
   assert.deepEqual(calls.at(-1),{op:'hideSignature',profileId:user,id});
   await api.save({...data,contact:'private@example.com'},ticket);

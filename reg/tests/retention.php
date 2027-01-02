@@ -29,6 +29,7 @@ $db->exec("INSERT INTO tvs_email_users VALUES('key','owner','Автор','a'),('
         FOREIGN KEY(meeting_id,member_id) REFERENCES tvs_board_reactions(meeting_id,member_id) ON DELETE CASCADE);
     CREATE TABLE tvs_board_join_days(meeting_id TEXT,member_id TEXT,day INTEGER,
         FOREIGN KEY(meeting_id,member_id) REFERENCES tvs_board_reactions(meeting_id,member_id) ON DELETE CASCADE);
+    CREATE TABLE tvs_board_avatars(meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE);
     CREATE TABLE tvs_board_arrivals(meeting_id TEXT REFERENCES tvs_board_meetings(id) ON DELETE CASCADE);
     CREATE TABLE tvs_board_directions(meeting_id TEXT REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,room TEXT);
     CREATE TABLE tvs_board_feedback(meeting_id TEXT REFERENCES tvs_board_meetings(id));
@@ -40,6 +41,7 @@ foreach (['active'=>$now+60,'today'=>$now-1800,'recent'=>$start+1,'expired'=>$st
         INSERT INTO tvs_board_participants VALUES('$id','member');
         INSERT INTO tvs_board_points VALUES('$id');
         INSERT INTO tvs_board_feedback VALUES('$id');
+        INSERT INTO tvs_board_avatars VALUES('$id');
         INSERT INTO tvs_board_arrivals VALUES('$id');
         INSERT INTO tvs_board_directions VALUES('$id','1')");
 }
@@ -82,6 +84,8 @@ check($ids('tvs_board_meetings','id')===$remaining);
 foreach (['participants','reactions','directions','points','feedback'] as $table) check($ids('tvs_board_'.$table)===$remaining);
 check($ids('tvs_board_stops')===['fresh']&&$ids('tvs_board_reports')===['reported']);
 check($ids('tvs_board_daily_entries')===['today']);
+check($ids('tvs_board_avatars')===['active']);
+check($one("SELECT count(*) FROM tvs_deletions WHERE category='Разрешение на показ аватарки встречи'")===7);
 check($ids('tvs_board_join_days')===['today']&&$ids('tvs_board_arrivals')===['active']);
 check(Retention::contactsReady($db,$now)&&$one('SELECT count(*) FROM tvs_private_contacts')===0);
 check($one("SELECT count(*) FROM tvs_deletions WHERE category='Привязка Telegram'")===3);

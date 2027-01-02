@@ -71,6 +71,8 @@ final class Retention {
             if (isset($tables['tvs_board_join_days'])) $db->exec("DELETE FROM tvs_board_join_days WHERE day<$today");
             if (isset($tables['tvs_board_daily_entries'])) $db->exec("DELETE FROM tvs_board_daily_entries WHERE day<$today");
             $closed=$now-1800;
+            if (isset($tables['tvs_board_avatars'])) $db->exec("DELETE FROM tvs_board_avatars WHERE meeting_id IN
+                (SELECT id FROM tvs_board_meetings WHERE starts<=$closed)");
             if (isset($tables['tvs_board_arrivals'])) $db->exec("DELETE FROM tvs_board_arrivals WHERE meeting_id IN
                 (SELECT id FROM tvs_board_meetings WHERE starts<=$closed)");
 

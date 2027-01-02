@@ -2,7 +2,8 @@ import {FluentEmoji} from './fluent-emoji.jsx';
 import {createElement,Fragment,useRef,useState} from '../vendor/ui.js';
 import {reasons as commonReasons} from './validation.mjs';
 import {Button,ContextMenu,InlineAlert,RadioOption} from './product.jsx';
-import {Glyph} from './person.jsx';
+import {api} from './api.mjs';
+import {Avatar,Glyph} from './person.jsx';
 import {canLeaveMeeting,meetingLink} from './event-model.mjs';
 import {copyEventText,copyPlainText,ManualCopy} from './event-copy.jsx';
 import {BottomSheet} from './sheets.jsx';
@@ -86,6 +87,42 @@ function ReportSheet({item,onLogin,report,notify,mobile,close}){
   </BottomSheet>;
 }
 
+function AvatarPermission({item,user,close,done,mobile}){
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const sending=useRef(false);
+  async function confirm(exit){
+    if(sending.current)return;
+    sending.current=true;
+    setBusy(true);
+    setError('');
+    try{
+      const result=await api.setPublicAvatar(user.id,item.id,user.portraitStamp);
+      if(result.avatarVisible!==true)throw Error('Не удалось подтвердить показ аватарки.');
+      exit(done);
+    }catch(e){
+      sending.current=false;
+      setBusy(false);
+      setError(e.message);
+    }
+  }
+  return <BottomSheet label="Показать аватарку всем?" close={close} centered={!mobile} busy={busy}>
+    {(hide,exit)=><section className="action-sheet avatar-permission">
+      <Avatar person={user} large/>
+      <div className="sheet-copy">
+        <h2>Показать аватарку всем?</h2>
+        <p>Аватарку увидят все, кто откроет ленту или ссылку на эту встречу, даже без входа. Чтобы убрать её, выбери «Скрыть подпись».</p>
+        <p>Только картинки без реальных людей и личных данных. <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия</a></p>
+      </div>
+      <div className="sheet-actions">
+        <InlineAlert>{error}</InlineAlert>
+        <Button fullWidth disabled={busy} loading={busy} onClick={()=>confirm(exit)}>Показать всем</Button>
+        <Button fullWidth family="neutral" disabled={busy} onClick={hide}>Отмена</Button>
+      </div>
+    </section>}
+  </BottomSheet>;
+}
+
 export function MeetingMenu({item,user,account,reload,now,like,report,mobile,notify,onStop,onHideSignature,onLogin}){
   const [sheet,setSheet]=useState('');
   const [leaving,setLeaving]=useState(false);
@@ -101,6 +138,8 @@ export function MeetingMenu({item,user,account,reload,now,like,report,mobile,not
     finally{setLeaving(false);}
   }
   const items=[{label:'Скопировать ссылку',icon:'link-round',onClick:copy}];
+  const canShareAvatar=item.mine&&onHideSignature&&!item.avatarVisible&&user?.portrait&&user.portraitStamp;
+  if(canShareAvatar)items.push({label:'Показать аватарку всем',icon:'gallery',onClick:()=>setSheet('avatar:'+user.portraitStamp)});
   if(item.mine&&onHideSignature)items.push({label:'Скрыть подпись',icon:'eye-closed',onClick:onHideSignature});
   const sharing=item.canRevokeContacts===true;
   const manage=item.mine&&user?.id&&item.listed&&!ended(item,now)&&
@@ -113,6 +152,8 @@ export function MeetingMenu({item,user,account,reload,now,like,report,mobile,not
     danger:true,onClick:leave,disabled:leaving});
   return <Fragment>
     <ContextMenu label="Действия со встречей" triggerClass="meeting-options" items={items}/>
+    {canShareAvatar&&sheet==='avatar:'+user.portraitStamp&&<AvatarPermission {...{item,user,close,mobile}}
+      done={()=>{close();reload();notify('Аватарка видна всем',3000,'✅');}}/>}
     {manage&&((sharing&&sheet==='revoke')||(!sharing&&sheet==='share'))&&
       <ContactConfirmation key={sheet+':'+item.visibilityVersion+':'+account.contacts?.revision}
         id={item.id} profileId={user.id} account={account} share={!sharing}

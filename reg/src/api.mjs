@@ -50,6 +50,8 @@ async function call(op,data={},signal){
       choices:result?.error==='activeLimit'?result.choices:undefined});
   return result;
 }
+// Старая подпись и метка из профиля сами по себе не разрешают открытый показ.
+const avatarGrant=portraitStamp=>({portraitStamp,publicAvatarConsent:'avatar-v1'});
 const enrich=item=>({...item,theme:item.theme??detectTheme(item.title,'')});
 function watch(id,options){
   return watchRefresh({...options,detail:!!id,read:async signal=>({
@@ -70,6 +72,7 @@ export const api={
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
   decide:(profileId,row,decision,basis)=>call('decide',{profileId,basis,reportId:row.id,meeting:row.meeting,created:row.created,decision}),
   stop:(profileId,id)=>call('stop',{profileId,id}),
+  setPublicAvatar:(profileId,id,stamp)=>call('setPublicAvatar',{profileId,id,...avatarGrant(stamp)}),
   hideSignature:(profileId,id)=>call('hideSignature',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
   showContacts:(id,profileId,visibilityVersion,telegram,revision,proof)=>call('showContacts',{
@@ -111,6 +114,10 @@ export const api={
     }
     if(input.publicSignature===true&&author){
       data.publicSignature=true;
+      if(input.approvedAvatar){
+        if(input.approvedAvatar!==author.portraitStamp)throw Object.assign(Error(messages.changed),{code:'changed'});
+        Object.assign(data,avatarGrant(input.approvedAvatar));
+      }
       data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
     }
     return enrich(await call('save',data));

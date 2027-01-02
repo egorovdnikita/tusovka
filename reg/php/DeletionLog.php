@@ -86,6 +86,7 @@ final class DeletionLog {
         // Связанные записи могут удаляться явно либо каскадно. При каскаде родитель
         // уже недоступен, поэтому отмечаем их до удаления встречи.
         foreach (['board_contacts'=>'Прежний контакт встречи','board_points'=>'Координаты встречи','board_directions'=>'Уточнения адреса',
+            'board_avatars'=>'Разрешение на показ аватарки встречи',
             'board_signatures'=>'Разрешение на показ подписи встречи'] as $table=>$category) {
             if (!isset($columns['tvs_'.$table]['meeting_id'])) continue;
             $sql.="CREATE TEMP TRIGGER IF NOT EXISTS log_parent_$table BEFORE DELETE ON main.tvs_board_meetings

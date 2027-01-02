@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Имя и эмодзи берутся из профиля.
 final class Board {
     use Incidents, Casework, Moderation, Participation, MeetingContacts, Rendezvous, Notices;
+    private const AVATAR_CONSENT='avatar-v1';
     private const DISTRICTS=['auto','gagarin','gubin','october','industry','saysar','stroitel','center'];
     public function __construct(private PDO $db, private Accounts $accounts,private ?WebPush $push=null,
         private bool $meetingNotifications=false) {}
@@ -124,7 +125,11 @@ final class Board {
         if ($id!==null) $args[]=$id;
         $signature=$this->hasTable('tvs_board_signatures')?
             '(SELECT stamp FROM tvs_board_signatures WHERE meeting_id=m.id)':'NULL';
-        $rows=$this->query('SELECT '.$signature.' AS stamp,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
+        // Привязки старых клиентов не подтверждают разрешение именно для этой аватарки.
+        $avatar=$this->accounts->contactsEnabled&&!$paused&&$this->hasTable('tvs_board_avatars')?
+            '(SELECT a.consent FROM tvs_board_avatars a JOIN tvs_portraits p ON p.stamp=a.stamp
+                WHERE a.meeting_id=m.id AND p.user_id=m.owner_id)':'NULL';
+        $rows=$this->query('SELECT '.$signature.' AS stamp,'.$avatar.' AS avatar_consent,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
             '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             '.$participating.' AS participating,
@@ -150,7 +155,8 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             $visible=isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))
                 &&!self::publicIssue($author['name'],true);
-            if ($inside&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
+            $publicAvatar=$visible&&$r['avatar_consent']===self::AVATAR_CONSENT;
+            if (($inside||$publicAvatar)&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
             if ($inside&&!$paused&&$this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
             if (!$inside) {
                 if ($visible&&!$paused) unset($author['publicId']);
@@ -175,7 +181,8 @@ final class Board {
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'reported'=>$viewer!==''&&(bool)$r['reported'],
                 'description'=>'','group'=>'',
-                'author'=>$author]+($r['owner_id']===$viewer?['signatureVisible'=>$visible]:[]);
+                'author'=>$author]+($r['owner_id']===$viewer?['signatureVisible'=>$visible,
+                    ...($publicAvatar&&isset($author['portrait'])?['avatarVisible'=>true]:[])]:[]);
         }
         if ($id===null) return $items;
         return $items[0]??throw new ApiError(404,'missing');
@@ -186,9 +193,27 @@ final class Board {
             $this->query('DELETE FROM tvs_board_signatures WHERE meeting_id=?',$id);
     }
 
+    // Вызывается в транзакции после проверки владельца и открытой подписи встречи.
+    private function grantAvatar(string $id,string $owner,array $a):void {
+        if (($a['publicAvatarConsent']??null)!==self::AVATAR_CONSENT) throw new ApiError(422,'consent');
+        if (!$this->accounts->contactsEnabled) throw new ApiError(503,'paused');
+        if ($this->safetyPause()) throw new ApiError(503,'safetyPause');
+        $stamp=$a['portraitStamp']??null;
+        if (!is_string($stamp)||($this->accounts->portrait($owner,true)['portraitStamp']??null)!==$stamp||
+            !$this->accounts->portrait($owner)) throw new ApiError(409,'changed');
+        // Удаление подписи или замена снимка навсегда отзывают привязку. Копию файла не создаём.
+        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_avatars (
+            meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_signatures(meeting_id) ON DELETE CASCADE,
+            stamp TEXT NOT NULL REFERENCES tvs_portraits(stamp) ON DELETE CASCADE,
+            consent TEXT NOT NULL, created INTEGER NOT NULL)');
+        $this->query('INSERT INTO tvs_board_avatars(meeting_id,stamp,consent,created) VALUES(?,?,?,?)
+            ON CONFLICT(meeting_id) DO UPDATE SET stamp=excluded.stamp,consent=excluded.consent,created=excluded.created
+            WHERE stamp<>excluded.stamp OR consent<>excluded.consent',$id,$stamp,self::AVATAR_CONSENT,time());
+    }
+
     public const PUBLIC_RULES='__CONTACTS_AGREEMENT__';
     private function publish(string $owner,?string $school,array $a,string $token):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','publicSignature','landmark','portraitStamp','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','publicSignature','landmark','portraitStamp','publicAvatarConsent','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -212,6 +237,9 @@ final class Board {
         if (array_key_exists('publicSignature',$a)&&!is_bool($a['publicSignature'])) throw new ApiError(400,'fields');
         $publishSignature=$a['publicSignature']??false;
         if ($publishSignature&&!isset($a['signature'])) throw new ApiError(400,'fields');
+        $publishAvatar=array_key_exists('publicAvatarConsent',$a);
+        if ($publishAvatar&&(!$publishSignature||$a['publicAvatarConsent']!==self::AVATAR_CONSENT))
+            throw new ApiError(422,'consent');
         $prior=$this->query('SELECT id,title,place,community,starts FROM tvs_board_meetings
             WHERE owner_id=? AND draft_id=?',$owner,$draft)->fetch(PDO::FETCH_ASSOC);
         if ($prior) {
@@ -230,6 +258,10 @@ final class Board {
             elseif (!$publishSignature) {
                 $this->hideSignature($prior['id']);
                 $item['signatureVisible']=false;
+                unset($item['avatarVisible']);
+            } elseif (!$publishAvatar&&$this->hasTable('tvs_board_avatars')) {
+                $this->query('DELETE FROM tvs_board_avatars WHERE meeting_id=?',$prior['id']);
+                unset($item['avatarVisible']);
             }
             return $item;
         }
@@ -257,11 +289,11 @@ final class Board {
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
                 stamp TEXT NOT NULL,terms_version TEXT NOT NULL)');
             $this->query('INSERT INTO tvs_board_signatures VALUES(?,?,?)',$id,$this->signature($id,$author),self::PUBLIC_RULES);
-            if (isset($a['portraitStamp'])) {
-                if (!is_string($a['portraitStamp'])||($this->accounts->portrait($owner,true)['portraitStamp']??null)!==$a['portraitStamp'])
-                    throw new ApiError(409,'changed');
-                // Старый клиент мог прислать метку. Публичного доступа она не даёт.
-            }
+            if ($publishAvatar) $this->grantAvatar($id,$owner,$a);
+            // Старый клиент мог прислать метку. Публичного доступа она не даёт.
+            elseif (isset($a['portraitStamp'])&&(!is_string($a['portraitStamp'])||
+                ($this->accounts->portrait($owner,true)['portraitStamp']??null)!==$a['portraitStamp']))
+                throw new ApiError(409,'changed');
         }
         $this->storeContactGrant($owner,$id,$grant,$now,$token);
         if ($theme!==null) {
@@ -315,6 +347,10 @@ final class Board {
             }
             unset($meeting);
             $personal=$this->contactExport($owner);
+            if ($this->hasTable('tvs_board_avatars'))
+                $personal['publicAvatars']=$this->query('SELECT a.meeting_id,a.consent,a.created FROM tvs_board_avatars a
+                    JOIN tvs_board_meetings m ON m.id=a.meeting_id WHERE m.owner_id=? ORDER BY a.created,a.meeting_id',
+                    $owner)->fetchAll(PDO::FETCH_ASSOC);
             $age=$this->accounts->ageRecord($owner);
             if ($age) $personal['age']=array_diff_key($age,['report_id'=>true]);
             foreach (['arrivals'=>'meeting_id,arrived','feedback'=>'meeting_id,outcome,again,submitted'] as $kind=>$columns) {
@@ -349,6 +385,8 @@ final class Board {
 
     private function stopShowing(string $where,array $args):array {
         $this->query("INSERT INTO tvs_board_stops SELECT id,starts,? FROM tvs_board_meetings WHERE $where",time(),...$args);
+        if ($this->hasTable('tvs_board_avatars'))
+            $this->query("DELETE FROM tvs_board_avatars WHERE meeting_id IN (SELECT id FROM tvs_board_meetings WHERE $where)",...$args);
         $count=$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount();
         $this->purgeClosedContacts();
         return ['stopped'=>$count];
@@ -390,7 +428,7 @@ final class Board {
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','removeOwnPortrait','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','setPublicAvatar','removeOwnPortrait','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
@@ -464,6 +502,15 @@ final class Board {
         if ($op==='get') return $this->get($viewer,$id);
         if (in_array($op,['avatar','participantAvatar','cover'],true)) throw new ApiError(404,'missing');
         if (!$viewer) throw new ApiError(401,'profile');
+        if ($op==='setPublicAvatar') {
+            $this->fields($a,['op','id','profileId','portraitStamp','publicAvatarConsent']);
+            if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            $item=$this->get($viewer,$id);
+            if (!$item['mine']) throw new ApiError(404,'missing');
+            if (!$item['signatureVisible']) throw new ApiError(409,'changed');
+            $this->grantAvatar($id,$viewer,$a);
+            return ['avatarVisible'=>true];
+        }
         if (in_array($op,['rendezvous','arrival','feedback'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
         if ($op==='showContacts') return $this->showContacts($a,$viewer,$id,$token);

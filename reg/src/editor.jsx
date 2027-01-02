@@ -26,6 +26,7 @@ function ScheduleField({type,label,value,onChange,...props}){
 }
 
 function PublicSignature({person,checked,disabled,onChange}){
+  const avatar=!!(person.portrait&&person.portraitStamp);
   return <label className="publish-alias">
     <Avatar person={person}/>
     <span className="signature-info">
@@ -33,10 +34,12 @@ function PublicSignature({person,checked,disabled,onChange}){
         <Author person={{...person,telegramVerified:false}}/>
         <span className="author-school">· {schoolById(person.school)?.name}</span>
       </span>
-      <span id="organizer-consent-label">Показать ник и эмодзи в ленте</span>
+      <span id="organizer-consent-label">{avatar?'Показать ник и аватарку всем':'Показать ник и эмодзи в ленте'}</span>
+      {avatar&&<span id="avatar-hint">В ленте и по ссылке без входа. Только картинки без реальных людей и личных данных.</span>}
     </span>
     <input type="checkbox" role="switch" className="contact-switch" name="organizer"
-      aria-labelledby="organizer-consent-label" checked={checked} disabled={disabled}
+      aria-labelledby="organizer-consent-label" aria-describedby={avatar?'avatar-hint':undefined}
+      checked={checked} disabled={disabled}
       onChange={event=>onChange(event.target.checked)}/>
   </label>;
 }
@@ -157,7 +160,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim()});
-      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()},contacts.payload,needsApproval&&approved);
+      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()},contacts.payload,needsApproval&&approved,
+        needsApproval&&approved&&user.portrait?user.portraitStamp:undefined);
     } catch(error) {
       if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
       if(error.code==='consent')contacts.revoke();

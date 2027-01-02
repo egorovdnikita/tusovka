@@ -18,7 +18,7 @@ const stopViews={
 
 const signatureViews={
   confirm:{emoji:'🙈',title:'Скрыть подпись?',action:'Скрыть',
-    caption:'Встреча останется в ленте. Вернуть подпись нельзя.'},
+    caption:'Гости больше не увидят ник и аватарку. Встреча останется в ленте. Вернуть подпись нельзя.'},
   offline:{...stopViews.offline,caption:'Не удалось подтвердить скрытие подписи. Проверь подключение и повтори попытку.'},
   session:{...stopViews.session,caption:'Обнови страницу и проверь, какой профиль открыт, прежде чем скрывать подпись.'},
   missing:stopViews.missing

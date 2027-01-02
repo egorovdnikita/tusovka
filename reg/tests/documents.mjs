@@ -1,3 +1,4 @@
+import {publicAvatarDocuments} from '../public-avatar-documents.mjs';
 import {signatureDocuments} from '../signature-documents.mjs';
 import {linkDocuments} from '../link-documents.mjs';
 import {emojiDocuments} from '../emoji-documents.mjs';
@@ -41,7 +42,7 @@ assert.equal(signatureDocuments(edition27),edition28);
 assert.match(current,/Фото профиля необязательно/);
 const edition29=read('.data/reg/requisites-v29.html');
 assert.match(edition29,/Гости фото не видят/);
-assert.match(current,/Гости фото не видят/);
+assert.match(current,/Личные фото не предназначены для открытого показа/);
 assert.doesNotMatch(current,/Загрузка и показ фото пользователей и обложек отключены/);
 assert.throws(()=>signatureDocuments(current),/исходную редакцию 27/);
 const edition30=read('.data/reg/requisites-v30.html');
@@ -54,22 +55,34 @@ const edition33=read('.data/reg/requisites-v33.html');
 assert.match(edition33,/№ 33/);
 const edition34=read('.data/reg/requisites-v34.html');
 assert.match(edition34,/№ 34/);
-assert.match(current,/№ 35/);
+const edition35=read('.data/reg/requisites-v35.html');
+assert.match(edition35,/№ 35/);
+assert.match(edition35,/Гости фото не видят/);
+assert.match(current,/№ 36/);
+assert.equal(publicAvatarDocuments(edition35),current);
+assert.throws(()=>publicAvatarDocuments(current),/Нужна редакция 35/);
 assert.doesNotMatch(current,/Yandex Object Storage|В облаке/);
 assert.doesNotMatch(read(web+'live.php'),/storage[.]yandexcloud[.]net|RemoteBackup|object-storage[.]json/);
 assert.match(current,/личный опрос в профиле/);
 assert.doesNotMatch(current,/в разделе «Уведомления»/);
 assert.doesNotMatch(current,/Разрешаю показ профиля в ленте|Гости видят только фото|Новые ответы не собираем|Уведомления о встречах отключены/);
 assert.match(current,/ответы на опрос/);
-assert.match(current,/Открытый показ фото на сайте отключён/);
+assert.match(current,/Открытый показ снимков реальных людей запрещён/);
+assert.doesNotMatch(current,/Открытый показ фото на сайте отключён|Фото останется внутри встречи|Фото в открытую подпись не входит/);
 assert.doesNotMatch(current,/Разрешить показ и опубликовать|в окне «Организатор»/);
 for(const id of ['agreement','privacy','avatar']){
   const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
   assert.match(section,/«Показать ник и эмодзи в ленте»/);
+  assert.match(section,/«Показать ник и аватарку всем»/);
+  assert.match(section,/без изображений реальных людей и личных данных/);
   assert.match(section,/«Организатор» и (?:нейтральный значок )?👤/);
 }
 assert.doesNotMatch(current,/Показать подпись всем|второй эмодзи служит статусом/);
-assert.match(current,/даже для ранее созданных встреч/);
+assert.match(current,/Прежние разрешения на показ ника и эмодзи не открывают картинку/);
+assert.match(current,/«Показать аватарку всем» и подтвердить показ текущей картинки/);
+assert.match(current,/Новую аватарку нужно разрешить отдельно/);
+assert.match(current,/метку конкретного изображения с идентификатором встречи/);
+assert.match(current,/при ближайшей автоматической очистке после окончания показа/);
 assert.match(current,/«Скрыть подпись» и оставить встречу в ленте/);
 assert.match(current,/до скрытия подписи, изменения псевдонима или оформления либо удаления встречи/);
 assert.match(current,/Возврат прежних значений её не восстановит/);
@@ -105,7 +118,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition34.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition35.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -298,7 +311,7 @@ assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
 const oldLayout=read('.data/reg/requisites-v35-before-support.html');
-assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
+assert.equal(edition35.slice(edition35.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
 assert.doesNotMatch(launch,/Если вы несовершеннолетний/);
