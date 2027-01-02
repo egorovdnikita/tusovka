@@ -113,7 +113,7 @@ img{max-width:100%}
 .product-button[data-family=static]:enabled:active,.chip[aria-pressed=true]:active{background:color-mix(in srgb,var(--primary) 84%,var(--contrast))}
 :is(.menu-item,.context-menu>button,#close,.select-community,.profile-link,.text-btn):active{background:var(--interaction-neutral-grayscale-soft-fill-hover)}
 
-/* Page Shell. Одинаковая ширина обеих колонок сохраняется при открытии деталки. */
+/* Каркас ленты и открытого экрана. */
 #page-scroll{position:fixed;inset-inline:0;top:var(--view-top,0px);height:100vh;height:var(--feed-height,100dvh);overflow:auto;overscroll-behavior-y:contain;scrollbar-width:none;scroll-padding-block:calc(var(--safe-top) + 148px) calc(var(--bottom) + var(--control-height))}
 #root,.layout{min-height:100%}
 .layout{display:flex;align-items:flex-start;justify-content:center;padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
@@ -153,26 +153,6 @@ img{max-width:100%}
   #side{top:var(--view-top,0px)}
   #side>:where(:not(.screen-loader)){width:var(--column);margin-inline:auto}
 }
-@media(min-width:1024px){
-  :root{
-    --gutter:var(--size-32);
-    --column:min(calc(50vw - var(--gutter)),clamp(560px,34vw,608px));
-  }
-  @supports (width:round(down,34vw,2px)){
-    :root{--column:min(calc(50vw - var(--gutter)),clamp(560px,round(down,34vw,2px),608px))}
-  }
-  .layout{gap:var(--gutter);overflow-x:clip}
-  .layout.split::before{
-    content:"";position:fixed;top:var(--spacing-m);bottom:var(--spacing-m);left:50%;width:1px;
-    background:var(--surface-base-border-subtle);pointer-events:none;
-  }
-  #side{position:sticky;top:0;width:var(--column);flex:none;isolation:isolate}
-  .split #dock{left:calc(50% - (var(--column) + var(--gutter)) / 2)}
-}
-@media(min-width:1024px) and (min-height:720px){
-  :root{--safe-top:max(env(safe-area-inset-top,0px),var(--spacing-2xs));--safe-bottom:max(env(safe-area-inset-bottom,0px),var(--spacing-2xs))}
-}
-
 /* Затухание занимает только нижний край под действием, без полосы над ним. */
 #dock::before,#side .event-actions::before,
 #side :is(.profile-content,.profile-fields,.creation-fields)[data-after]+.action-bar::before{

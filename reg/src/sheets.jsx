@@ -1,6 +1,18 @@
 import {createElement, useLayoutEffect, useRef, createPortal} from '../vendor/ui.js';
 import {limit, compact, RoundButton} from './ui.jsx';
 
+// Для шторок и окон поверх ленты обход клавишей Tab одинаковый.
+export function cycleFocus(body,e){
+  const all=[...body.querySelectorAll('button,a[href],input,textarea,select,[tabindex]')]
+    .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&!el.closest('[inert]')&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
+  const first=all[0],last=all[all.length-1];
+  if(!first){e.preventDefault();body.focus({preventScroll:true});return;}
+  const active=document.activeElement;
+  if(!body.contains(active)||active===body||active===(e.shiftKey?first:last)){
+    e.preventDefault();(e.shiftKey?last:first).focus();
+  }
+}
+
 export function BottomSheet({label,close,children,centered=false,busy=false,hideClose=false}) {
   const locked=useRef(false),dismiss=useRef(close);
   locked.current=busy;
@@ -139,14 +151,7 @@ export function BottomSheet({label,close,children,centered=false,busy=false,hide
       if(e.key==='Escape'){e.preventDefault();exit();return;}
       if(e.key!=='Tab')return;
       if(leaving.current){e.preventDefault();return;}
-      const all=[...body.querySelectorAll('button,a[href],input,textarea,select,[tabindex]')]
-        .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&!el.closest('[inert]')&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
-      const first=all[0],last=all[all.length-1];
-      if(!first){e.preventDefault();body.focus({preventScroll:true});return;}
-      const active=document.activeElement;
-      if(!body.contains(active)||active===body||active===(e.shiftKey?first:last)){
-        e.preventDefault();(e.shiftKey?last:first).focus();
-      }
+      cycleFocus(body,e);
     }
     window.addEventListener('keydown',keyboard);
     if(!body.contains(prior))body.focus({preventScroll:true});

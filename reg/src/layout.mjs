@@ -11,9 +11,6 @@ export function menuIndex(key,index,count){
   if(key==='End')return count-1;
   if(key==='ArrowUp'||key==='ArrowDown')return (index+(key==='ArrowUp'?-1:1)+count)%count;
 }
-export function columnShift(previous,left,translate){
-  return previous-left+(parseFloat(translate)||0);
-}
 // Стрелки перемещают фокус внутри видимого ряда. Выбор остаётся за Enter или пробелом.
 export function choiceIndex(key,current,count){
   if(current<0||!count)return;

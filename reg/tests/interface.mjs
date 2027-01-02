@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {choiceIndex,choiceOffset,columnShift,menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
+import {choiceIndex,choiceOffset,menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
 import {districts,feeds,inCommunity,loadCommunity} from '../src/communities.mjs';
 assert.deepEqual(viewportBox({height:360,offsetTop:112,scale:1},722,722),{height:360,top:112,bottom:250,keyboard:true});
 assert.deepEqual(viewportBox({height:360,offsetTop:0,scale:1},360,722),{height:360,top:0,bottom:0,keyboard:true});
@@ -12,10 +12,6 @@ assert.deepEqual(noticePosition(side,null,null,1080),{center:1252,bottom:0,width
 assert.equal(noticePosition(side,{top:984},null,1080).bottom,96);
 assert.equal(noticePosition(side,{top:984},{height:680,offsetTop:20},1080).bottom,380);
 assert.equal(noticePosition(side,{top:610},{height:680,offsetTop:20},1080).bottom,470);
-// Переключение туда и обратно не отбрасывает ленту в начало незаконченного движения.
-assert.equal(columnShift(656,336,'none'),320);
-assert.equal(columnShift(336,656,'220.5px 0px'),-99.5);
-assert.equal(columnShift(656,336,'-320px'),0);
 assert.equal(choiceIndex('ArrowLeft',0,4),0);
 assert.equal(choiceIndex('ArrowRight',3,4),3);
 assert.equal(choiceIndex('ArrowRight',1,4),2);
@@ -56,6 +52,16 @@ const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=
 for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Скрыть подпись','Показать ник и эмодзи в ленте','Эмодзи','Запросить новый код','Отказаться от участия']){
   assert.ok(bundled.includes(label),label);
 }
+const desktop=read('desktop.css');
+const shell=read('src/app.jsx');
+assert.match(desktop,/@media\(min-width:1024px\)/);
+assert.match(desktop,/\.desktop-nav\s*\{[^}]*position:fixed;[^}]*right:calc\(50% \+ var\(--column\)\/2/);
+assert.match(desktop,/#side\s*\{[^}]*margin:auto/);
+assert.match(shell,/<DesktopNav [^>]*inert=\{open\}/);
+assert.match(shell,/role=\{mobile\?undefined:'dialog'\} aria-modal=\{mobile\?undefined:true\}/);
+assert.match(shell,/className="panel-shade"[^>]*onClick=\{protectForm\?undefined:close\}/);
+assert.match(shell,/mobile&&!open&&<nav id="dock"/);
+assert.doesNotMatch(read('src/motion.jsx'),/columnShift/);
 const composer=read('src/editor.jsx');
 // Владелец видит свой аватар целиком. Состав открытой подписи проверяется отдельно в portraits.php.
 const signatureRow=composer.slice(composer.indexOf('function PublicSignature('),composer.indexOf('function formWarning('));

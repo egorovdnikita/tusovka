@@ -1,4 +1,5 @@
 import {InstallPrompt} from './install.jsx';
+import {cycleFocus} from './sheets.jsx';
 import {usePageMotion} from './motion.jsx';
 import {useViewport} from './viewport.jsx';
 import {CreateButton} from './create-button.jsx';
@@ -19,7 +20,7 @@ import {feeds, inCommunity, loadCommunity, schoolById, publicationFeed} from '..
 import {visibleInFeed} from '../src/promotion.mjs';
 import {compact, Loader} from './ui.jsx';
 import {LikesContext} from './cards.jsx';
-import {CommunityList, Feed} from './feed.jsx';
+import {CommunityList, DesktopNav, Feed} from './feed.jsx';
 import {MeetingMenu,ReportReceipt} from './meeting-menu.jsx';
 import {Editor} from './editor.jsx';
 import {Detail,OrganizerBadge} from './detail.jsx';
@@ -31,9 +32,9 @@ function scrollFeedToTop(){
 function PageShell({open,children}){
   return <div className={open?'layout split':'layout'}>{children}</div>;
 }
-function PageHeader({title,backLabel,back,children}){
+function PageHeader({title,backLabel,back,children,canClose}){
   return <div className="panel-controls">
-    <button type="button" id="close" aria-label={backLabel} onClick={back}><Glyph name="alt-arrow-left" size={24}/></button>
+    <button type="button" id="close" aria-label={canClose?'Закрыть':backLabel} onClick={back}><Glyph name={canClose?'close':'alt-arrow-left'} size={24}/></button>
     {title&&<h2>{title}</h2>}{children}
   </div>;
 }
@@ -558,9 +559,14 @@ function MeetingApp({account,intent}) {
   },[hash,authOpen]);
   useEffect(()=>{
     if (!open) return;
-    const escape = e=>{if(e.key==='Escape' && !document.querySelector('.sheet-layer,dialog[open]')) close();};
-    window.addEventListener('keydown',escape);
-    return ()=>window.removeEventListener('keydown',escape);
+    const panelKey = e=>{
+      if(e.defaultPrevented||document.querySelector('.sheet-layer,dialog[open],[role=menu]'))return;
+      if(e.key==='Escape'){close();return;}
+      if(mobile||e.key!=='Tab'||!panel.current)return;
+      cycleFocus(panel.current,e);
+    };
+    window.addEventListener('keydown',panelKey);
+    return ()=>window.removeEventListener('keydown',panelKey);
   },[open,mobile,hash,step,joining,editorPage]);
   useLayoutEffect(()=>{
     if (open) {
@@ -581,8 +587,8 @@ function MeetingApp({account,intent}) {
   },[hash,!!selected,loading,status]);
   function content(){
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
-      ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'region'}>
-      {!(onboarding&&step==='age')&&<PageHeader backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
+      ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'dialog'} aria-modal={mobile?undefined:true}>
+      {!(onboarding&&step==='age')&&<PageHeader canClose={!mobile&&!joining&&!onboarding&&!(personal&&step!=='view')&&!editorPage&&!(choosing&&editing)&&!history.state?.from} backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
         {personal&&step==='view'&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
         {!personal&&active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
         {!personal&&!finished&&active?.listed&&<MeetingMenu account={account} reload={reload} onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
@@ -603,16 +609,22 @@ function MeetingApp({account,intent}) {
     </aside>;
   }
   if(showLoader&&!modal)return <Loader/>;
+  // Клик по фону не должен сбрасывать поля встречи или профиля.
+  const protectForm=(editing&&!choosing)||(personal&&step!=='view');
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>
-      <Feed
+      {!mobile&&<DesktopNav profile={account.user} go={go} reset={reset} inert={open}>
+        <CreateButton key={owner} id="desktop-create" label="Создать встречу" newDraft={newDraft} resume={saved?resume:undefined}/>
+      </DesktopNav>}
+      <Feed mobile={mobile}
         account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
-        items={upcoming} pendingId={checking?detailId:null} inert={open&&mobile}
+        items={upcoming} pendingId={checking?detailId:null} inert={open}
         setTopic={next=>{if(next!==topic){scrollFeedToTop();setTopic(next);}}} {...{topic,restore,hiddenCount,status,now,community,choosing,active,go}}/>
-      {!(open&&(mobile||personal||editing))&&<nav id="dock" aria-label="Основная навигация">
+      {mobile&&!open&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>
       </nav>}
+      {!mobile&&open&&<div className="panel-shade" aria-hidden="true" onClick={protectForm?undefined:close}/>}
       {open&&content()}
     </PageShell>
     {receiptOpen&&<ReportReceipt receipt={receiptInfo} mobile={mobile}

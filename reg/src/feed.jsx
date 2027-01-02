@@ -10,14 +10,33 @@ import {CategoryIcon,RoundButton} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 import {choiceIndex,choiceOffset} from './layout.mjs';
 
-function CommunityTitle({current,open,toggle,profile,go}) {
+export function DesktopNav({profile,go,reset,inert,children}){
+  return <nav className="desktop-nav" aria-label="Основная навигация" inert={inert}>
+    <button type="button" className="desktop-brand" onClick={reset}>
+      <span className="feed-brand" aria-hidden="true"/>Тусовка
+    </button>
+    <button type="button" className="desktop-item" aria-current="page" onClick={reset}>
+      <Glyph name="widget" size={24}/>Лента
+    </button>
+    <button type="button" className="desktop-item" onClick={()=>go('#mine')} aria-haspopup="dialog">
+      {profile?<Avatar person={profile}/>:<Glyph name="user-rounded" size={24}/>}
+      {profile?'Профиль':'Войти'}
+    </button>
+    {children}
+    <a className="desktop-rules" href="/requisites.html" target="_blank" rel="noopener noreferrer">
+      Правила и документы<Glyph name="arrow-right-up" size={16}/>
+    </a>
+  </nav>;
+}
+
+function CommunityTitle({current,open,toggle,profile,go,mobile}) {
   return <div className="feed-title" data-length={current.name.length>9?'long':current.name.length>5?'medium':'short'}>
-    <h1 className="feed-brand"><span className="sr-only">Тусовка</span></h1>
+    {mobile?<h1 className="feed-brand"><span className="sr-only">Тусовка</span></h1>:<h1>Лента</h1>}
     <button type="button" className="select-community" title={current.name} aria-controls={open?"side":undefined}
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
-      <span>{current.name}</span><Glyph name="alt-arrow-down"/>
+      {!mobile&&<Glyph name="square-academic-cap" size={20}/>}<span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
-    <button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
+    {mobile&&<button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
       data-guest={!profile||undefined} onClick={()=>go('#mine')}>
       {profile?<Avatar person={profile}/>:<>
         <svg className="guest-ring" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
@@ -25,7 +44,7 @@ function CommunityTitle({current,open,toggle,profile,go}) {
         </svg>
         <Glyph name="add" size={24}/>
       </>}
-    </button>
+    </button>}
   </div>;
 }
 
@@ -131,11 +150,11 @@ export function EventList({items,now,profile,active,pendingId,go}){
   </section>;
 }
 
-export function Feed({account,profile,status,community,choosing,toggleCommunity,items,active,pendingId,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
+export function Feed({account,profile,mobile,status,community,choosing,toggleCommunity,items,active,pendingId,go,inert,topic,setTopic,hiddenCount,restore,now,preferences}) {
   const results=rankFeed(relevance(items.filter(item=>matches(item,topic)),now,preferences),now);
   return <main id="feed" inert={inert}>
     <header>
-      <CommunityTitle current={community} open={choosing} toggle={toggleCommunity} go={go} profile={emailEnabled?account:profile}/>
+      <CommunityTitle mobile={mobile} current={community} open={choosing} toggle={toggleCommunity} go={go} profile={emailEnabled?account:profile}/>
       <FilterBar key={community.id} {...{items,topic,setTopic}}/>
       <span className="sr-only" aria-live="polite">Найдено встреч · {results.length}</span>
     </header>

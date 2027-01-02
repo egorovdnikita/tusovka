@@ -158,7 +158,7 @@ const keyboardFade=Array.from({length:129},(_,row)=>{
   return 'rgba(0,0,0,'+Number((t*t*(3-2*t)).toFixed(5))+')';
 }).join(',');
 const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous',
-  'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
+  'contact-controls','install','desktop'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace('__KEYBOARD_FADE__',keyboardFade)
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
