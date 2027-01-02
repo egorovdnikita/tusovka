@@ -1,4 +1,5 @@
 import {InstallPrompt} from './install.jsx';
+import {desktopSection} from './layout.mjs';
 import {cycleFocus} from './sheets.jsx';
 import {usePageMotion} from './motion.jsx';
 import {useViewport} from './viewport.jsx';
@@ -32,10 +33,10 @@ function scrollFeedToTop(){
 function PageShell({open,children}){
   return <div className={open?'layout split':'layout'}>{children}</div>;
 }
-function PageHeader({title,backLabel,back,children,canClose}){
+function PageHeader({title,backLabel,back,children,canClose,rootPage}){
   return <div className="panel-controls">
-    <button type="button" id="close" aria-label={canClose?'Закрыть':backLabel} onClick={back}><Glyph name={canClose?'close':'alt-arrow-left'} size={24}/></button>
-    {title&&<h2>{title}</h2>}{children}
+    {!rootPage&&<button type="button" id="close" aria-label={canClose?'Закрыть':backLabel} onClick={back}><Glyph name={canClose?'close':'alt-arrow-left'} size={24}/></button>}
+    {title&&(rootPage?<h1>{title}</h1>:<h2>{title}</h2>)}{children}
   </div>;
 }
 
@@ -330,6 +331,10 @@ function MeetingApp({account,intent}) {
     setPrefs(state=>({...state,views:{...state.views,[key]:Math.min(6,(state.views[key]||0)+1)}}));
   },[active?.id]);
   const open = !!active || !!checking || editing || choosing || personal || !!profileKey;
+  // Разделы занимают место ленты. Вложенные окна по-прежнему блокируют фон.
+  const section=desktopSection(hash,{mobile,personal,editing,joining,onboarding});
+  const dialog=!mobile&&open&&!section;
+  const rootPage=!!section&&!editorPage&&(editing||step==='view');
   const showLoader=(!draftReady&&account.checking&&hash==='#create')||
     (loading&&!open&&(!upcoming.length||hash.startsWith('#meeting-')));
   const returning=useRef(false);
@@ -387,6 +392,25 @@ function MeetingApp({account,intent}) {
     const push=!open||nested;
     history[push?'pushState':'replaceState']({panel:push||!!history.state?.panel,editor,editorPage:page,from:nested?hash:null},'',next);
     setHash(next);
+  }
+  function navigateSection(next){
+    if(next==='#mine'&&!owner&&step!=='view'){beginLogin();return;}
+    if(next===hash){
+      if(!next)reset();
+      if(next==='#mine')setStep('view');
+      panel.current?.querySelector('.form-scroll')?.scrollTo(0,0);
+      return;
+    }
+    // Выход из редактора размонтирует форму. В истории остаётся только маршрут.
+    setStep('view');
+    setEditorPage('');
+    setSeed(next==='#create'?saved:undefined);
+    setToast(null);
+    previous.current=null;
+    returning.current=false;
+    history.pushState(next?{panel:true}:{},'',next||location.pathname+location.search);
+    setHash(next);
+    if(!next)reset();
   }
   function close() {
     returning.current=true;
@@ -558,16 +582,16 @@ function MeetingApp({account,intent}) {
     };
   },[hash,authOpen]);
   useEffect(()=>{
-    if (!open) return;
+    if (!open||rootPage) return;
     const panelKey = e=>{
       if(e.defaultPrevented||document.querySelector('.sheet-layer,dialog[open],[role=menu]'))return;
       if(e.key==='Escape'){close();return;}
-      if(mobile||e.key!=='Tab'||!panel.current)return;
+      if(!dialog||e.key!=='Tab'||!panel.current)return;
       cycleFocus(panel.current,e);
     };
     window.addEventListener('keydown',panelKey);
     return ()=>window.removeEventListener('keydown',panelKey);
-  },[open,mobile,hash,step,joining,editorPage]);
+  },[open,dialog,rootPage,hash,step,joining,editorPage]);
   useLayoutEffect(()=>{
     if (open) {
       panel.current.scrollTop=0;
@@ -587,15 +611,16 @@ function MeetingApp({account,intent}) {
   },[hash,!!selected,loading,status]);
   function content(){
     return <aside id="side" data-screen={personal||profileKey?'profile':active?'detail':choosing?'communities':editing?'editor':'other'}
-      ref={panel} tabIndex={-1} aria-label={panelTitle} role={mobile?undefined:'dialog'} aria-modal={mobile?undefined:true}>
-      {!(onboarding&&step==='age')&&<PageHeader canClose={!mobile&&!joining&&!onboarding&&!(personal&&step!=='view')&&!editorPage&&!(choosing&&editing)&&!history.state?.from} backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
+      ref={panel} tabIndex={-1} data-page={section||undefined} aria-label={panelTitle}
+      role={dialog?'dialog':section?'main':undefined} aria-modal={dialog||undefined}>
+      {!(onboarding&&step==='age')&&<PageHeader rootPage={rootPage} canClose={!mobile&&!joining&&!onboarding&&!(personal&&step!=='view')&&!editorPage&&!(choosing&&editing)&&!history.state?.from} backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
         {personal&&step==='view'&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
         {!personal&&active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
         {!personal&&!finished&&active?.listed&&<MeetingMenu account={account} reload={reload} onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           onHideSignature={owner&&active.mine&&active.signatureVisible===true?()=>onStop(active,true):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>}
-      {personal&&<Profile dismiss={dismissLogin} onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
+      {personal&&<Profile mobile={mobile} dismiss={dismissLogin} onSchool={activateFeed} finishProfile={finishProfile} publishing={joining} resume={saved?resume:undefined}
         {...{account,items,step,setStep,go,newDraft,notify,now,status}}/>}
       {!personal&&profileKey&&<PublicProfile key={profileKey+':'+owner} user={account.user} {...{profileKey,items,go,now}}/>}
       {choosing&&<CommunityList current={community} select={selectCommunity}/>}
@@ -614,8 +639,9 @@ function MeetingApp({account,intent}) {
   const offline=!navigator.onLine||/^Нет сети/.test(status);
   return <LikesContext.Provider value={prefs.likes}>
     <PageShell open={open}>
-      {!mobile&&<DesktopNav profile={account.user} go={go} reset={reset} inert={open}>
-        <CreateButton key={owner} id="desktop-create" label="Создать встречу" newDraft={newDraft} resume={saved?resume:undefined}/>
+      {!mobile&&<DesktopNav profile={account.user} section={section} navigate={navigateSection} inert={dialog}>
+        <CreateButton key={owner} id="desktop-create" label="Создать встречу" current={section==='#create'}
+          newDraft={()=>navigateSection('#create')} resume={saved&&!editing?()=>navigateSection('#create'):undefined}/>
       </DesktopNav>}
       <Feed mobile={mobile}
         account={account.user} preferences={prefs} toggleCommunity={()=>choosing?close():go('#communities')}
@@ -624,7 +650,7 @@ function MeetingApp({account,intent}) {
       {mobile&&!open&&<nav id="dock" aria-label="Основная навигация">
         <CreateButton key={owner} newDraft={newDraft} resume={saved?resume:undefined}/>
       </nav>}
-      {!mobile&&open&&<div className="panel-shade" aria-hidden="true" onClick={protectForm?undefined:close}/>}
+      {dialog&&<div className="panel-shade" aria-hidden="true" onClick={protectForm?undefined:close}/>}
       {open&&content()}
     </PageShell>
     {receiptOpen&&<ReportReceipt receipt={receiptInfo} mobile={mobile}

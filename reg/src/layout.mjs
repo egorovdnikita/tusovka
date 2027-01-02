@@ -1,3 +1,11 @@
+// Постоянное меню остаётся доступным только на страницах разделов.
+export function desktopSection(hash,{mobile,personal,editing,joining,onboarding}){
+  if(mobile||joining||onboarding)return '';
+  if(hash==='#mine'&&personal)return hash;
+  if(hash==='#create'&&editing)return hash;
+  return '';
+}
+
 // Координаты в CSS-пикселях. У карточки или пустого экрана может не быть панели действий.
 export function noticePosition(area,actions,viewport,height){
   const edge=(viewport?.height||height)+(viewport?.offsetTop||0);

@@ -10,15 +10,16 @@ import {CategoryIcon,RoundButton} from './ui.jsx';
 import {Meeting} from './cards.jsx';
 import {choiceIndex,choiceOffset} from './layout.mjs';
 
-export function DesktopNav({profile,go,reset,inert,children}){
+export function DesktopNav({profile,section,navigate,inert,children}){
   return <nav className="desktop-nav" aria-label="Основная навигация" inert={inert}>
-    <button type="button" className="desktop-brand" onClick={reset}>
-      <span className="feed-brand" aria-hidden="true"/>Тусовка
+    <button type="button" className="desktop-brand" aria-label="Тусовка — к ленте" onClick={()=>navigate('')}>
+      <span className="feed-brand" aria-hidden="true"/>
     </button>
-    <button type="button" className="desktop-item" aria-current="page" onClick={reset}>
+    <button type="button" className="desktop-item" aria-current={section===''?'page':undefined} onClick={()=>navigate('')}>
       <Glyph name="widget" size={24}/>Лента
     </button>
-    <button type="button" className="desktop-item" onClick={()=>go('#mine')} aria-haspopup="dialog">
+    <button type="button" className="desktop-item" aria-current={section==='#mine'?'page':undefined}
+      onClick={()=>navigate('#mine')} aria-haspopup={profile?undefined:'dialog'}>
       {profile?<Avatar person={profile}/>:<Glyph name="user-rounded" size={24}/>}
       {profile?'Профиль':'Войти'}
     </button>
@@ -34,7 +35,7 @@ function CommunityTitle({current,open,toggle,profile,go,mobile}) {
     {mobile?<h1 className="feed-brand"><span className="sr-only">Тусовка</span></h1>:<h1>Лента</h1>}
     <button type="button" className="select-community" title={current.name} aria-controls={open?"side":undefined}
       aria-label={'Выбрать ленту. Сейчас '+current.name} aria-expanded={open} onClick={toggle}>
-      {!mobile&&<Glyph name="square-academic-cap" size={20}/>}<span>{current.name}</span><Glyph name="alt-arrow-down"/>
+      <span>{current.name}</span><Glyph name="alt-arrow-down"/>
     </button>
     {mobile&&<button className="profile-link" type="button" aria-label={profile?'Профиль':'Вход'}
       data-guest={!profile||undefined} onClick={()=>go('#mine')}>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {choiceIndex,choiceOffset,menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
+import {choiceIndex,choiceOffset,desktopSection,menuIndex,noticePosition,scrollEdges,noticeTone,viewportBox} from '../src/layout.mjs';
 import {districts,feeds,inCommunity,loadCommunity} from '../src/communities.mjs';
 assert.deepEqual(viewportBox({height:360,offsetTop:112,scale:1},722,722),{height:360,top:112,bottom:250,keyboard:true});
 assert.deepEqual(viewportBox({height:360,offsetTop:0,scale:1},360,722),{height:360,top:0,bottom:0,keyboard:true});
@@ -52,13 +52,26 @@ const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=
 for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Скрыть подпись','Показать ник и эмодзи в ленте','Эмодзи','Запросить новый код','Отказаться от участия']){
   assert.ok(bundled.includes(label),label);
 }
+assert.equal(desktopSection('#mine',{personal:true}),'#mine');
+assert.equal(desktopSection('#create',{editing:true}),'#create');
+assert.equal(desktopSection('#mine',{mobile:true,personal:true}),'');
+assert.equal(desktopSection('#create',{mobile:true,editing:true}),'');
+assert.equal(desktopSection('#create',{editing:true,joining:true}),'');
+assert.equal(desktopSection('#mine',{personal:true,onboarding:true}),'');
+assert.equal(desktopSection('#communities',{editing:true}),'');
+assert.equal(desktopSection('#meeting-1',{}),'');
 const desktop=read('desktop.css');
 const shell=read('src/app.jsx');
 assert.match(desktop,/@media\(min-width:1024px\)/);
 assert.match(desktop,/\.desktop-nav\s*\{[^}]*position:fixed;[^}]*right:calc\(50% \+ var\(--column\)\/2/);
-assert.match(desktop,/#side\s*\{[^}]*margin:auto/);
-assert.match(shell,/<DesktopNav [^>]*inert=\{open\}/);
-assert.match(shell,/role=\{mobile\?undefined:'dialog'\} aria-modal=\{mobile\?undefined:true\}/);
+assert.match(desktop,/#side:not\(\[data-page\]\)\s*\{[^}]*margin:auto/);
+assert.match(shell,/<DesktopNav [^>]*inert=\{dialog\}/);
+assert.match(shell,/role=\{dialog\?'dialog':section\?'main':undefined\} aria-modal=\{dialog\|\|undefined\}/);
+assert.match(shell,/dialog&&<div className="panel-shade"/);
+assert.match(shell,/if\(!dialog\|\|e.key!=='Tab'/);
+assert.match(desktop,/\.layout:has\(#side\[data-page\]\) #feed\{visibility:hidden/);
+assert.match(read('src/profile.jsx'),/mobile&&<CreateButton/);
+assert.doesNotMatch(read('src/feed.jsx'),/square-academic-cap|>Тусовка<\/button>/);
 assert.match(shell,/className="panel-shade"[^>]*onClick=\{protectForm\?undefined:close\}/);
 assert.match(shell,/mobile&&!open&&<nav id="dock"/);
 assert.doesNotMatch(read('src/motion.jsx'),/columnShift/);

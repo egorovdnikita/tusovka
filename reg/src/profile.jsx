@@ -444,7 +444,7 @@ function ProfileEvents({status,items,now,go,profileId}){
   </>;
 }
 
-export function Profile({account,profile,items,now,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume,dismiss}){
+export function Profile({account,profile,mobile,items,now,go,newDraft,notify,step,setStep,status,finishProfile,onSchool,publishing,resume,dismiss}){
   const user=account.user,person=user||profile,school=schoolById(user?.school);
   const editing=step==='account'||step==='editCode';
   if(step!=='view')return <ProfileForm key={editing&&user?user.id:account.pendingId}
@@ -472,10 +472,10 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
       </div>
       {user&&<ProfileEvents key={user.id} profileId={user.id} {...{status,items,now,go}}/>}
     </div>
-    <ActionBar className="profile-create">
+    {(mobile||account.error)&&<ActionBar className="profile-create">
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}
       {account.error&&<Button fullWidth className="profile-retry" family="neutral" onClick={account.refresh}>Повторить проверку</Button>}
-      <CreateButton key={user?.id} newDraft={newDraft} resume={resume} resumeLabel="Продолжить черновик" label={user?'Создать встречу':undefined}/>
-    </ActionBar>
+      {mobile&&<CreateButton key={user?.id} newDraft={newDraft} resume={resume} resumeLabel="Продолжить черновик" label={user?'Создать встречу':undefined}/>}
+    </ActionBar>}
   </section>;
 }
