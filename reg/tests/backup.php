@@ -13,10 +13,6 @@ $base=$root.'/fixture';
 check(mkdir($base,0700)&&ini_set('open_basedir',$base)!==false);
 $dir=$base.'/backups';
 $key=str_repeat('fixture-',4);
-file_put_contents($base.'/object-storage.json',json_encode([
-    'bucket'=>'example-bucket','accessId'=>'fixture-user-01','secret'=>str_repeat('example-',4)]));
-chmod($base.'/object-storage.json',0600);
-$upload=static fn($url,$headers,$file)=>[200,md5_file($file)];
 $now=time();
 $stamp=(string)$now;
 check(!Backup::ready($base,$now));
@@ -39,7 +35,7 @@ $db->exec("PRAGMA journal_mode=WAL;
 $a=new Accounts($db,$key,1,static function(){throw new RuntimeException();});
 $a->limitRequests('/auth-api/start',[],'','192.0.2.1');
 // Сохраняем и проверяем также старую базу, в которой ещё нет таблицы выбора.
-Backup::run($base,$key,'backup','',$now-86400,$upload);
+Backup::run($base,$key,'backup','',$now-86400);
 Backup::run($base,$key,'verify',(string)($now-86400));
 $db->exec("CREATE TABLE tvs_profile_schools (user_id TEXT PRIMARY KEY NOT NULL
     REFERENCES tvs_email_users(id) ON DELETE CASCADE,school TEXT NOT NULL);
@@ -65,7 +61,7 @@ DeletionLog::export($db,$base,$key,$now);
 $events=$db->query('SELECT * FROM tvs_deletions ORDER BY seq')->fetchAll();
 check(count($events)>0);
 $db->exec("CREATE TABLE tvs_push_subscriptions(endpoint TEXT);INSERT INTO tvs_push_subscriptions VALUES('fixture')");
-Backup::run($base,$key,'backup','',$now,$upload);
+Backup::run($base,$key,'backup','',$now);
 check(Backup::ready($base,$now)&&!Backup::ready($base,$now+108000));
 $archive="$dir/$stamp.tvs";
 check((fileperms($archive)&0777)===0600&&(fileperms($dir)&0777)===0700);
@@ -128,7 +124,7 @@ check($audit()['missing']===['tvs_deletions']);
 $unsafe();
 // Свежая копия уже включает изменение. Она не заменяет плановый архив.
 $marker=file_get_contents("$dir/verified");
-$fresh=Backup::run($base,$key,'verify-fresh','',$now+180,static function(){throw new RuntimeException('Выгрузка запрещена');});
+$fresh=Backup::run($base,$key,'verify-fresh','',$now+180);
 check($fresh===['stamp'=>(string)($now+180),'stale'=>[],'missing'=>[]]);
 check(!file_exists($dir.'/'.($now+180).'.tvs')&&file_get_contents("$dir/verified")===$marker);
 check($audit()['missing']===['tvs_deletions']);
@@ -169,7 +165,7 @@ check(!file_exists($source)&&!file_exists("$dir/check.tmp"));
 Backup::run($base,$key,'quarantine-copy',$stamp,$now+180);
 check(is_file("$dir/quarantine-$stamp.sqlite")&&(fileperms("$dir/quarantine-$stamp.sqlite")&0777)===0600);
 check(rename($source.'.offline',$source));
-for ($i=1;$i<=7;$i++) Backup::run($base,$key,'backup','',$now+86400*$i,$upload);
+for ($i=1;$i<=7;$i++) Backup::run($base,$key,'backup','',$now+86400*$i);
 check(count(glob($dir.'/*.tvs'))===7&&!file_exists($archive)&&!glob($dir.'/*.tmp'));
 check(Backup::ready($base,$now+7*86400));
 echo "Проверены восстановление WAL, защита от возврата удалений, снятий, старых данных и утраты блокировок, карантин, ротация и целостность архива\n";

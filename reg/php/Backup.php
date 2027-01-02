@@ -30,8 +30,7 @@ final class Backup {
             if (!preg_match('/^[0-9]{10}$/D',$when)||!ctype_digit($size)) return false;
             $archive=$dir.'/'.$when.'.tvs';
             return $when<=$now && $now-$when<30*3600 && self::privateFile($archive)
-                && (int)$size>0 && filesize($archive)===(int)$size
-                && RemoteBackup::ready($base,$when.' '.$size);
+                && (int)$size>0 && filesize($archive)===(int)$size;
         } catch (Throwable) { return false; }
     }
 
@@ -225,7 +224,7 @@ final class Backup {
         }
     }
 
-    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null,?Closure $upload=null):?array {
+    public static function run(string $base,string $secret,string $command,string $stamp='',?int $now=null):?array {
         self::ensure(PHP_SAPI==='cli'&&in_array($command,['backup','verify','verify-restore','verify-fresh','restore-copy','quarantine-copy'],true));
         self::ensure(in_array($command,['backup','verify-restore','verify-fresh'],true) ? $stamp==='' : (bool)preg_match('/^[0-9]{10}$/D',$stamp));
         umask(0077);
@@ -239,8 +238,7 @@ final class Backup {
         $pending=$dir.'/encrypted.tmp';
         $test=$dir.'/check.tmp';
         $status=$dir.'/verified.tmp';
-        $temps=[$snapshot,$pending,$test,$status,$dir.'/uploaded.tmp'];
-        $localReady=false;
+        $temps=[$snapshot,$pending,$test,$status];
         try {
             foreach ($temps as $tmp) {
                 self::ensure(!is_link($tmp));
@@ -281,7 +279,7 @@ final class Backup {
             self::transfer($pending,$test,$secret,false);
             self::ensure(hash_equals($digest,hash_file('sha256',$test)));
             self::inspect($test,$secret);
-            // Контрольный прогон до ротации и выгрузки. Не меняет отметку verified.
+            // Контрольный прогон до ротации. Не меняет отметку verified.
             if ($command==='verify-fresh') {
                 self::cleanCopy(self::database($test),$secret,$now);
                 self::inspect($test,$secret);
@@ -297,11 +295,9 @@ final class Backup {
                 self::ensure(self::privateFile("$dir/$name")&&unlink("$dir/$name"));
             }
             if (file_exists($dir.'/failed')) self::ensure(unlink($dir.'/failed'));
-            $localReady=true;
-            RemoteBackup::upload($base,$record,$upload);
             return null;
         } catch (Throwable $e) {
-            if ($command==='backup' && !$localReady && !file_exists($dir.'/failed')) {
+            if ($command==='backup' && !file_exists($dir.'/failed')) {
                 $marker=@fopen($dir.'/failed','xb');
                 if ($marker) fclose($marker);
             }

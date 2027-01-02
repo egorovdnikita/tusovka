@@ -1,4 +1,4 @@
-import {pilotDocuments,pausedBotDocuments,profileSurveyDocuments} from './pilot-documents.mjs';
+import {pilotDocuments,pausedBotDocuments,profileSurveyDocuments,hostingDocuments} from './pilot-documents.mjs';
 import {organizerDocuments,inlineConsentDocuments} from './organizer-documents.mjs';
 import {portraitDocuments} from './portrait-documents.mjs';
 import {signatureDocuments} from './signature-documents.mjs';
@@ -76,7 +76,7 @@ const edition31=inlineConsentDocuments(edition30);
 const edition32=pilotDocuments(edition31);
 const edition33=pausedBotDocuments(edition32);
 const edition34=profileSurveyDocuments(edition33);
-const connected=edition34;
+const connected=hostingDocuments(edition34);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -94,11 +94,9 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
+  .replaceAll('__V35_PRIVACY__',version('privacy',connected))
   .replaceAll('__V34_PRIVACY__',version('privacy',edition34))
-  .replaceAll('__V33_AGREEMENT__',version('agreement',edition33))
   .replaceAll('__V33_PRIVACY__',version('privacy',edition33))
-  .replaceAll('__V33_CONTACTS__',version('contacts',edition33))
-  .replaceAll('__V33_AVATAR__',version('avatar',edition33))
   .replaceAll('__V32_AGREEMENT__',version('agreement',edition32))
   .replaceAll('__V32_PRIVACY__',version('privacy',edition32))
   .replaceAll('__V32_CONTACTS__',version('contacts',edition32))
@@ -218,7 +216,9 @@ const v30=organizerDocuments(v29);
 const v31=inlineConsentDocuments(v30);
 const v32=pilotDocuments(v31);
 const v33=pausedBotDocuments(v32);
-const beforeSupport=profileSurveyDocuments(v33);
+const v34=profileSurveyDocuments(v33);
+const beforeSupport=hostingDocuments(v34);
+writeFileSync(out+'/requisites-v34.html',supportLayout(v34));
 writeFileSync(out+'/requisites-v33.html',supportLayout(v33));
 writeFileSync(out+'/requisites-v32.html',supportLayout(v32));
 writeFileSync(out+'/requisites-v31.html',supportLayout(v31));
@@ -226,7 +226,7 @@ writeFileSync(out+'/requisites-v30.html',supportLayout(v30));
 writeFileSync(out+'/requisites-v29.html',supportLayout(v29));
 writeFileSync(out+'/requisites-v28.html',supportLayout(v28));
 const currentPage=supportLayout(beforeSupport);
-writeFileSync(out+'/requisites-v34-before-support.html',beforeSupport);
+writeFileSync(out+'/requisites-v35-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
@@ -246,7 +246,7 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfileAppearance','Portraits','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','RecoveryJournal','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfileAppearance','Portraits','WebPush','Rendezvous','Notices','TelegramBot','TelegramBinding','PhoneBinding','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','DeletionLog','Retention','Backup','RecoveryJournal','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   const source=code.slice(header.length).replace('__PUBLIC_PATTERNS__',()=>Object.entries({...publicPatterns,alias:contactPattern})
@@ -258,7 +258,7 @@ const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString
   .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__LEGACY_ICONS__',sha(beforeSupport.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__BEFORE_SUPPORT__',sha(beforeSupport.replaceAll('\r\n','\n').trim()))
-  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v33).replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v34).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

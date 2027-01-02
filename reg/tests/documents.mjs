@@ -52,7 +52,11 @@ const edition32=read('.data/reg/requisites-v32.html');
 assert.match(edition32,/№ 32/);
 const edition33=read('.data/reg/requisites-v33.html');
 assert.match(edition33,/№ 33/);
-assert.match(current,/№ 34/);
+const edition34=read('.data/reg/requisites-v34.html');
+assert.match(edition34,/№ 34/);
+assert.match(current,/№ 35/);
+assert.doesNotMatch(current,/Yandex Object Storage|В облаке/);
+assert.doesNotMatch(read(web+'live.php'),/storage[.]yandexcloud[.]net|RemoteBackup|object-storage[.]json/);
 assert.match(current,/личный опрос в профиле/);
 assert.doesNotMatch(current,/в разделе «Уведомления»/);
 assert.doesNotMatch(current,/Разрешаю показ профиля в ленте|Гости видят только фото|Новые ответы не собираем|Уведомления о встречах отключены/);
@@ -101,7 +105,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition33.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition34.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -293,7 +297,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v34-before-support.html');
+const oldLayout=read('.data/reg/requisites-v35-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
@@ -334,7 +338,7 @@ for(const clause of [
   'Сайт не запрашивает геолокацию устройства','координаты выбранной точки',
   'Подъезд, этаж и номер комнаты или кабинета','Старый анонимный отклик доступа к уточнениям не даёт',
   'При переходе в 2ГИС','отдельные поля с уточнениями адреса в ссылку не включаются',
-  'Черновик привязан к вкладке','Yandex Object Storage','до смены выбора или удаления профиля'
+  'Черновик привязан к вкладке','На хостинге REG.RU храним до семи последних проверенных архивов','до смены выбора или удаления профиля'
 ])assert.ok(policy.includes(clause),clause);
 assert.match(page,/список участников доступен без входа/);
 assert.match(page,/В списке нет ссылок на профили и контактных данных/);

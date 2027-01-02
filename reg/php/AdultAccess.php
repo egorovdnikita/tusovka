@@ -22,9 +22,9 @@ trait AdultAccess {
         if (isset($record['restricted_at'])) return 'restricted';
         if (!isset($record['confirmed_at'])||$record['agreement_version']!==$this->agreementVersion()) return 'required';
         $privacy=$this->privacyVersion();
-        // В № 34 только убрали уведомления. Соглашение не менялось.
+        // В № 34 убрали уведомления, в № 35 сократили хранение копий. Соглашение прежнее.
         // Не создаём за пользователя запись о принятии новой редакции.
-        if ($privacy==='__V34_PRIVACY__'&&$record['privacy_version']==='__V33_PRIVACY__') return 'confirmed';
+        if ($privacy==='__V35_PRIVACY__'&&in_array($record['privacy_version'],['__V33_PRIVACY__','__V34_PRIVACY__'],true)) return 'confirmed';
         return $record['privacy_version']===$privacy?'confirmed':'required';
     }
 

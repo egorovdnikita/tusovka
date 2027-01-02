@@ -65,12 +65,18 @@ final class RecoveryJournal {
     }
 
     public static function ready(string $base,int $now):bool {
-        $r=self::receipt($base.'/backups');
-        return count($r)===3&&ctype_digit($r[1])&&$r[1]<=$now&&$now-$r[1]<self::HOUR+900
-            &&preg_match('/^[a-f0-9]{64}$/D',$r[2])===1;
+        $dir=$base.'/backups';
+        $r=self::receipt($dir);
+        if (count($r)!==3||!preg_match('/^[0-9]{10}$/D',$r[0])||!preg_match('/^[0-9]{10}$/D',$r[1])
+            ||$r[0]>$r[1]||$r[1]>$now||$now-$r[1]>=self::HOUR+900
+            ||!preg_match('/^[a-f0-9]{64}$/D',$r[2])) return false;
+        $file="$dir/$r[0]-$r[1].tvj";
+        return !is_link($file)&&is_file($file)&&stat($file)['nlink']===1&&!(fileperms($file)&0077)
+            &&filesize($file)>40&&filesize($file)<=self::LIMIT+65536
+            &&is_file("$dir/$r[0].tvs")&&!is_link("$dir/$r[0].tvs");
     }
 
-    public static function publish(string $base,string $secret,int $now,?Closure $send=null):void {
+    public static function publish(string $base,string $secret,int $now):void {
         $dir=$base.'/backups';
         self::check(PHP_SAPI==='cli'&&strlen($secret)===32&&realpath($dir)===$dir&&!(fileperms($dir)&0077));
         $lock=fopen($dir,'r');
@@ -78,7 +84,8 @@ final class RecoveryJournal {
         if (!flock($lock,LOCK_EX|LOCK_NB)) return;
         $tmp=$dir.'/journal.tmp';
         try {
-            $record=$dir.'/uploaded';
+            umask(0077);
+            $record=$dir.'/verified';
             self::check(!is_link($record)&&is_file($record)&&filesize($record)<128
                 &&preg_match('/^([0-9]{10}) ([0-9]+)$/D',file_get_contents($record),$m)===1);
             $stamp=$m[1];
@@ -93,17 +100,24 @@ final class RecoveryJournal {
             $last=self::receipt($dir);
             if ($last) {
                 self::check(count($last)===3&&ctype_digit($last[1])&&$last[1]<=$now);
-                if ($last[2]===$digest&&$now-$last[1]<self::HOUR) return;
+                if ($last[2]===$digest&&$now-$last[1]<self::HOUR&&self::ready($base,$now)) return;
             }
             $nonce=random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
             $bytes=$nonce.sodium_crypto_secretbox(gzencode($now."\n".$body),$nonce,hash_hkdf('sha256',$secret,32,'journal-v1'));
             self::check(!is_link($tmp));
             if (file_exists($tmp)) self::check(is_file($tmp)&&unlink($tmp));
             self::save($tmp,$bytes);
-            RemoteBackup::putObject($base,"$stamp-$now.tvj",$tmp,$send);
-            self::check(unlink($tmp));
+            $target="$dir/$stamp-$now.tvj";
+            self::check(!is_link($target)&&rename($tmp,$target));
             self::save($tmp,"$stamp $now $digest");
             self::check(rename($tmp,$dir.'/journal'));
+            // Один последний срез на архив. Старый срез убираем только после записи нового.
+            foreach (scandir($dir) as $name) {
+                if (!preg_match('/^([0-9]{10})-[0-9]{10}\.tvj$/D',$name,$match)) continue;
+                $path="$dir/$name";
+                if ($path===$target||($match[1]!==$stamp&&is_file("$dir/$match[1].tvs"))) continue;
+                self::check(!is_link($path)&&is_file($path)&&unlink($path));
+            }
         } finally {
             if (is_file($tmp)&&!is_link($tmp)) unlink($tmp);
             fclose($lock);
