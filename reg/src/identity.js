@@ -31,6 +31,7 @@ export function meetingAuthor(item,localProfile){
   if(item.author){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
+      ...(item.author.publicId&&item.author.portrait?{portrait:item.author.portrait}:{}),
       ...(item.author.verified===true?{verified:true}:{}),
       ...(item.author.avatarColor?{avatarColor:item.author.avatarColor}:{}),
       ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{})};
@@ -62,3 +63,15 @@ export function saveProfile(value){
   return profile;
 }
 export function clearProfile(){localStorage.removeItem(key);}
+export async function avatarPhoto(file){
+  if(!file||!/^image\/(png|jpeg|webp|avif)$/.test(file.type)||file.size>12*1024*1024)
+    throw Error('Выберите фото JPG, PNG, WebP или AVIF до 12 МБ.');
+  const image=await createImageBitmap(file);
+  try{
+    const side=Math.min(image.width,image.height);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=256;
+    canvas.getContext('2d').drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,256,256);
+    return canvas.toDataURL('image/jpeg',.86);
+  }finally{image.close();}
+}

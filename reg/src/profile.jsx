@@ -131,7 +131,10 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const [avatarColor,setColor]=useState(initial?.avatarColor||'');
   const [statusEmoji,setStatus]=useState(initial?.statusEmoji||'⚡');
   const [busy,setBusy]=useState(false);
-  const locked=busy;
+  const [portrait,setPortrait]=useState(original?.portrait||'');
+  const [reading,setReading]=useState(false);
+  const portraitChanged=portrait!==(original?.portrait||'');
+  const locked=busy||reading;
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
   const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
@@ -146,7 +149,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
   const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||'')||statusEmoji!==(original.statusEmoji||'⚡'));
-  const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit);
+  const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit||portraitChanged);
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
@@ -241,6 +244,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
       }
       const details={name:name.trim(),emoji,avatarColor,statusEmoji,school};
       const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
+      if(portraitChanged)Object.assign(details,{portrait,portraitStamp:original?.portraitStamp||'',portraitPolicy:privacy});
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
@@ -314,7 +318,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const label=waiting?'Повторить через '+remainingTime(seconds):initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" data-expanded={registration}>
-      <AvatarEditor busy={locked} {...{emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
+      <AvatarEditor busy={locked} {...{portrait,setPortrait,setReading,emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
       <FloatingField name="nickname" label="Ваш псевдоним" example="Например, Алина К."
         autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
         aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{

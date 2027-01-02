@@ -1,7 +1,8 @@
 import {createElement, useLayoutEffect, useState, useRef} from '../vendor/ui.js';
 import {compact} from './ui.jsx';
 import {Avatar,Glyph,palette,avatarStyle} from './person.jsx';
-import {validEmoji} from './identity.js';
+import {Button} from './product.jsx';
+import {avatarPhoto,validEmoji} from './identity.js';
 import {BottomSheet} from './sheets.jsx';
 import {emojiGroups,quickEmojis,tones} from './emoji-groups.js';
 
@@ -67,7 +68,21 @@ function EmojiSheet({emoji,select,close,status}){
   }</BottomSheet>;
 }
 
-export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmoji,setStatus}){
+export function AvatarEditor({portrait,setPortrait,setReading,emoji,setEmoji,busy,avatarColor,setColor,statusEmoji,setStatus}){
+  const input=useRef();
+  const [error,setError]=useState('');
+  async function choosePhoto(event){
+    const file=event.target.files?.[0];
+    event.target.value='';
+    if(!file)return;
+    setReading(true);setError('');
+    try{
+      const image=await avatarPhoto(file);
+      if(!image.startsWith('data:image/jpeg;base64,')||image.length>160000)throw Error();
+      setPortrait(image);
+    }catch{setError('Выбери фото JPG, PNG, WebP или AVIF до 12 МБ');}
+    finally{setReading(false);}
+  }
   const [open,setOpen]=useState(false);
   const strip=useRef(),trigger=useRef(),opener=useRef();
   function show(event){
@@ -100,16 +115,23 @@ export function AvatarEditor({emoji,setEmoji,busy,avatarColor,setColor,statusEmo
   const options=suggestions.includes(emoji)?suggestions:[emoji,...suggestions.slice(1)];
   return <div className="avatar-editor">
     <div className="avatar-controls">
-      <button type="button" className="emoji-trigger" ref={trigger} aria-label={'Выбрать эмодзи. Сейчас '+emoji}
-        aria-haspopup="dialog" aria-expanded={open==='face'} disabled={busy} onClick={show}>
-        <Avatar person={{emoji,avatarColor}} large/>
+      <button type="button" className="emoji-trigger" ref={trigger} aria-label={portrait?'Изменить фото':'Выбрать эмодзи. Сейчас '+emoji}
+        aria-haspopup="dialog" aria-expanded={open==='face'} disabled={busy} onClick={portrait?()=>input.current.click():show}>
+        <Avatar person={{emoji,avatarColor,portrait}} large/>
       </button>
       <button type="button" className="avatar-status" disabled={busy} aria-label={'Выбрать статус. Сейчас '+statusEmoji}
         aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
           opener.current=event.currentTarget;setOpen('status');
         }}>{statusEmoji}<Glyph name="alt-arrow-down" size={24}/></button>
     </div>
-    <div className="avatar-caption">Аватар</div>
+    <div className="portrait-actions">
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden disabled={busy} onChange={choosePhoto}/>
+      <Button family="neutral" size="xs" disabled={busy} onClick={()=>input.current.click()}>{portrait?'Изменить фото':'Добавить фото'}</Button>
+      {portrait&&<Button family="danger" appearance="ghost" size="xs" disabled={busy} onClick={()=>{setPortrait('');setError('');}}>Удалить фото</Button>}
+    </div>
+    {error&&<small role="alert">{error}</small>}
+    <small className="portrait-note">Фото увидят организатор и участники твоих встреч, а также модератор.</small>
+    <div className="avatar-caption">{portrait?'Эмодзи для ленты':'Аватар'}</div>
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}

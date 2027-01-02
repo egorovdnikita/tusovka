@@ -515,3 +515,8 @@
 [data-soft-keyboard] #form[data-searching=true] .address-results{
   mask-image:none;padding-bottom:var(--clearance);scroll-padding-bottom:var(--clearance);
 }
+.portrait-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--spacing-4xs);margin-top:var(--spacing-s)}
+.portrait-note{align-self:center;text-align:center;max-width:36ch;color:var(--muted);font:var(--small);margin-block:var(--spacing-2xs)}
+.face-fallback img{display:block;width:var(--face);height:var(--face);object-fit:cover;border-radius:inherit}
+.case-author .person-avatar:not(.large-face){--face:var(--size-40)}
+.case-author .person-avatar.large-face{width:var(--face);height:var(--face)}

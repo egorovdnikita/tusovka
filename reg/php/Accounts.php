@@ -9,7 +9,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use AdultAccess, RequestLimits, ProfileAppearance;
+    use AdultAccess, RequestLimits, ProfileAppearance, Portraits;
     // При изменении списка сбрасываем только одноразовые коды и незавершённую регистрацию.
     // Основные сессии и контрольные значения адресов сохраняют прежний формат.
     private const MAIL_DOMAINS = __MAIL_DOMAINS__;
@@ -51,8 +51,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V27_AGREEMENT__','privacy'=>'__V27_PRIVACY__','contacts'=>'__V27_CONTACTS__'];
-        $versions['avatar']=$contacts?($previous?'__V27_AVATAR__':self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V28_AGREEMENT__','privacy'=>'__V28_PRIVACY__','contacts'=>'__V28_CONTACTS__'];
+        $versions['avatar']=$contacts?($previous?'__V28_AVATAR__':self::AVATAR):'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -304,6 +304,7 @@ final class Accounts {
             VALUES(?,?,?,?)',$id,$this->agreementVersion(),$this->privacyVersion(),time());
         $this->recordAge($id,$data);
         $this->saveAppearance($id,$data);
+        $this->savePortrait($id,$data);
         return $this->user($emailHash);
     }
 
@@ -321,6 +322,7 @@ final class Accounts {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
             $fields=['id','code','name','emoji','school','avatarColor','statusEmoji'];
+            if ($editing) array_push($fields,'portrait','portraitStamp','portraitPolicy');
             if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy','adult'])) throw new ApiError(400,'format');
         }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
@@ -357,6 +359,7 @@ final class Accounts {
         $expires=time()+($user?604800:300);
         $scope=$user?'session':'pending:'.self::LOGIN_FORMAT;
         $this->query('INSERT INTO tvs_email_sessions VALUES(?,?,?)',$this->digest($scope,$token),$hash,$expires);
+        if ($user) $user+=$this->portrait($user['id'],true);
         $result=['token'=>$token,'user'=>$user,'expires'=>$expires*1000,'created'=>$created];
         if (!$user&&$address!==null) $result['pendingId']=$this->pendingId($token);
         if ($address!==null&&function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt'))
@@ -385,6 +388,7 @@ final class Accounts {
         if ($row['profile_id']===null) return ['user'=>null,'expires'=>$row['expires']*1000];
         $user=$this->user($row['email_hash']);
         if (($user['id']??null)!==$row['profile_id']) return ['user'=>null];
+        if ($withPhoto) $user+=$this->portrait($user['id'],true);
         return ['user'=>$user,'expires'=>$row['expires']*1000];
     }
 
@@ -424,7 +428,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data,mixed $ownerCookie=null): array {
-        if (array_diff(array_keys($data),['id','pendingId','name','emoji','school','adult','agreement','privacy','avatarColor','statusEmoji'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),['id','pendingId','name','emoji','school','adult','agreement','privacy','avatarColor','statusEmoji','portrait','portraitStamp','portraitPolicy'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
@@ -446,6 +450,7 @@ final class Accounts {
         [$name,$emoji]=$this->details($data,$user['emoji']);
         $this->saveSchool($user['id'],$data);
         $this->saveAppearance($user['id'],$data);
+        $this->savePortrait($user['id'],$data);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
         $updated=$this->current($token);
         // Сравниваем сохранённые значения, включая нормализацию статуса старых клиентов.

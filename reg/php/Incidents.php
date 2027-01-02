@@ -28,7 +28,7 @@ final class SafetySignals {
 }
 
 trait Incidents {
-    public const REVIEW_OPS=['queue','decide','caseList','caseHistory','caseAction','incidents','incidentAction'];
+    public const REVIEW_OPS=['portraits','removePortrait','queue','decide','caseList','caseHistory','caseAction','incidents','incidentAction'];
     private const INCIDENT_KINDS=['photos','contacts','account','exposure','other'];
     private const INCIDENT_CAUSES=['access','config','account','external','mistake','unknown'];
     private const INCIDENT_MEASURES=['blocked','fixed','sessions','removed','contained','notNeeded'];

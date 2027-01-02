@@ -29,7 +29,7 @@ export function Avatar({person,large=false}){
   const face=person?.emoji||guestEmoji();
   return <span aria-hidden="true" className={'person-avatar'+(large?' large-face':'')}
     data-face={face} style={avatarStyle(person?.avatarColor,face)}>
-    <span className="face-fallback">{face}</span>
+    <span className="face-fallback">{person?.portrait?<img alt="" src={person.portrait}/>:face}</span>
     {person?.statusEmoji&&<span className="face-tag">{person.statusEmoji}</span>}
   </span>;
 }

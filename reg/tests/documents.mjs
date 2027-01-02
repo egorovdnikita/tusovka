@@ -36,9 +36,13 @@ const edition26=read('.data/reg/requisites-v26.html');
 assert.match(edition26,/№ 26/);
 const edition27=read('.data/reg/requisites-v27.html');
 assert.match(edition27,/№ 27/);
-assert.equal(signatureDocuments(edition27),current);
+const edition28=read('.data/reg/requisites-v28.html');
+assert.equal(signatureDocuments(edition27),edition28);
+assert.match(current,/Фото профиля необязательно/);
+assert.match(current,/Гости фото не видят/);
+assert.doesNotMatch(current,/Загрузка и показ фото пользователей и обложек отключены/);
 assert.throws(()=>signatureDocuments(current),/исходную редакцию 27/);
-assert.match(current,/№ 28/);
+assert.match(current,/№ 29/);
 for(const id of ['agreement','privacy','avatar']){
   const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
   assert.match(section,/«Показать подпись всем»/);
@@ -80,7 +84,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition27.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition28.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -224,7 +228,8 @@ assert.match(launch,/Удаляем прежние фото/i);
 assert.match(launch,/включая связанные снимки/);
 assert.doesNotMatch(launch.split('<section id="distribution"')[1].split('</section>')[0],/□ (?:Снимок профиля|Изображение встречи|Отображаемое имя|Отметка о подтверждении Telegram)/);
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
-assert.doesNotMatch(client,/Подтверждаю и публикую|Разрешить показ|Оставить эмодзи|Добавить фото|Изменить фото/);
+assert.doesNotMatch(client,/Подтверждаю и публикую|Разрешить показ|Оставить эмодзи/);
+for(const label of ['Добавить фото','Изменить фото','Удалить фото'])assert.ok(client.includes(label));
 assert.match(client,/Выбрать статус/);assert.doesNotMatch(client,/Убрать статус/);
 assert.match(client,/Как меня найти/);
 assert.doesNotMatch(client,/Контакты скрыты|Посмотреть контакты|Подключить Telegram|telegramStart|telegramCheck|telegramProof|Telegram подтверждён/);
@@ -269,7 +274,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v28-before-support.html');
+const oldLayout=read('.data/reg/requisites-v29-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
@@ -321,7 +326,7 @@ assert.doesNotMatch(page,/без списка имён|до перезагруз
 assert.doesNotMatch(read('reg/src/profile.jsx'),/publicPhoto|setPublicPhoto/);
 assert.doesNotMatch(page,/Показ фото в новых встречах разрешается отдельно на каждом устройстве|отдельно отметьте/);
 assert.doesNotMatch(read('reg/src/profile.jsx')+page,/Сделать аватар публичным|AvatarConsent|avatar-consent/);
-assert.doesNotMatch(read('reg/src/avatar-editor.jsx'),/type="file"|фото/i);
+assert.match(read('reg/src/avatar-editor.jsx'),/type="file"/);
 assert.match(page,/зашифрованном cookie/);
 assert.match(page,/После выбора фото и сохранения профиля публичный аватар/);
 console.log('Проверены документы, бланки, ссылки и проверка выпуска без выгрузки встреч');
@@ -345,4 +350,4 @@ assert.doesNotMatch(read('reg/src/profile.jsx'),/name="syncPhoto"/);
 const {publicationAuthor}=await import('../src/identity.js');
 const style={name:'Лис',emoji:'🦊',avatarColor:'berry',statusEmoji:'🍊'};
 assert.deepEqual(publicationAuthor({...style,photo:'image',photoRevision:2,syncedPhoto:true,publicPhoto:true}),style);
-console.log('Проверены публичные подписи, отсутствие загрузки фото и обновление документов');
+console.log('Проверены публичные подписи, загрузка фото для участников и обновление документов');

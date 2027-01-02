@@ -1,3 +1,4 @@
+import {portraitDocuments} from './portrait-documents.mjs';
 import {signatureDocuments} from './signature-documents.mjs';
 import {dailyAccessDocuments} from './daily-access-documents.mjs';
 import {composerDocuments} from './composer-documents.mjs';
@@ -66,7 +67,8 @@ const edition24=linkDocuments(edition23);
 const edition25=guideDocuments(edition24);
 const edition26=composerDocuments(edition25);
 const edition27=dailyAccessDocuments(edition26);
-const connected=signatureDocuments(edition27);
+const edition28=signatureDocuments(edition27);
+const connected=portraitDocuments(edition28);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -84,7 +86,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V27_AGREEMENT__',version('agreement',edition27))
+  .replaceAll('__V28_AGREEMENT__',version('agreement',edition28))
+  .replaceAll('__V28_PRIVACY__',version('privacy',edition28))
+  .replaceAll('__V28_CONTACTS__',version('contacts',edition28))
+  .replaceAll('__V28_AVATAR__',version('avatar',edition28))
   .replaceAll('__V26_PRIVACY__',version('privacy',edition26))
   .replaceAll('__V27_PRIVACY__',version('privacy',edition27))
   .replaceAll('__V27_CONTACTS__',version('contacts',edition27))
@@ -181,9 +186,11 @@ const v25=guideDocuments(v24);
 const v26=composerDocuments(v25);
 const v27=dailyAccessDocuments(v26);
 const installed=supportLayout(v27);
-const beforeSupport=signatureDocuments(v27);
+const v28=signatureDocuments(v27);
+const beforeSupport=portraitDocuments(v28);
+writeFileSync(out+'/requisites-v28.html',supportLayout(v28));
 const currentPage=supportLayout(beforeSupport);
-writeFileSync(out+'/requisites-v28-before-support.html',beforeSupport);
+writeFileSync(out+'/requisites-v29-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
@@ -203,7 +210,7 @@ if(new Set(ids).size!==ids.length||ids.some(id=>!/^[a-z][a-z0-9-]{1,23}$/.test(i
 const pwa=['favicon.ico','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','social-v1.jpg','manifest.webmanifest','app-sw.js'];
 const pack=Object.fromEntries(pwa.map(name=>[name,readFileSync('reg/pwa/'+name).toString('base64')]));
 pack['app-sw.js']=Buffer.from(read('reg/pwa/app-sw.js').replace('__FAVICON_SVG__',pack['favicon.svg'])).toString('base64');
-const lib=['ReleaseAssets','Security','ProfileAppearance','WebPush','Rendezvous','Notices','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','RecoveryJournal','Watchdog'].map(name=>{
+const lib=['ReleaseAssets','Security','ProfileAppearance','Portraits','WebPush','Rendezvous','Notices','MeetingContacts','AdultAccess','Accounts','Incidents','Casework','Moderation','Participation','Board','storage','CodeEmail','dispatch','RemoteBackup','DeletionLog','Retention','Backup','RecoveryJournal','Watchdog'].map(name=>{
   const code=read('reg/php/'+name+'.php').replace('__SCHOOL_IDS__',ids.join("','"));
   if(!code.startsWith(header))throw Error('Проверьте заголовок '+name);
   const source=code.slice(header.length).replace('__PUBLIC_PATTERNS__',()=>Object.entries({...publicPatterns,alias:contactPattern})
@@ -215,7 +222,7 @@ const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString
   .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__LEGACY_ICONS__',sha(beforeSupport.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__BEFORE_SUPPORT__',sha(beforeSupport.replaceAll('\r\n','\n').trim()))
-  .replace('__DOCUMENT_SOURCE__',sha(installed.replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v28).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

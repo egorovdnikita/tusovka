@@ -17,6 +17,7 @@ function validateRequest(array $server):string {
 function requestLimit(string $route):int {
     return match ($route) {
         '/board.php'=>4096,
+        '/auth-api/profile','/auth-api/verify'=>164096,
         default=>2048
     };
 }
@@ -34,7 +35,9 @@ function parseRequest(string $route,string $raw):array {
     if (strlen($raw)>requestLimit($route)) throw new ApiError(413,'format');
     $data=json_decode($raw,true,4);
     if (!is_array($data)||!str_starts_with(ltrim($raw),'{')) throw new ApiError(400,'format');
-    if (strlen($raw)>2048&&($route!=='/board.php'||($data['op']??null)!=='save')) throw new ApiError(413,'format');
+    $portrait=in_array($route,['/auth-api/profile','/auth-api/verify'],true)&&is_string($data['portrait']??null)
+        &&strlen($data['portrait'])<=160000&&strlen($raw)-strlen($data['portrait'])<=2048;
+    if (!$portrait&&strlen($raw)>2048&&($route!=='/board.php'||($data['op']??null)!=='save')) throw new ApiError(413,'format');
     foreach ($data as $key=>$value) {
         if ($key==='signature'&&$route==='/board.php'&&($data['op']??null)==='save') {
             if (!is_array($value)||count($value)!==4||count(array_filter($value,'is_string'))!==4||
@@ -67,7 +70,7 @@ trait RequestLimits {
             '/auth-api/start'=>12, '/auth-api/verify'=>25,
             '/auth-api/profile'=>12, 'requestRemoval'=>6, 'removeProfile'=>12,
             'confirmAge'=>6, 'interest'=>60, 'directions'=>60, 'report'=>12, 'restoreHidden'=>30, 'export'=>5, 'logoutOthers'=>5,
-            'queue','caseList','caseHistory','incidents'=>60, 'decide','caseAction','incidentAction'=>30,
+            'portraits','removePortrait','queue','caseList','caseHistory','incidents'=>60, 'decide','caseAction','incidentAction'=>30,
             'blockContacts'=>15,'unblockContacts'=>15,'rendezvous'=>30,'arrival'=>12,
             'notices'=>30,'readNotices'=>15,'subscribe'=>5,'unsubscribe'=>10,
             default=>0

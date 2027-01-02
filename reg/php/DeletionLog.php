@@ -16,6 +16,7 @@ final class DeletionLog {
         'profile_schools'=>['user_id','Учебное заведение'],
         'age_access'=>['user_id','Возрастная отметка и ограничения'],
         'registration_consents'=>['user_id','Принятие документов'],
+        'portraits'=>['user_id','Фото участника'],
         'profile_photos'=>['user_id','Фото профиля с метаданными',null,'OLD.jpeg IS NOT NULL'],
         'avatar_consents'=>['user_id','Разрешение на показ фото'],
         'avatar_revocations'=>['user_id','История отзывов фото'],
@@ -127,7 +128,7 @@ final class DeletionLog {
                 'arrival'=>'Изменение отметки прибытия',
                 'stop','stopAll'=>'Прекращение показа встречи',
                 'hideSignature'=>'Скрытие подписи организатором',
-                'decide'=>'Решение модератора',
+                'decide','removePortrait'=>'Решение модератора',
                 'logout'=>'Завершение сеанса',
                 'delivery'=>'Сбой доставки кода',
                 default=>match($category) {

@@ -10,8 +10,9 @@ import {Avatar} from './person.jsx';
 const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yakutsk'});
 const stamp=value=>date.format(value*1000);
 const labels={keep:'Встречу оставили',hide:'Встречу сняли',closed:'Показ уже завершён'};
-const actions={underage:'Ограничить профиль',restoreAge:'Снять ограничение',keep:'Оставить',hide:'Снять с показа',closed:'Закрыть жалобу'};
+const actions={removePortrait:'Удалить фото',underage:'Ограничить профиль',restoreAge:'Снять ограничение',keep:'Оставить',hide:'Снять с показа',closed:'Закрыть жалобу'};
 const warnings={
+  removePortrait:'Фото исчезнет из профиля и всех встреч. Участник сможет загрузить новое.',
   underage:'Только если подтверждено, что организатору нет 18 лет. Все его активные встречи и записи на встречи будут сняты без возможности восстановления. Доступ к профилю можно вернуть в истории.',
   restoreAge:'После подтверждения возраста пользователь сможет вернуться. Встречи и отклики не восстановятся.',
   keep:'Эта жалоба закроется. Встреча останется в ленте. Другие жалобы будут рассмотрены отдельно.',
@@ -28,12 +29,13 @@ function Confirm({row,decision,cancel,save,busy}){
   },[]);
   return <dialog ref={ref} className="stop-dialog" aria-labelledby="decision-title"
     onCancel={event=>{event.preventDefault();if(!busy)cancel();}}>
-    <h3 id="decision-title">Жалоба №{row.id}</h3>
+    <h3 id="decision-title">{decision==='removePortrait'?'Удалить фото профиля?':'Жалоба №'+row.id}</h3>
+    {decision==='removePortrait'&&<div className="case-author"><Avatar person={row}/>{row.name}</div>}
     {row.title&&<strong>{row.title}</strong>}
     <p>{warnings[decision]}</p>
-    <Basis decision={decision} value={basis} change={setBasis}/>
+    {decision!=='removePortrait'&&<Basis decision={decision} value={basis} change={setBasis}/>}
     <Button family="neutral" className="soft-pill" disabled={busy} onClick={cancel}>Отмена</Button>
-    <Button family="neutral" className={'soft-pill'+(['hide','underage'].includes(decision)?' caution':'')} disabled={busy||(['keep','hide'].includes(decision)&&!basis)} onClick={()=>save(basis||undefined)}>
+    <Button family="neutral" className={'soft-pill'+(['hide','underage','removePortrait'].includes(decision)?' caution':'')} disabled={busy||(['keep','hide'].includes(decision)&&!basis)} onClick={()=>save(basis||undefined)}>
       {busy?'Сохраняем…':actions[decision]}
     </Button>
   </dialog>;
@@ -85,7 +87,8 @@ function Cases({user}){
     setResult(null);fail('');choose(null);
     async function read(){
       try{
-        const data=safety?await api.incidents(user.id,archive,pages.at(-1),signalOffset,controller.signal):
+        const data=view==='photos'?await api.portraits(user.id,pages.at(-1),controller.signal):
+          safety?await api.incidents(user.id,archive,pages.at(-1),signalOffset,controller.signal):
           journal?await api.caseList(user.id,view,pages.at(-1),controller.signal):await api.reports(user.id,history,pages.at(-1),controller.signal);
         if(controller.signal.aborted||document.hidden)return;
         if(!data.items.length&&pages.length>1){setPages(p=>p.slice(0,-1));return;}
@@ -126,9 +129,9 @@ function Cases({user}){
     setSaving(true);
     const {row,decision}=choice;
     try{
-      const receipt=await api.decide(user.id,row,decision,basis);
+      const receipt=decision==='removePortrait'?await api.removePortrait(user.id,row.stamp):await api.decide(user.id,row,decision,basis);
       if(current.current){
-        notify(receipt.restored?'Ограничение снято':receipt.restricted?'Доступ ограничен':receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
+        notify(receipt.removed?'Фото удалено':receipt.restored?'Ограничение снято':receipt.restricted?'Доступ ограничен':receipt.count===1?'Жалоба №'+row.id+' рассмотрена':'Закрыто жалоб — '+receipt.count);
         reload();
       }
     }catch(e){
@@ -158,7 +161,7 @@ function Cases({user}){
   }
   return <section className="case-list">
     <div className="case-tools">
-      {Object.entries({reports:'Жалобы',requests:'Обращения',reviews:'Хранение',history:'История',incidents:'Инциденты'}).map(([value,label])=>
+      {Object.entries({reports:'Жалобы',photos:'Фото',requests:'Обращения',reviews:'Хранение',history:'История',incidents:'Инциденты'}).map(([value,label])=>
         <button key={value} type="button" aria-pressed={view===value} disabled={saving} onClick={()=>change(value)}>
           {label}{result?.late?.[value]>0&&<span aria-label={'Просрочено: '+result.late[value]}> · {result.late[value]}</span>}
         </button>)}
@@ -170,7 +173,7 @@ function Cases({user}){
         Инциденты · {result.security.open}　Сигналы · {result.security.signals}
       </Button>}
     <div className="case-intro">
-      <p>{{reports:'На проверку жалобы отводим 24 часа. Срочные обращения проверяй сразу.',
+      <p>{{photos:'Здесь можно удалить фото, которое нарушает правила. Профиль останется.',reports:'На проверку жалобы отводим 24 часа. Срочные обращения проверяй сразу.',
         requests:'Вноси обращения из почты вручную. Ответ отправляй в исходной переписке.',
         reviews:'Проверяй основания хранения после решения и далее каждые 30 дней или раньше. Просрочка не запускает удаление.',
         incidents:'Только внутренний учёт. Уведомления в Роскомнадзор подаются отдельно. Сроки отсчитываются с момента выявления.',
@@ -186,7 +189,11 @@ function Cases({user}){
     {error?<p role="alert">{error}</p>:!result?<p role="status">Загружаем…</p>:
       safety?<Incidents data={result} {...{archive,signalOffset,choose,saving}} move={setSignalOffset}
         toggle={v=>{setResult(null);setArchive(v);setPages([0]);setSignalOffset(0);}}/>:
-      !result.items.length?<p role="status">{{history:'Решений пока нет',requests:'Нет открытых обращений',reviews:'Нет материалов для пересмотра',reports:'Нет открытых жалоб'}[view]}</p>:
+      !result.items.length?<p role="status">{{photos:'Загруженных фото пока нет',history:'Решений пока нет',requests:'Нет открытых обращений',reviews:'Нет материалов для пересмотра',reports:'Нет открытых жалоб'}[view]}</p>:
+      view==='photos'?result.items.map(row=><article className="case-card" key={row.stamp}>
+        <div className="case-author"><Avatar person={row} large/><strong>{row.name}</strong></div>
+        <Button family="danger" size="s" disabled={saving} onClick={()=>choose({row,decision:'removePortrait'})}>Удалить фото</Button>
+      </article>):
       journal?result.items.map(row=><CaseCard key={row.source+row.id} row={row} now={result.now} choose={choose} saving={saving}/>):
       result.items.map(row=><Report key={row.id} now={result.now} row={row} choose={history||saving?null:choose}/>)}
     {(pages.length>1||result?.next)&&<div className="case-tools">

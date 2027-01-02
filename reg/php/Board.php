@@ -149,6 +149,7 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             $visible=isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))
                 &&!self::publicIssue($author['name'],true);
+            if ($inside&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
             if (!$inside) {
                 if ($visible&&!$paused) unset($author['publicId']);
                 else $author=['name'=>'Организатор','emoji'=>'👤'];
@@ -308,7 +309,7 @@ final class Board {
                     $personal[$kind]=$this->query("SELECT $columns FROM tvs_board_$kind WHERE member_id=?",$owner)->fetchAll(PDO::FETCH_ASSOC);
             }
             return [
-                'profile'=>['school'=>$school]+$personal+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+$this->accounts->appearance($owner),
+                'profile'=>['school'=>$school]+$personal+$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)+$this->accounts->appearance($owner)+$this->accounts->portrait($owner,true),
                 'registration'=>$hasConsents?($this->query('SELECT agreement_version,privacy_version,accepted_at
                     FROM tvs_registration_consents WHERE user_id=?',$owner)->fetch(PDO::FETCH_ASSOC)?:null):null,
                 'meetings'=>$meetings,
@@ -377,6 +378,7 @@ final class Board {
             if (!$viewer) throw new ApiError(401,'profile');
             if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            if ($op==='portraits'||$op==='removePortrait') return $this->accounts->reviewPortraits($a);
             if ($op==='incidents'||$op==='incidentAction') {
                 $this->incidentSchema();
                 return $op==='incidents'?$this->incidents($a):$this->incidentAction($a);
