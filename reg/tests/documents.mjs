@@ -48,7 +48,9 @@ const edition30=read('.data/reg/requisites-v30.html');
 assert.match(edition30,/№ 30/);
 const edition31=read('.data/reg/requisites-v31.html');
 assert.match(edition31,/№ 31/);
-assert.match(current,/№ 32/);
+const edition32=read('.data/reg/requisites-v32.html');
+assert.match(edition32,/№ 32/);
+assert.match(current,/№ 33/);
 assert.doesNotMatch(current,/Разрешаю показ профиля в ленте|Гости видят только фото|Новые ответы не собираем|Уведомления о встречах отключены/);
 assert.match(current,/ответы на опрос/);
 assert.match(current,/Открытый показ фото на сайте отключён/);
@@ -76,7 +78,9 @@ assert.match(current,/Знак встречи доступен сразу/);
 assert.doesNotMatch(current,/необязательный статус|убрать его|В шапке можно открыть профиль организатора/);
 assert.match(current,/Как меня найти/);
 assert.match(current,/id="telegram-check"/);
-assert.match(current,/Проверка Telegram доступна в пилотном режиме/);
+assert.match(current,/Проверка Telegram приостановлена/);
+assert.doesNotMatch(current,/В пилотном режиме при нажатии|При добровольной проверке Telegram/);
+assert.match(read(web+'live.php'),/const PAUSED=true;/);
 for(const id of ['agreement','privacy','contacts','avatar']){
   const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update('<section id="'+id+'"'+section+'</section>').digest('hex')));
@@ -93,7 +97,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition31.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition32.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -285,7 +289,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v32-before-support.html');
+const oldLayout=read('.data/reg/requisites-v33-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);

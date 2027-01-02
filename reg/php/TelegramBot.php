@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 // Только подтверждение контакта в уже открытом профиле. Нет операций входа.
 final class TelegramBot {
+    // Общий выключатель перед чтением настроек, в том числе для CLI и webhook.
+    public const PAUSED=true;
     public const NAME='TusovkaTechVerifyBot';
     private const WEBHOOK='https://__REG_HOST__/board.php';
     // Новая команда не принимает прежнюю метку общего webhook. Обе метки пилота сохраняются.
@@ -25,6 +27,7 @@ final class TelegramBot {
         return null;
     }
     public static function load(string $base,bool $setup=false):?self {
+        if (self::PAUSED) return null;
         if (!function_exists('curl_exec')||!function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt')) return null;
         if (!$setup&&!is_file($base.'/telegram.enabled')) return null;
         $key=self::privateFile($base,'telegram.token');

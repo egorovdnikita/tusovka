@@ -16,6 +16,8 @@ function denied(int $status,Closure $action,?string $reason=null):void {
 }
 
 check(PHP_SAPI==='cli'&&!function_exists('mail')&&!function_exists('proc_open')&&!function_exists('curl_exec'));
+// Обе точки загрузки закрыты, включая настройку. Ниже бот работает только с заглушкой.
+check(TelegramBot::PAUSED&&TelegramBot::load(__DIR__)===null&&TelegramBot::load(__DIR__,true)===null);
 $db=new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
 foreach (['profile','schema'] as $file) $db->exec(file_get_contents(__DIR__.'/../php/'.$file.'.sql'));
