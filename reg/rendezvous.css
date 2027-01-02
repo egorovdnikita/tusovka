@@ -33,3 +33,11 @@
   .arrival-status>.fluent-emoji,.meeting-sign-face>.fluent-emoji{animation:arrival-in .22s var(--motion-out)}
   @keyframes arrival-in{from{transform:translateY(var(--spacing-4xs)) scale(.94);opacity:0}}
 }
+
+.meeting-feedback h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
+.meeting-feedback fieldset{
+  display:block;min-width:0;width:100%;border:0;margin:0;background:var(--page);
+  padding:var(--spacing-4xs) var(--spacing-2xs);border-radius:var(--rounding-26);
+}
+.meeting-feedback .feedback-again{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.meeting-feedback .feedback-again .radio-option{justify-content:center}

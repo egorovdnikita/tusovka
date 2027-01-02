@@ -178,7 +178,7 @@ trait Participation {
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         // В прежних редакциях политики учебное заведение не входило в список.
-        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V30_PRIVACY__','__V29_PRIVACY__','__V28_PRIVACY__','__V27_PRIVACY__','__V26_PRIVACY__'],true)) $person['school']=$row['school'];
+        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V31_PRIVACY__','__V30_PRIVACY__','__V29_PRIVACY__','__V28_PRIVACY__','__V27_PRIVACY__','__V26_PRIVACY__'],true)) $person['school']=$row['school'];
         if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
         $person+=$this->accounts->appearance($row['id']);
         if (!$this->safetyPause()) $person+=$this->accounts->portrait($row['id']);

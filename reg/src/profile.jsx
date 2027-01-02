@@ -23,7 +23,7 @@ function DocumentLink({id,children}){
   return <a href={'/requisites.html#'+id} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-function RegistrationChecks({adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}){
+function RegistrationChecks({adult,setAdult,agreement,setAgreement,busy}){
   return <>
     <Checkbox name="adult" required checked={adult} disabled={busy} onChange={e=>setAdult(e.target.checked)}>
       Мне исполнилось 18 лет
@@ -31,9 +31,7 @@ function RegistrationChecks({adult,setAdult,agreement,setAgreement,privacy,setPr
     <Checkbox name="agreement" required checked={agreement} disabled={busy} onChange={e=>setAgreement(e.target.checked)}>
       Принимаю <DocumentLink id="agreement">пользовательское соглашение</DocumentLink>
     </Checkbox>
-    <Checkbox name="privacy" required checked={privacy} disabled={busy} onChange={e=>setPrivacy(e.target.checked)}>
-      Ознакомлен с <DocumentLink id="privacy">политикой конфиденциальности</DocumentLink>
-    </Checkbox>
+    <span className="login-age"><DocumentLink id="privacy">Политика конфиденциальности</DocumentLink></span>
   </>;
 }
 
@@ -61,10 +59,10 @@ function AgeScreen({registration=false,restricted=false,error,checks,children}){
 }
 
 export function AdultAccess({account}){
-  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
+  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const restricted=account.user.ageStatus==='restricted';
-  const ready=adult&&agreement&&privacy&&!restricted;
+  const ready=adult&&agreement&&!restricted;
   async function proceed(exit){
     if(busy||(!exit&&!ready))return;
     setBusy(true);setError('');
@@ -82,7 +80,7 @@ export function AdultAccess({account}){
     }finally{setBusy(false);}
   }
   return <AgeScreen restricted={restricted} error={error}
-    checks={{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}>
+    checks={{adult,setAdult,agreement,setAgreement,busy}}>
     {!restricted&&<Button fullWidth disabled={busy||!ready} onClick={()=>proceed(false)}>Продолжить</Button>}
     <Button fullWidth family="neutral" disabled={busy} onClick={()=>proceed(true)}>Выйти из профиля</Button>
   </AgeScreen>;
@@ -153,8 +151,8 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const displayAddress=initial&&account.ownerEmail&&supportedEmail(address)?maskEmail(address):address;
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
-  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  function clearConsent(){setAdult(false);setAgreement(false);setPrivacy(false);contacts.revoke();}
+  const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false);
+  function clearConsent(){setAdult(false);setAgreement(false);contacts.revoke();}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
@@ -169,7 +167,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const missingConsent=registration&&(!adult||!agreement||!privacy)||!contacts.ready;
+  const missingConsent=registration&&(!adult||!agreement)||!contacts.ready;
   useEffect(()=>{
     if(!challenge?.expiresAt)return;
     const expire=()=>{
@@ -318,7 +316,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
     </BottomSheet>;
   }
   if(step==='age')return <AgeScreen registration error={notice?.message}
-    checks={{adult,setAdult,agreement,setAgreement,privacy,setPrivacy,busy}}>
+    checks={{adult,setAdult,agreement,setAgreement,busy}}>
     <Button fullWidth disabled={missingConsent} onClick={()=>setStep('intro')}>Продолжить</Button>
     <Button fullWidth family="neutral" onClick={dismiss}>Назад</Button>
   </AgeScreen>;

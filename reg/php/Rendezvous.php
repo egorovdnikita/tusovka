@@ -29,6 +29,28 @@ trait Rendezvous {
                 WHERE m.id=tvs_board_arrivals.meeting_id AND m.starts>?)',$now-1800);
     }
 
+    private function recordFeedback(array $a,string $id,string $viewer,bool $host,int $now):array {
+        $outcome=$a['outcome']??null;
+        if (!in_array($outcome,['met','missed','noHost','absent'],true)||
+            ($host&&$outcome==='noHost')||!is_bool($a['again']??null)) throw new ApiError(400,'fields');
+        $this->db->exec("CREATE TABLE IF NOT EXISTS tvs_board_feedback (
+            meeting_id TEXT NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
+            member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
+            outcome TEXT NOT NULL CHECK(outcome IN ('met','missed','noHost','absent')),
+            again INTEGER NOT NULL CHECK(again IN (0,1)), submitted INTEGER NOT NULL,
+            PRIMARY KEY(meeting_id,member_id)
+        )");
+        $again=(int)$a['again'];
+        // Повтор того же запроса после обрыва соединения безопасен. Ответ
+        // другого устройства нельзя молча перезаписать или выдать за новый.
+        $this->query('INSERT INTO tvs_board_feedback(meeting_id,member_id,outcome,again,submitted)
+            VALUES(?,?,?,?,?) ON CONFLICT(meeting_id,member_id) DO NOTHING',$id,$viewer,$outcome,$again,$now);
+        if (!$this->query('SELECT 1 FROM tvs_board_feedback WHERE meeting_id=? AND member_id=? AND outcome=? AND again=?',
+            $id,$viewer,$outcome,$again)->fetchColumn()) throw new ApiError(409,'feedbackSaved');
+        return ['saved'=>true];
+    }
+
+    // Не используем карточку из ленты: опрос доступен уже после её исчезновения.
     // Гость, прежний анонимный отклик и скрытая встреча не дают доступа ни к одной операции.
     private function rendezvous(array $a,string $viewer,string $id):array {
         if (!$viewer) throw new ApiError(401,'profile');
@@ -36,7 +58,7 @@ trait Rendezvous {
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
         $op=$a['op'];
         $extra=match ($op) {
-            'rendezvous'=>[], 'arrival'=>['here'],
+            'rendezvous'=>[], 'arrival'=>['here'], 'feedback'=>['outcome','again'],
             default=>throw new ApiError(400,'fields')
         };
         $this->fields($a,['op','id','profileId',...$extra]);
@@ -54,6 +76,11 @@ trait Rendezvous {
         $now=time();
         $start=(int)$row['starts'];
         $end=$start+1800;
+        if ($op==='feedback') {
+            if ($now<$end||$now>=$end+86400) throw new ApiError(404,'missing');
+            $this->clearExpiredArrivals($now);
+            return $this->recordFeedback($a,$id,$viewer,$host,$now);
+        }
         // Блокировка закрывает и статус организатора, и общий знак.
         $blocks=$this->hasTable('tvs_contact_blocks');
         if ($now>=$end||($op==='arrival'&&$now<$start-900)) throw new ApiError(404,'missing');

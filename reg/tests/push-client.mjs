@@ -8,15 +8,14 @@ const version=createHash('sha256').update(JSON.stringify(pushConsent)).digest('h
 const web='.data/reg/web/';
 const js=readFileSync(web+readdirSync(web).find(n=>n.endsWith('.js')),'utf8');
 const php=readFileSync(web+'live.php','utf8');
-// Временная пауза касается всего клиента, включая вход по старой ссылке.
-// Проверяем выпуск, а не просто невидимость значка в CSS.
-assert.ok(!js.includes('notices-button'), 'В шапке появился колокольчик');
-assert.ok(!/["'](?:notices|readNotices)["']/.test(js), 'В клиенте остались запросы уведомлений');
+// Колокольчик работает без запроса внешней доставки.
+assert.ok(js.includes('notices-button')&&js.includes('Как прошла встреча?'));
 assert.ok(!js.includes('Notification.requestPermission')&&!js.includes(version));
 assert.ok(php.includes(version));
-assert.ok(php.includes("const MEETING_NOTIFICATIONS='off'==='on'"));
-assert.ok(php.includes('$deliveryAllowed=MEETING_NOTIFICATIONS&&'));
-assert.ok(php.includes('$contacts&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS)'));
+assert.ok(php.includes("const MEETING_NOTIFICATIONS='on'==='on'"));
+assert.ok(php.includes('const EXTERNAL_PUSH=false;'));
+assert.ok(php.includes('$deliveryAllowed=EXTERNAL_PUSH&&MEETING_NOTIFICATIONS&&'));
+assert.ok(php.includes('$contacts&&EXTERNAL_PUSH&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS)'));
 assert.ok(!js.includes('__PUSH_CONSENT__')&&!php.includes('__PUSH_CONSENT__'));
 assert.match(php,/const PUSH_CONSENT = '[a-f0-9]{64}'/);
 assert.ok(!php.includes("const CONTACTS='"+version+"'"));

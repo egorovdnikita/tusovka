@@ -83,9 +83,11 @@ denied(400,fn()=>$read($seen+300));
 $join($member,false);
 check(!$kinds($member));
 $join($member);
-// По истечении 30 минут не предлагаем опрос и не оставляем прежние события встречи.
+// При завершении остаётся только приглашение к опросу.
 $when(-1800);
-check(!$kinds($member)&&!$kinds($host)&&!$kinds($outsider));
+check($kinds($member)===['feedback']&&$kinds($host)===['feedback']&&!$kinds($outsider));
+$run($host,'feedback',['outcome'=>'met','again'=>true]);
+check(!$kinds($host)&&$kinds($member)===['feedback']);
 $when(-90000);
 check(!$kinds($host));
 $when(720);
@@ -101,4 +103,4 @@ if ($delivery) {
 check(WebPush::host('https://fcm.googleapis.com/fcm/send/fixture-only-subscription')==='fcm.googleapis.com');
 foreach (['http://example.com','https://example.com/endpoint','https://fcm.googleapis.com/other/fake-subscription',null] as $url)
     denied(400,fn()=>WebPush::host($url));
-echo "Уведомления, доступ после отказа, отмена, отсутствие опроса, отключённый push и разрешённые службы проверены\n";
+echo "Уведомления, доступ после отказа, отмена, личный опрос, отключённый push и разрешённые службы проверены\n";

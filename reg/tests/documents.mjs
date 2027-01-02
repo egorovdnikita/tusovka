@@ -41,20 +41,25 @@ assert.equal(signatureDocuments(edition27),edition28);
 assert.match(current,/Фото профиля необязательно/);
 const edition29=read('.data/reg/requisites-v29.html');
 assert.match(edition29,/Гости фото не видят/);
-assert.match(current,/Гости видят только фото организатора/);
+assert.match(current,/Гости фото не видят/);
 assert.doesNotMatch(current,/Загрузка и показ фото пользователей и обложек отключены/);
 assert.throws(()=>signatureDocuments(current),/исходную редакцию 27/);
 const edition30=read('.data/reg/requisites-v30.html');
 assert.match(edition30,/№ 30/);
-assert.match(current,/№ 31/);
+const edition31=read('.data/reg/requisites-v31.html');
+assert.match(edition31,/№ 31/);
+assert.match(current,/№ 32/);
+assert.doesNotMatch(current,/Разрешаю показ профиля в ленте|Гости видят только фото|Новые ответы не собираем|Уведомления о встречах отключены/);
+assert.match(current,/ответы на опрос/);
+assert.match(current,/Открытый показ фото на сайте отключён/);
 assert.doesNotMatch(current,/Разрешить показ и опубликовать|в окне «Организатор»/);
 for(const id of ['agreement','privacy','avatar']){
   const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
-  assert.match(section,/«Разрешаю показ профиля в ленте»/);
+  assert.match(section,/«Показать ник и эмодзи в ленте»/);
   assert.match(section,/«Организатор» и (?:нейтральный значок )?👤/);
 }
 assert.doesNotMatch(current,/Показать подпись всем|второй эмодзи служит статусом/);
-assert.match(current,/для встреч, опубликованных до редакции № 28/);
+assert.match(current,/даже для ранее созданных встреч/);
 assert.match(current,/«Скрыть подпись» и оставить встречу в ленте/);
 assert.match(current,/до скрытия подписи, изменения псевдонима или оформления либо удаления встречи/);
 assert.match(current,/Возврат прежних значений её не восстановит/);
@@ -88,7 +93,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition30.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition31.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -273,13 +278,14 @@ for(const id of ['age','agreement','privacy','complaints','removal']){
 const profileForm=read('reg/src/profile.jsx');
 assert.match(profileForm,/login&&<span className="login-age"><DocumentLink id="age">18\+/);
 assert.match(profileForm,/name="adult" required checked=\{adult\}/);
-assert.match(profileForm,/missingConsent=registration&&\(!adult\|\|!agreement\|\|!privacy\)/);
+assert.match(profileForm,/missingConsent=registration&&\(!adult\|\|!agreement\)/);
+assert.doesNotMatch(profileForm,/name="privacy"/);
 // Регистрация и действующий профиль используют одну и ту же группу обязательных отметок.
 assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v31-before-support.html');
+const oldLayout=read('.data/reg/requisites-v32-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
@@ -296,8 +302,8 @@ for(const id of ['agreement','contacts','avatar']){
 assert.doesNotMatch(launch,/ответе на опрос|желании встретиться вновь|Контакты, участие и отзывы/);
 assert.match(launch,/Ранее оставленные ответы.*Новые ответы не собираем/);
 const ui=['api.mjs','rendezvous.jsx','notifications.jsx','push-consent.mjs'].map(file=>read('reg/src/'+file)).join('\n');
-assert.doesNotMatch(ui,/MeetingFeedback|feedbackSaved|['"]feedback['"]|опросе|Встретились бы ещё раз/);
-assert.doesNotMatch(read('reg/rendezvous.css'),/meeting-feedback|feedback-again/);
+for(const label of ['MeetingFeedback','feedbackSaved','Как прошла встреча?','Встретились бы ещё раз?'])assert.ok(ui.includes(label));
+assert.match(read('reg/rendezvous.css'),/meeting-feedback|feedback-again/);
 assert.doesNotMatch(launch,/WhatsApp|Сайт не открывает мессенджер и не передаёт ему контакт/);
 assert.equal(launch.split('id="telegram-check"').length,2);
 for(const clause of [

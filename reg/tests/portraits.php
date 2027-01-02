@@ -45,8 +45,9 @@ $share=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','portraitStamp'=>$host
 denied(409,fn()=>$read($host,'save',['portraitStamp'=>$member['user']['portraitStamp']]+$share));
 $published=$read($host,'save',$share);
 $public=fn()=>$read([],'get',['id'=>$published['id']])['author'];
-check(isset($public()['portrait'])&&!isset($public()['portraitStamp'])&&!isset($public()['publicId']));
+check(!isset($public()['portrait'])&&!isset($public()['portraitStamp'])&&!isset($public()['publicId']));
 check(count($read([],'list'))===2);
+check(!str_contains(json_encode($read([],'list')),'portrait'));
 denied(409,fn()=>$read($member,'removeOwnPortrait',$profile($member)+['stamp'=>$share['portraitStamp']]));
 denied(409,fn()=>$read($member,'removeOwnPortrait',$profile($host)+['stamp'=>$share['portraitStamp']]));
 

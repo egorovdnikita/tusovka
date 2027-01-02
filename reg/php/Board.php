@@ -124,10 +124,7 @@ final class Board {
         if ($id!==null) $args[]=$id;
         $signature=$this->hasTable('tvs_board_signatures')?
             '(SELECT stamp FROM tvs_board_signatures WHERE meeting_id=m.id)':'NULL';
-        $photo=$this->hasTable('tvs_public_portraits')?
-            'EXISTS(SELECT 1 FROM tvs_public_portraits v JOIN tvs_portraits p ON p.stamp=v.stamp
-                WHERE v.meeting_id=m.id AND p.user_id=m.owner_id)':'0';
-        $rows=$this->query('SELECT '.$signature.' AS stamp,'.$photo.' AS show_photo,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
+        $rows=$this->query('SELECT '.$signature.' AS stamp,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
             '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             '.$participating.' AS participating,
@@ -153,7 +150,7 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             $visible=isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))
                 &&!self::publicIssue($author['name'],true);
-            if (($inside||($visible&&$r['show_photo']))&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
+            if ($inside&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
             if ($inside&&!$paused&&$this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
             if (!$inside) {
                 if ($visible&&!$paused) unset($author['publicId']);
@@ -263,10 +260,7 @@ final class Board {
             if (isset($a['portraitStamp'])) {
                 if (!is_string($a['portraitStamp'])||($this->accounts->portrait($owner,true)['portraitStamp']??null)!==$a['portraitStamp'])
                     throw new ApiError(409,'changed');
-                $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_public_portraits (
-                    meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_signatures(meeting_id) ON DELETE CASCADE,
-                    stamp TEXT NOT NULL REFERENCES tvs_portraits(stamp) ON DELETE CASCADE)');
-                $this->query('INSERT INTO tvs_public_portraits VALUES(?,?)',$id,$a['portraitStamp']);
+                // Старый клиент мог прислать метку. Публичного доступа она не даёт.
             }
         }
         $this->storeContactGrant($owner,$id,$grant,$now,$token);
@@ -396,7 +390,7 @@ final class Board {
             $receipt=$this->accounts->checkTelegramName($row['owner_id']);
         }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','removeOwnPortrait','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','removeOwnPortrait','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','feedback','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
         return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
@@ -469,7 +463,7 @@ final class Board {
         if ($op==='get') return $this->get($viewer,$id);
         if (in_array($op,['avatar','participantAvatar','cover'],true)) throw new ApiError(404,'missing');
         if (!$viewer) throw new ApiError(401,'profile');
-        if (in_array($op,['rendezvous','arrival'],true)) return $this->rendezvous($a,$viewer,$id);
+        if (in_array($op,['rendezvous','arrival','feedback'],true)) return $this->rendezvous($a,$viewer,$id);
         if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
         if ($op==='showContacts') return $this->showContacts($a,$viewer,$id,$token);
         if ($op==='blockContacts'||$op==='unblockContacts') return $this->blockContacts($a,$viewer,$id);

@@ -53,13 +53,13 @@ assert.ok(feeds.filter(feed=>feed.section==='Вузы').length>=8);
 assert.ok(feeds.filter(feed=>feed.section==='Колледжи').length>=25);
 const bundled=readFileSync('.data/reg/web/'+readdirSync('.data/reg/web').find(f=>f.endsWith('.js')),'utf8');
 // Встречей делятся по ссылке, в том числе при недоступном буфере обмена.
-for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Скрыть подпись','Разрешаю показ профиля в ленте','Эмодзи','Запросить новый код','Отказаться от участия']){
+for(const label of ['Скопировать ссылку','Скопируй ссылку','Ссылка скопирована','Пожаловаться','Прекратить показ','Скрыть подпись','Показать ник и эмодзи в ленте','Эмодзи','Запросить новый код','Отказаться от участия']){
   assert.ok(bundled.includes(label),label);
 }
 const composer=read('src/editor.jsx');
 assert.match(composer,/role="switch" className="contact-switch" name="organizer"/);
 assert.doesNotMatch(composer,/BottomSheet|<Checkbox|Разрешить показ и опубликовать/);
-assert.match(composer,/if\(needsApproval&&!approved\)return/);
+assert.doesNotMatch(composer,/needsApproval&&!approved|organizer-consent-label" required/);
 assert.doesNotMatch(bundled,/Добавить в сторис|Сторис вручную|Скачать картинку|Скачать PNG|Готовим приглашение|navigator\.canShare|navigator\.share\(/);
 assert.ok(feeds.every(feed=>!('mark' in feed)));
 assert.doesNotMatch(bundled,/place-mark|schoolMarks|reg\/marks/);

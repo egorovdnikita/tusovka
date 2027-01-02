@@ -27,16 +27,16 @@ function ScheduleField({type,label,value,onChange,...props}){
 
 function PublicSignature({person,checked,disabled,onChange}){
   return <label className="publish-alias">
-    <Avatar person={person}/>
+    <Avatar person={{...person,portrait:undefined}}/>
     <span className="signature-info">
       <span className="signature-heading">
-        <Author person={person}/>
+        <Author person={{...person,telegramVerified:false}}/>
         <span className="author-school">· {schoolById(person.school)?.name}</span>
       </span>
-      <span id="organizer-consent-label">Разрешаю показ профиля в ленте</span>
+      <span id="organizer-consent-label">Показать ник и эмодзи в ленте</span>
     </span>
     <input type="checkbox" role="switch" className="contact-switch" name="organizer"
-      aria-labelledby="organizer-consent-label" required checked={checked} disabled={disabled}
+      aria-labelledby="organizer-consent-label" checked={checked} disabled={disabled}
       onChange={event=>onChange(event.target.checked)}/>
   </label>;
 }
@@ -134,7 +134,6 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
       setError({emoji:'📍',message:'Оставь только ориентир без контактов и номеров помещений'});
       return;
     }
-    if(needsApproval&&!approved)return;
     create();
   }
   function onKeyDown(event){
@@ -158,7 +157,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
     setError(null);
     try {
       const details=meetingSubmission({title:title.trim(),date,time,place:placeName.trim()});
-      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()},contacts.payload);
+      await publish({...details,theme,point:address.point,...address.directions,landmark:landmark.trim()},contacts.payload,needsApproval&&approved);
     } catch(error) {
       if(error.code==='contactsChanged'||Object.hasOwn(telegramErrors,error.code))contacts.reset();
       if(error.code==='consent')contacts.revoke();
@@ -197,7 +196,7 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           onClick={()=>window.open('/#meeting-'+encodeURIComponent(conflict.id),'_blank','noopener,noreferrer')}>Открыть публикацию</Button>
         <Button fullWidth family="neutral" disabled={busy} onClick={discardConflict}>Отменить правки</Button>
       </div>}
-      {!conflict&&<Button className="primary-pill" type="submit" disabled={!canSubmit||!contacts.ready||(needsApproval&&!approved)||error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
+      {!conflict&&<Button className="primary-pill" type="submit" disabled={!canSubmit||!contacts.ready||error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
         {submitLabel}
       </Button>}
     </ActionBar>

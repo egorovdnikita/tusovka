@@ -128,27 +128,24 @@ $when(-1800);
 denied(404,fn()=>$run($member));
 denied(404,fn()=>$arrive($host));
 
-// Даже старый клиент с действующим сеансом не может отправить ответ после встречи.
-$oldRequest=static fn($who)=>$run($who,'feedback',['outcome'=>'met','again'=>true]);
-denied(400,fn()=>$oldRequest($host));
-denied(400,fn()=>$oldRequest($member));
-check(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_board_feedback'")->fetchColumn());
-
-// Имитируем базу до отключения опроса. Старые записи доступны только в своей выгрузке.
-$db->exec("CREATE TABLE tvs_board_feedback (
-    meeting_id TEXT NOT NULL REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
-    member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
-    outcome TEXT NOT NULL CHECK(outcome IN ('met','missed','noHost','absent')),
-    again INTEGER NOT NULL CHECK(again IN (0,1)), submitted INTEGER NOT NULL,
-    PRIMARY KEY(meeting_id,member_id)
-)");
-$submitted=time();
-$db->prepare('INSERT INTO tvs_board_feedback VALUES (?,?,?,?,?)')->execute([$id,$member['id'],'missed',0,$submitted]);
+// Опрос доступен сутки, только участникам и организатору.
+$answer=static fn($who,$outcome='missed',$again=false)=>$run($who,'feedback',compact('outcome','again'));
+$when(-1200);
+denied(404,fn()=>$answer($host));
+$when(-1800);
+denied(403,fn()=>$answer($outsider));
+denied(403,fn()=>$answer($other));
+denied(400,fn()=>$answer($host,'noHost'));
+denied(400,fn()=>$answer($member,'bad'));
+denied(400,fn()=>$answer($member,'met',1));
+check($answer($member)['saved']&&$answer($member)['saved']);
+denied(409,fn()=>$answer($member,'met',true));
+$submitted=(int)$db->query('SELECT submitted FROM tvs_board_feedback')->fetchColumn();
 $expected=[['meeting_id'=>$id,'outcome'=>'missed','again'=>0,'submitted'=>$submitted]];
 $export=static fn($who)=>$board->handle(['op'=>'export','profileId'=>$who['id']],$who['token'])['profile']['feedback'];
-denied(400,fn()=>$oldRequest($member));
-denied(400,fn()=>$oldRequest($host));
 check($export($member)===$expected&&$export($host)===[]&&$export($outsider)===[]);
+$when(-88200);
+denied(404,fn()=>$answer($host));
 
 // Проверяем локальный снимок без подключения к облаку.
 $copy=$dir.'/copy.sqlite';
@@ -168,4 +165,4 @@ check((int)$db->query('SELECT COUNT(*) FROM tvs_board_arrivals')->fetchColumn()=
 $db->prepare('DELETE FROM tvs_email_users WHERE id=?')->execute([$member['id']]);
 check((int)$db->query('SELECT COUNT(*) FROM tvs_board_feedback')->fetchColumn()===0);
 check($db->query('PRAGMA foreign_key_check')->fetch()===false);
-echo "Знак, присутствие, отзыв доступа, отключение опроса и сохранность прежних ответов проверены.\n";
+echo "Знак, присутствие, отзыв доступа, личный опрос и сохранность ответов проверены.\n";

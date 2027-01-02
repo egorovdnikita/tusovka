@@ -24,6 +24,7 @@ const messages={
   reportLimit:'Достигнут лимит жалоб за час',
   contactsChanged:'Контакты изменились. Проверь их ещё раз.',
   contactLimit:'Сегодня ты уже открыл контакты двух организаторов. Следующий доступ — с полуночи по Якутску.',
+  feedbackSaved:'Ответ уже сохранён.',
   pushPaused:'Уведомления на устройстве пока недоступны.',
   consent:'Условия изменились. Обнови страницу.',
   activeLimit:'Сначала откажись от одной из встреч.',
@@ -55,12 +56,10 @@ function watch(id,options){
     items:id?enrich(await call('get',{id},signal)):(await call('list',{},signal)).map(enrich)
   })});
 }
-// Сборщик исключает эти вызовы вместе с отключённым колокольчиком.
+// Внутренние события встреч без подписки на внешнюю доставку.
 export const noticeApi={
   notices:(profileId,signal)=>call('notices',{profileId},signal),
   readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
-  subscribe:(profileId,endpoint)=>call('subscribe',{profileId,endpoint,consent:'__PUSH_CONSENT__'}),
-  unsubscribe:(profileId,endpoint)=>call('unsubscribe',{profileId,endpoint})
 };
 export const api={
   board:true,moderation:false,
@@ -85,6 +84,7 @@ export const api={
   unblockContacts:(id,profileId,member)=>call('unblockContacts',{id,profileId,member}),
   revokeContacts:(id,profileId)=>call('revokeContacts',{id,profileId}),
   blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
+  feedback:(id,profileId,outcome,again)=>call('feedback',{id,profileId,outcome,again}),
   rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),
   arrival:(id,profileId,here)=>call('arrival',{id,profileId,here}),
   telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
@@ -115,7 +115,6 @@ export const api={
     }
     if(input.publicSignature===true&&author){
       data.publicSignature=true;
-      if(author.portraitStamp)data.portraitStamp=author.portraitStamp;
       data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
     }
     return enrich(await call('save',data));

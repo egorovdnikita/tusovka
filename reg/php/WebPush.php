@@ -182,7 +182,7 @@ final class WebPush {
             if (time()-$now>=48) break;
             $latest=(int)$r['sent'];
             foreach ($board->noticeList($r['member_id'],$now) as $notice)
-                if ($notice['at']>$now-900) $latest=max($latest,$notice['at']);
+                if ($notice['kind']!=='feedback'&&$notice['at']>$now-900) $latest=max($latest,$notice['at']);
             // Новый nonce отличает повторную подписку на тот же адрес в ту же секунду.
             $where=' WHERE session_id=? AND tag=? AND sent=? AND endpoint=? AND member_id=? AND consent=?';
             $bind=[$r['session_id'],$r['tag'],$r['sent'],$r['endpoint'],$r['member_id'],Accounts::PUSH_CONSENT];
