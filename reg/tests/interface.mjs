@@ -57,6 +57,10 @@ for(const label of ['Скопировать ссылку','Скопируй сс
   assert.ok(bundled.includes(label),label);
 }
 const composer=read('src/editor.jsx');
+// Владелец видит свой аватар целиком. Состав открытой подписи проверяется отдельно в portraits.php.
+const signatureRow=composer.slice(composer.indexOf('function PublicSignature('),composer.indexOf('function formWarning('));
+assert.match(signatureRow,/<Avatar person=\{person\}\/>/);
+assert.match(composer,/<PublicSignature person=\{user\}/);
 assert.match(composer,/role="switch" className="contact-switch" name="organizer"/);
 assert.doesNotMatch(composer,/BottomSheet|<Checkbox|Разрешить показ и опубликовать/);
 assert.doesNotMatch(composer,/needsApproval&&!approved|organizer-consent-label" required/);

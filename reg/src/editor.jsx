@@ -27,7 +27,7 @@ function ScheduleField({type,label,value,onChange,...props}){
 
 function PublicSignature({person,checked,disabled,onChange}){
   return <label className="publish-alias">
-    <Avatar person={{...person,portrait:undefined}}/>
+    <Avatar person={person}/>
     <span className="signature-info">
       <span className="signature-heading">
         <Author person={{...person,telegramVerified:false}}/>
