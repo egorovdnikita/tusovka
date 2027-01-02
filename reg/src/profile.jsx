@@ -3,6 +3,8 @@ import {createElement,Fragment,useEffect,useLayoutEffect,useRef,useState} from '
 import {guestEmoji} from './identity.js';
 import {Glyph,Avatar,Author} from './person.jsx';
 import {Checkbox,CodeInput,ResendButton} from './verification.jsx';
+import {useContactFields} from './phone.jsx';
+import {telegramErrors} from './contact-fields.mjs';
 import {normalizeEmail,maskEmail,supportedEmail,logoutNotice,remainingTime,profileNeedsCode} from './email-address.js';
 import {api} from './api.mjs';
 import {enabled} from './email.jsx';
@@ -72,7 +74,7 @@ export function AdultAccess({account}){
         await api.confirmAge(account.user.id,{adult,
           agreement:account.contactsEnabled?'__CONTACTS_AGREEMENT__':'__AGREEMENT_VERSION__',
           privacy:account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__'});
-        await account.refreshAccount();
+        await account.refreshContacts();
       }
     }catch(e){
       const specific=['consent','account','profile','adultRequired','slowDown','safetyPause'].includes(e.code);
@@ -129,11 +131,22 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const confirm=step==='code'||step==='editCode';
   const [name,setName]=useState(initial?.name||''),[emoji,setEmoji]=useState(()=>initial?.emoji||(registration?guestEmoji():''));
   const [avatarColor,setColor]=useState(initial?.avatarColor||'');
-  const [statusEmoji,setStatus]=useState(initial?.statusEmoji||'⚡');
+  const [removed,setRemoved]=useState(false);
   const [busy,setBusy]=useState(false);
   const [portrait,setPortrait]=useState(original?.portrait||'');
   const [reading,setReading]=useState(false);
-  const portraitChanged=portrait!==(original?.portrait||'');
+  const portraitChanged=portrait!==(removed?'':original?.portrait||'');
+  async function removePhoto(){
+    setPortrait('');
+    if(!original?.portraitStamp||removed)return;
+    setReading(true);
+    try{
+      await api.removeOwnPortrait(original.id,original.portraitStamp);
+      setRemoved(true);
+      await account.refresh(true);
+    }catch(error){setPortrait(portrait);throw error;}
+    finally{setReading(false);}
+  }
   const locked=busy||reading;
   const [enteredAddress,setAddress]=useState('');
   const address=initial&&account.ownerEmail||enteredAddress;
@@ -141,21 +154,22 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const restoreAddress=!!initial&&!account.ownerEmail&&!!address.trim();
   const email=normalizeEmail(address);
   const [adult,setAdult]=useState(false),[agreement,setAgreement]=useState(false),[privacy,setPrivacy]=useState(false);
-  function clearConsent(){setAdult(false);setAgreement(false);setPrivacy(false);}
+  function clearConsent(){setAdult(false);setAgreement(false);setPrivacy(false);contacts.revoke();}
   const [challenge,setChallenge]=useState(null),[code,setCode]=useState('');
   const [until,setUntil]=useState(0),[seconds,tick]=useState(0);
   const [notice,setNotice]=useState(null),input=useRef();
-  const active=useRef(0),running=useRef(false),redirectNotice=useRef();
+  const active=useRef(0),running=useRef(false),redirectNotice=useRef(),editingContacts=useRef(false);
   const [school,setSchool]=useState(initial?.school||'');
   const choice=schoolById(school);
-  const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||'')||statusEmoji!==(original.statusEmoji||'⚡'));
-  const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit||portraitChanged);
+  const contacts=useContactFields(account,{visible:!!initial,disabled:locked,onChange:()=>setNotice(null)});
+  const appearanceEdit=!!initial&&(avatarColor!==(original.avatarColor||''));
+  const changingIdentity=profileNeedsCode(original,name,emoji,school,appearanceEdit||portraitChanged)||!!initial&&contacts.changed;
   const incomplete=!login&&!confirm&&(!choice||!name.trim()||!!initial&&!changingIdentity&&!restoreAddress);
   const needsCode=login||changingIdentity;
   const targetStep=original?'editCode':'code';
   const scope=original?{editProfileId:original.id}:{};
   const waiting=needsCode&&seconds>0&&!challenge;
-  const missingConsent=registration&&(!adult||!agreement||!privacy);
+  const missingConsent=registration&&(!adult||!agreement||!privacy)||!contacts.ready;
   useEffect(()=>{
     if(!challenge?.expiresAt)return;
     const expire=()=>{
@@ -182,6 +196,14 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
     const timer=setInterval(update,500);
     return ()=>clearInterval(timer);
   },[until]);
+  useLayoutEffect(()=>{
+    // При смене привязки или истечении проверки не сохраняем профиль с пропущенным Telegram.
+    if(step==='editCode'&&!busy&&editingContacts.current&&(!contacts.changed||contacts.expired)){
+      redirectNotice.current=contacts.expired?{message:telegramErrors.telegramExpired,reason:'telegramExpired'}:
+        {message:'Контакты изменились. Проверь их ещё раз',reason:'contactsChanged'};
+      setStep('account');
+    }
+  },[step,busy,contacts.changed,contacts.expired]);
   async function run(fn){
     if(busy||running.current)return;
     running.current=true;
@@ -196,10 +218,9 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
         if(error.status===410||error.reason==='cookie'||error.reason==='delivery')setChallenge(null);
         else input.current?.focus({preventScroll:true});
       }
-      if(error.reason==='consent'){
-        clearConsent();
-      }
-      if((step==='code'&&error.reason==='delivery')||(confirm&&['consent','name','emoji','school','changed','address','emailDomain'].includes(error.reason))||error.status===401){
+      if(error.reason==='consent')clearConsent();
+      if(error.reason==='contactsChanged'||Object.hasOwn(telegramErrors,error.reason))contacts.reset();
+      if((step==='code'&&error.reason==='delivery')||(confirm&&['consent','name','emoji','school','changed','address','emailDomain','contactsChanged',...Object.keys(telegramErrors)].includes(error.reason))||error.status===401){
         redirectNotice.current={message:error.message,reason:error.status===401?'session':error.reason};
         setStep(original&&error.status!==401?'account':'email');
       }
@@ -219,6 +240,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
     e.preventDefault();
     if(locked||incomplete||missingConsent||!enabled||(!confirm&&waiting))return;
     if(!confirm&&needsCode){
+      editingContacts.current=contacts.changed;
       if(challenge&&seconds&&challenge.email===email){
         setCode('');setNotice(null);setStep(targetStep);
         return;
@@ -242,9 +264,9 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
         if(!current())return;
         return finish('Почта сохранена');
       }
-      const details={name:name.trim(),emoji,avatarColor,statusEmoji,school};
+      const details={name:name.trim(),emoji,avatarColor,statusEmoji:original?.statusEmoji||emoji,school,...contacts.payload};
       const privacy=account.contactsEnabled?'__CONTACTS_PRIVACY__':'__PRIVACY_VERSION__';
-      if(portraitChanged)Object.assign(details,{portrait,portraitStamp:original?.portraitStamp||'',portraitPolicy:privacy});
+      if(portraitChanged)Object.assign(details,{portrait,portraitStamp:removed?'':original?.portraitStamp||'',portraitPolicy:privacy});
       if(registration){
         if(!account.pendingId)throw Object.assign(Error('Войди заново'),{status:401});
         details.pendingId=account.pendingId;
@@ -318,7 +340,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
   const label=waiting?'Повторить через '+remainingTime(seconds):initial?(restoreAddress&&!changingIdentity?'Сохранить':'Продолжить'):'Создать профиль';
   return <form className="profile-form" noValidate onSubmit={submit}>
     <div className="profile-fields form-scroll" data-expanded={registration}>
-      <AvatarEditor busy={locked} {...{portrait,setPortrait,setReading,emoji,setEmoji,avatarColor,setColor,statusEmoji,setStatus}}/>
+      <AvatarEditor busy={locked} {...{portrait,setPortrait,setReading,emoji,setEmoji,avatarColor,setColor,removePhoto}}/>
       <FloatingField name="nickname" label="Ваш псевдоним" example="Например, Алина К."
         autoComplete="nickname" maxLength={40} required disabled={locked} value={name}
         aria-invalid={notice?.reason==='name'||undefined} onChange={e=>{
@@ -332,6 +354,7 @@ export function ProfileForm({initial,finish,account,setStep,step,dismiss}){
         required={needsCode} maxLength={254} disabled={locked} value={displayAddress} onChange={e=>{
           setAddress(e.target.value);setNotice(null);setChallenge(null);setUntil(0);tick(0);
         }}/>}
+      {contacts.fields}
     </div>
     <ActionBar className="form-actions">
         {warning}
@@ -410,6 +433,7 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
         {user&&<div className="profile-identity">
           {identity&&<span>{identity}</span>}
           {!account.ownerEmail&&<button type="button" onClick={()=>setStep('account')}>Указать почту профиля</button>}
+          {user.telegramVerified===true&&account.contacts?.telegram&&<span>@{account.contacts.telegram}</span>}
         </div>}
         {enabled&&!account.checking&&!account.error&&<Button className="profile-edit" family="neutral" size="xs"
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>

@@ -1,5 +1,6 @@
 import {FluentEmoji} from './fluent-emoji.jsx';
 import {Avatar, Author, CheckMark} from './person.jsx';
+import {schoolById} from './communities.mjs';
 import {meetingAuthor} from './identity.js';
 import {createElement, Fragment, createContext, useContext, useState, useRef, useLayoutEffect} from '../vendor/ui.js';
 import {timing, interestStats} from '../src/experience.mjs';
@@ -17,12 +18,13 @@ export function CardFace({item,top,own=false,viewer}){
   const {liked:joined,count}=interestStats(item,useContext(LikesContext));
   // В профиле над карточкой уже указано «Я иду». Здесь нужна общая статистика.
   const liked=!own&&joined;
-  const author=meetingAuthor(item,viewer);
+  const author=meetingAuthor(item,viewer),school=schoolById(item.community);
   return <>
       {!own&&<Avatar person={author}/>}
       <div className="event-content">
         <div className="event-top">
           {!own&&<Author person={author}/>}
+          {!own&&school&&<span className="author-school">· {school.name}</span>}
           <span className="attendance" data-liked={liked||undefined}>
             {liked?'Я бы пошёл':count?'Хотят пойти':'Пока никого'}
             {count>0&&<><CheckMark variant="attendance"/>{count}</>}

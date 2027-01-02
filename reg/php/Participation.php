@@ -178,7 +178,8 @@ trait Participation {
         $person=['publicId'=>'row-'.$row['position'],'name'=>$row['name'],
             'emoji'=>$row['emoji'],'mine'=>$row['id']===$viewer];
         // В прежних редакциях политики учебное заведение не входило в список.
-        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V28_PRIVACY__','__V27_PRIVACY__','__V26_PRIVACY__'],true)) $person['school']=$row['school'];
+        if (!empty($row['school'])&&in_array($row['privacy_version'],[$this->accounts->privacyVersion(),'__V29_PRIVACY__','__V28_PRIVACY__','__V27_PRIVACY__','__V26_PRIVACY__'],true)) $person['school']=$row['school'];
+        if ($this->accounts->telegramVerified($row['id'])) $person['telegramVerified']=true;
         $person+=$this->accounts->appearance($row['id']);
         if (!$this->safetyPause()) $person+=$this->accounts->portrait($row['id']);
         return $person;
@@ -200,6 +201,7 @@ trait Participation {
         $out['anonymous']-=(int)$this->query('SELECT COUNT(*) FROM tvs_board_participants WHERE meeting_id=?',
             $meeting)->fetchColumn();
         $manage=$item['mine']&&$this->accounts->contactsEnabled;
+        // До первой блокировки или привязки Telegram таблица может отсутствовать.
         $withBlocks=$manage&&$this->hasTable('tvs_contact_blocks');
         $blocked=$withBlocks?',(SELECT b.blocked FROM tvs_contact_blocks b WHERE b.owner_id=? AND b.member_id=p.member_id) AS blocked':'';
         $out['participantPhotos']=true;
@@ -241,6 +243,11 @@ trait Participation {
         foreach ($this->get($viewer) as $item) {
             if (($item['author']['publicId']??null)!==$key) continue;
             $person=$item['author'];
+            // Отметка за разовое подтверждение относится только к карточке встречи.
+            if (isset($person['telegramVerified'])) {
+                $owner=$this->query('SELECT owner_id FROM tvs_board_meetings WHERE id=?',$item['id'])->fetchColumn();
+                if (!$owner||!$this->accounts->telegramVerified($owner)) unset($person['telegramVerified']);
+            }
             return $person+['mine'=>$item['mine']];
         }
         throw new ApiError(404,'missing');

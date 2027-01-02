@@ -9,7 +9,7 @@ final class ApiError extends RuntimeException {
 }
 
 final class Accounts {
-    use AdultAccess, RequestLimits, ProfileAppearance, Portraits;
+    use AdultAccess, RequestLimits, ProfileAppearance, Portraits, PhoneBinding, TelegramBinding;
     // При изменении списка сбрасываем только одноразовые коды и незавершённую регистрацию.
     // Основные сессии и контрольные значения адресов сохраняют прежний формат.
     private const MAIL_DOMAINS = __MAIL_DOMAINS__;
@@ -22,37 +22,14 @@ final class Accounts {
     public const AVATAR = '__AVATAR_VERSION__';
     public const PUSH_CONSENT = '__PUSH_CONSENT__';
 
-    // Имя флага сохранено для совместимости. Он означает готовность текущей редакции документов.
-    public const CONTACTS='__CONTACTS_VERSION__';
-    public function agreementVersion():string {
-        return $this->contactsEnabled?'__CONTACTS_AGREEMENT__':self::AGREEMENT;
-    }
-    public function privacyVersion():string {
-        return $this->contactsEnabled?'__CONTACTS_PRIVACY__':self::PRIVACY;
-    }
-    private function withContacts(array $result):array {
-        if ($this->contactsEnabled) $result['contactsEnabled']=true;
-        return $result;
-    }
-    public function prepareContactBlocks():void {
-        $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_contact_blocks (
-            owner_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
-            member_id TEXT NOT NULL REFERENCES tvs_email_users(id) ON DELETE CASCADE,
-            blocked INTEGER NOT NULL, PRIMARY KEY(owner_id,member_id))');
-    }
-    // Идентификатор годится только для конкретной строки в списке одной встречи.
-    public function contactBlockId(string $meeting,string $member,int $position,int $blocked=0):string {
-        return $position.'.'.$this->digest('block:'.$meeting.':'.$position.($blocked?':restore:'.$blocked:''),$member);
-    }
-
     // На хостинге реквизиты подставлены в отдельный файл вне пакета GitHub.
     public static function documentsMatch(string $html,bool $contacts=false,bool $previous=false): bool {
         if (!preg_match('~<dt>Самозанятый</dt><dd>([^<]+)</dd>~u',$html,$person) ||
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V28_AGREEMENT__','privacy'=>'__V28_PRIVACY__','contacts'=>'__V28_CONTACTS__'];
-        $versions['avatar']=$contacts?($previous?'__V28_AVATAR__':self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V29_AGREEMENT__','privacy'=>'__V29_PRIVACY__','contacts'=>'__V29_CONTACTS__'];
+        $versions['avatar']=$contacts?($previous?'__V29_AVATAR__':self::AVATAR):'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);
@@ -72,7 +49,7 @@ final class Accounts {
 
     public function __construct(
         private PDO $db, private string $pepper, private int $limit, private Closure $send, private string $operator='',
-        public readonly bool $contactsEnabled=false
+        public readonly bool $contactsEnabled=false,private ?TelegramBot $bot=null
     ) {
         if (strlen($pepper) < 32 || $limit < 1) throw new RuntimeException();
     }
@@ -98,20 +75,29 @@ final class Accounts {
         if ($audit&&(int)$this->db->query('PRAGMA temp_store')->fetchColumn()!==2)
             $this->db->exec('PRAGMA temp_store=MEMORY');
         $this->db->exec($write?'BEGIN IMMEDIATE':'BEGIN');
+        $this->telegramReceipt=null;
         try {
             if ($audit) DeletionLog::begin($this->db);
             $result = $action();
             if ($audit) DeletionLog::finish($this->db,$this->pepper,$clock??time(),$operation);
             $this->db->exec('COMMIT');
+            $receipt=$this->telegramReceipt;
         } catch (Throwable $e) {
             $this->db->exec('ROLLBACK');
             throw $e;
+        } finally {
+            $this->telegramReceipt=null;
+        }
+        if ($receipt!==null) {
+            try { $this->bot->connected(...$receipt); }
+            catch (Throwable) { /* Сохранение завершено. Сбой бота не требует повтора операции. */ }
         }
         return $result;
     }
 
     public function cleanup(?int $now=null): void {
         $now??=time();
+        $this->cleanContacts($now);
         $this->query('DELETE FROM tvs_email_sends WHERE sent <= ?', $now-86400);
         foreach (['tvs_email_sessions','tvs_email_challenges'] as $table)
             $this->query("DELETE FROM $table WHERE expires <= ?", $now);
@@ -274,6 +260,7 @@ final class Accounts {
         if (!$user) return null;
         $age=$this->ageState($user['id']);
         if ($age!=='confirmed') $user['ageStatus']=$age;
+        if ($this->telegramVerified($user['id'])) $user['telegramVerified']=true;
         $user['school']=null;
         if ($this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tvs_profile_schools'")->fetchColumn()) {
             $school=$this->query('SELECT school FROM tvs_profile_schools WHERE user_id=?',$user['id'])->fetchColumn();
@@ -305,6 +292,7 @@ final class Accounts {
         $this->recordAge($id,$data);
         $this->saveAppearance($id,$data);
         $this->savePortrait($id,$data);
+        $this->changeProfileContacts($id,$data);
         return $this->user($emailHash);
     }
 
@@ -318,12 +306,15 @@ final class Accounts {
         // В новом сценарии код не создаёт профиль. Прежний клиент ещё может
         // отправить имя с подтверждениями одним запросом без rememberEmail.
         $remember=array_key_exists('rememberEmail',$data);
-        if ($remember) {
+        if (array_key_exists('approveTelegramSave',$data)) {
+            if (!$editing||$data['approveTelegramSave']!==true||array_diff(array_keys($data),
+                ['id','code','editProfileId','approveTelegramSave','telegramProof','contactConsent'])) throw new ApiError(400,'format');
+        } elseif ($remember) {
             if (array_diff(array_keys($data),['id','code','rememberEmail'])) throw new ApiError(400,'format');
         } else {
             $fields=['id','code','name','emoji','school','avatarColor','statusEmoji'];
             if ($editing) array_push($fields,'portrait','portraitStamp','portraitPolicy');
-            if (array_diff(array_keys($data),$fields,$editing?['editProfileId']:['agreement','privacy','adult'])) throw new ApiError(400,'format');
+            if (array_diff(array_keys($data),$fields,self::CONTACT_FIELDS,$editing?['editProfileId']:['agreement','privacy','adult'])) throw new ApiError(400,'format');
         }
         if (!$editing && ($data['name'] ?? '')!=='') $this->details($data);
         $result = $this->atomic(function () use ($id,$code,$data,$previous,$editing,$remember) {
@@ -343,6 +334,7 @@ final class Accounts {
             $address=$remember?self::address($data['rememberEmail']):null;
             if ($remember&&!hash_equals($row['email_hash'],$this->digest('email',$address))) throw new ApiError(400,'address');
             $this->query('DELETE FROM tvs_email_challenges WHERE id=?',$id);
+            if (isset($data['approveTelegramSave'])) return $this->approveTelegramSave($previous,$data);
             $user = $this->user($row['email_hash']);
             if ($editing) return $this->updateProfile($previous,$row['email_hash'],$user,$data);
             $created = !$user && ($data['name'] ?? '')!=='';
@@ -428,7 +420,7 @@ final class Accounts {
     }
 
     public function profile(string $token,array $data,mixed $ownerCookie=null): array {
-        if (array_diff(array_keys($data),['id','pendingId','name','emoji','school','adult','agreement','privacy','avatarColor','statusEmoji','portrait','portraitStamp','portraitPolicy'])) throw new ApiError(400,'format');
+        if (array_diff(array_keys($data),self::CONTACT_FIELDS,['id','pendingId','name','emoji','school','adult','agreement','privacy','avatarColor','statusEmoji','portrait','portraitStamp','portraitPolicy'])) throw new ApiError(400,'format');
         return $this->atomic(function () use ($token,$data,$ownerCookie) {
             $row = $this->session($token);
             if (!$row) throw new ApiError(401,'expired');
@@ -451,6 +443,7 @@ final class Accounts {
         $this->saveSchool($user['id'],$data);
         $this->saveAppearance($user['id'],$data);
         $this->savePortrait($user['id'],$data);
+        $this->changeProfileContacts($user['id'],$data,$token);
         $this->query('UPDATE tvs_email_users SET name=?, emoji=? WHERE email_hash=?',$name,$emoji,$hash);
         $updated=$this->current($token);
         // Сравниваем сохранённые значения, включая нормализацию статуса старых клиентов.

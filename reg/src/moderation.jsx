@@ -167,7 +167,7 @@ function Cases({user}){
         </button>)}
       <button type="button" disabled={saving} onClick={reload}>Обновить</button>
     </div>
-    {result?.security?.paused&&<strong className="case-error" role="status">Публичные подписи и закрытые детали встреч временно скрыты</strong>}
+    {result?.security?.paused&&<strong className="case-error" role="status">Выдача контактов приостановлена на всём сайте</strong>}
     {!safety&&result?.security&&(result.security.signals>0||result.security.open>0)&&
       <Button family="neutral" size="s" disabled={saving} onClick={()=>change('incidents')}>
         Инциденты · {result.security.open}　Сигналы · {result.security.signals}

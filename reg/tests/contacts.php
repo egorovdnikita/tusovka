@@ -77,8 +77,8 @@ check($save($host,4,['landmark'=>'У сцены'])['draftConflict']);
 foreach (['@example','+1 202 555 0123','sample@example.com','t.me/example','код домофона 123'] as $bad)
     denied(422,fn()=>$save($host,5,['landmark'=>$bad]));
 denied(400,fn()=>$save($host,5,['landmark'=>str_repeat('а',101)]));
-denied(400,fn()=>$save($host,5,['contactTelegram'=>'test_user']));
-foreach (['telegramStart','telegramStatus','telegramCheck','telegramDelivery','telegramCancel','showContacts','revokeContacts','contacts'] as $op)
+denied(422,fn()=>$save($host,5,['contactTelegram'=>'test_user']));
+foreach (['telegramStart','telegramStatus','telegramCheck','telegramDelivery','telegramCancel','showContacts','contacts'] as $op)
     denied(404,fn()=>$board->handle(['op'=>$op,'id'=>$private['id']],$host['token']));
 absent($accounts->ownerSession($host['token'],[],null));
 

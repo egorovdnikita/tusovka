@@ -1,4 +1,4 @@
-import {createElement, useLayoutEffect, useState, useRef} from '../vendor/ui.js';
+import {createElement, Fragment, useLayoutEffect, useState, useRef} from '../vendor/ui.js';
 import {compact} from './ui.jsx';
 import {Avatar,Glyph,palette,avatarStyle} from './person.jsx';
 import {Button} from './product.jsx';
@@ -11,8 +11,8 @@ const automaticSwatch={
   '--dark-swatches':palette.map(entry=>entry[3]).join(',')
 };
 
-function EmojiSheet({emoji,select,close,status}){
-  const title=status?'Выбрать статус':'Выбрать эмодзи';
+function EmojiSheet({emoji,select,close}){
+  const title='Выбрать эмодзи';
   const [value,setValue]=useState('');
   const custom=value.trim();
   const [group,setGroup]=useState(()=>emojiGroups.find(section=>section.variants.some(row=>row.includes(emoji)))||emojiGroups[0]);
@@ -38,7 +38,7 @@ function EmojiSheet({emoji,select,close,status}){
   const invalid=!!custom&&!validEmoji(custom);
   return <BottomSheet label={title} centered={!compact.matches} close={close}>{hide=>
     <section className="emoji-picker">
-      <div className="emoji-illustration" aria-hidden="true">{status?emoji:'😊'}</div>
+      <div className="emoji-illustration" aria-hidden="true">{emoji}</div>
       <h2 id="emoji-title" aria-live="polite">{invalid?'Выбери один эмодзи':title}</h2>
       <div className="emoji-input" data-error={invalid}>
         <input aria-label="Свой эмодзи" aria-invalid={invalid} aria-describedby="emoji-title" autoComplete="off" placeholder="Вставьте свой эмодзи" value={value}
@@ -68,7 +68,7 @@ function EmojiSheet({emoji,select,close,status}){
   }</BottomSheet>;
 }
 
-export function AvatarEditor({portrait,setPortrait,setReading,emoji,setEmoji,busy,avatarColor,setColor,statusEmoji,setStatus}){
+export function AvatarEditor({portrait,setPortrait,setReading,emoji,setEmoji,busy,avatarColor,setColor,removePhoto}){
   const input=useRef();
   const [error,setError]=useState('');
   async function choosePhoto(event){
@@ -116,22 +116,20 @@ export function AvatarEditor({portrait,setPortrait,setReading,emoji,setEmoji,bus
   return <div className="avatar-editor">
     <div className="avatar-controls">
       <button type="button" className="emoji-trigger" ref={trigger} aria-label={portrait?'Изменить фото':'Выбрать эмодзи. Сейчас '+emoji}
-        aria-haspopup="dialog" aria-expanded={open==='face'} disabled={busy} onClick={portrait?()=>input.current.click():show}>
+        aria-haspopup={portrait?undefined:"dialog"} aria-expanded={portrait?undefined:open==='face'} disabled={busy} onClick={portrait?()=>input.current.click():show}>
         <Avatar person={{emoji,avatarColor,portrait}} large/>
       </button>
-      <button type="button" className="avatar-status" disabled={busy} aria-label={'Выбрать статус. Сейчас '+statusEmoji}
-        aria-haspopup="dialog" aria-expanded={open==='status'} onClick={event=>{
-          opener.current=event.currentTarget;setOpen('status');
-        }}>{statusEmoji}<Glyph name="alt-arrow-down" size={24}/></button>
+      {portrait&&<button type="button" className="portrait-remove" aria-label="Удалить фото" disabled={busy}
+        onClick={async()=>{
+          setError('');
+          try{await removePhoto();trigger.current?.focus({preventScroll:true});}
+          catch{setError('Не удалось удалить фото. Попробуй ещё раз');}
+        }}><Glyph name="close" size={20}/></button>}
     </div>
-    <div className="portrait-actions">
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden disabled={busy} onChange={choosePhoto}/>
-      <Button family="neutral" size="xs" disabled={busy} onClick={()=>input.current.click()}>{portrait?'Изменить фото':'Добавить фото'}</Button>
-      {portrait&&<Button family="danger" appearance="ghost" size="xs" disabled={busy} onClick={()=>{setPortrait('');setError('');}}>Удалить фото</Button>}
-    </div>
+    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden disabled={busy} onChange={choosePhoto}/>
+    {!portrait&&<Button family="neutral" size="xs" disabled={busy} onClick={()=>input.current.click()}>Добавить фото</Button>}
     {error&&<small role="alert">{error}</small>}
-    <small className="portrait-note">Фото увидят организатор и участники твоих встреч, а также модератор.</small>
-    <div className="avatar-caption">{portrait?'Эмодзи для ленты':'Аватар'}</div>
+    <div className="avatar-caption">Эмодзи</div>
     <div className="face-strip">
       <div className="face-options" role="group" aria-label="Быстрый выбор эмодзи" ref={strip}>
       {options.map(face=><button key={face} type="button" disabled={busy} aria-pressed={emoji===face}
@@ -140,12 +138,13 @@ export function AvatarEditor({portrait,setPortrait,setReading,emoji,setEmoji,bus
       <button className="more-emoji" type="button" disabled={busy} aria-label="Все эмодзи" title="Все эмодзи" aria-expanded={open==='face'} aria-haspopup="dialog"
         onClick={show}><Glyph name="menu-dots" size={24}/></button>
     </div>
-    <div className="avatar-caption">Цвет фона<span>{palette.find(([id])=>id===avatarColor)?.[1]||'Авто'}</span></div>
+    {!portrait&&<Fragment><div className="avatar-caption">Цвет фона<span>{palette.find(([id])=>id===avatarColor)?.[1]||'Авто'}</span></div>
     <div className="avatar-palette" role="group" aria-label="Цвет фона">
       {[['','Авто'],...palette].map(([id,label])=><button key={id} type="button" aria-label={label} title={label}
         disabled={busy} aria-pressed={avatarColor===id} style={id?avatarStyle(id,emoji):automaticSwatch}
         onClick={()=>setColor(id)}>{avatarColor===id?<Glyph name="check"/>:null}</button>)}
     </div>
-    {open&&<EmojiSheet status={open==='status'} emoji={open==='status'?statusEmoji:emoji} select={open==='status'?setStatus:setEmoji} close={()=>setOpen(false)}/>}
+    </Fragment>}
+    {open&&<EmojiSheet emoji={emoji} select={setEmoji} close={()=>setOpen(false)}/>}
   </div>;
 }

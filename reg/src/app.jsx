@@ -435,7 +435,7 @@ function MeetingApp({account,intent}) {
       if(viewer.current===owner)throw error;
     }finally{for(const id of ids)mutations.current.delete(id);}
   }
-  async function publish(data,showSignature=false) {
+  async function publish(data,contacts) {
     if(account.error)throw Error(account.error);
     if(account.checking)throw Error('Проверяем вход. Повторите через несколько секунд.');
     const draft=publicationDraft({...data,community:schoolById(account.user?.school)?.id||'all',district:null},seed?.draftId);
@@ -449,7 +449,7 @@ function MeetingApp({account,intent}) {
     }
     if(!stored)notify('Черновик до перезагрузки',3000,'📝');
     if(schoolById(account.user?.school)){
-      try{return await sendDraft(draft,account.user,showSignature);}
+      try{return await sendDraft(draft,account.user,contacts);}
       catch(error){
         if(error.status!==401&&error.status!==409)throw error;
         await account.refresh();
@@ -484,14 +484,14 @@ function MeetingApp({account,intent}) {
     }
     if(warning)notify(warning);
   }
-  async function sendDraft(draft,user,showSignature){
+  async function sendDraft(draft,user,contacts){
     if(sending.current)return;
     sending.current=true;
     try{
       const {draftId,...data}=draft;
-      const ticket={profileId:user.id,draftId};
+      const ticket={profileId:user.id,draftId,contacts};
       if(location.hash!=='#create')return;
-      const signature=showSignature===true?{publicSignature:true,author:publicationAuthor(user)}:{};
+      const signature={publicSignature:true,author:publicationAuthor(user)};
       await saveMeeting({...data,...publicationFeed(user),...signature},ticket);
       if(viewer.current!==user.id)return;
       forgetPublication(user.id);
@@ -513,6 +513,7 @@ function MeetingApp({account,intent}) {
       reload();
       throw Object.assign(Error('Уже опубликована другая версия встречи. Правки остались в черновике.'),{conflict:item});
     }
+    if(ticket.contacts?.saveTelegram)account.refreshContacts();
     accept(item,started);
     if(item.listed){
       const destination=feeds.find(feed=>feed.id===item.community);
@@ -585,7 +586,7 @@ function MeetingApp({account,intent}) {
       {!(onboarding&&step==='age')&&<PageHeader backLabel="Назад" back={close} title={personal?profileTitle:active?null:panelTitle}>
         {personal&&step==='view'&&<ProfileMenu key={owner+':'+account.expires} ownerEmail={account.ownerEmail} onLogout={account.user?logoutProfile:undefined}/>}
         {!personal&&active&&<OrganizerBadge key={active.id} person={author} school={schoolById(active.community)} mobile={mobile}/>}
-        {!personal&&!finished&&active?.listed&&<MeetingMenu onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
+        {!personal&&!finished&&active?.listed&&<MeetingMenu account={account} reload={reload} onLogin={owner?undefined:()=>go('#mine')} onStop={owner&&active.mine?()=>onStop(active):undefined}
           onHideSignature={owner&&active.mine&&active.signatureVisible===true?()=>onStop(active,true):undefined}
           notify={notify} key={active.id+':'+owner} item={active} report={report} mobile={mobile} user={account.user} {...{like,now}}/>}
       </PageHeader>}

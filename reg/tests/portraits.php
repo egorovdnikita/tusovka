@@ -37,9 +37,19 @@ check(isset($host['user']['portraitStamp'],$member['user']['portrait']));
 $read=fn($who,$op,$data=[])=>$board->handle(['op'=>$op]+$data,$who['token']??'');
 $profile=fn($who)=>['profileId'=>$who['user']['id']];
 $when=time()+32400+7200;
-$item=$read($host,'save',$profile($host)+['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0',
+$draft=$profile($host)+['draftId'=>'1572fb80-cc3e-435e-956a-2ceff164bce0',
     'title'=>'Встреча','place'=>'Парк','community'=>'svfu','district'=>null,'date'=>gmdate('Y-m-d',$when),
-    'time'=>gmdate('H:i',$when),'listed'=>true,'publicSignature'=>true,'signature'=>['name'=>'Тест','emoji'=>'🎉','avatarColor'=>'','statusEmoji'=>'']]);
+    'time'=>gmdate('H:i',$when),'listed'=>true,'publicSignature'=>true,'signature'=>['name'=>'Тест','emoji'=>'🎉','avatarColor'=>'','statusEmoji'=>'']];
+$item=$read($host,'save',$draft);
+$share=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','portraitStamp'=>$host['user']['portraitStamp']]+$draft;
+denied(409,fn()=>$read($host,'save',['portraitStamp'=>$member['user']['portraitStamp']]+$share));
+$published=$read($host,'save',$share);
+$public=fn()=>$read([],'get',['id'=>$published['id']])['author'];
+check(isset($public()['portrait'])&&!isset($public()['portraitStamp'])&&!isset($public()['publicId']));
+check(count($read([],'list'))===2);
+denied(409,fn()=>$read($member,'removeOwnPortrait',$profile($member)+['stamp'=>$share['portraitStamp']]));
+denied(409,fn()=>$read($member,'removeOwnPortrait',$profile($host)+['stamp'=>$share['portraitStamp']]));
+
 $id=['id'=>$item['id']];
 $author=fn($who)=>$read($who,'get',$id)['author'];
 check(!isset($author([])['portrait'])&&!isset($author($member)['portrait'])&&$author([])['name']==='Тест');
@@ -66,7 +76,9 @@ check(count($read($mod,'portraits',$profile($mod))['items'])===2);
 $updated=$edit(['portraitStamp'=>$stamp]+$upload)['user'];
 check($updated['portraitStamp']!==$stamp);
 denied(409,fn()=>$read($mod,'removePortrait',['stamp'=>$stamp]+$profile($mod)));
-$edit(['portrait'=>'','portraitStamp'=>$updated['portraitStamp']]+$upload);
+check(!isset($public()['portrait'])&&isset($author($host)['portrait']));
+denied(409,fn()=>$read($host,'removeOwnPortrait',$profile($host)+['stamp'=>$stamp]));
+check($read($host,'removeOwnPortrait',$profile($host)+['stamp'=>$updated['portraitStamp']])['removed']);
 check(!isset($author($host)['portrait']));
 $remaining=$read($mod,'portraits',$profile($mod))['items'];
 check(count($remaining)===1);

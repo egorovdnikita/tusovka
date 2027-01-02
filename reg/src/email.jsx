@@ -1,14 +1,17 @@
+import {telegramErrors} from './contact-fields.mjs';
 import {useEffect,useRef,useState} from '../vendor/ui.js';
 import {pendingChallenge,supportedEmail} from './email-address.js';
 
 export const enabled=document.documentElement.dataset.auth==='email'&&location.origin==='https://__REG_HOST__';
 const messages={
+  ...telegramErrors,
   adultRequired:'Подтверди возраст в профиле',
   paused:'Отправка кодов недоступна',
   slowDown:'Повтори через минуту',
   email:'Проверь адрес почты',
   emailDomain:'Только Mail, Яндекс или Рамблер',
   school:'Выбери вуз или колледж',
+  contactsChanged:'Контакты изменились. Проверь их ещё раз',
   verificationRequired:'Подтверди изменения кодом из письма',
   address:'Укажи почту этого профиля',
   consent:'Условия изменились',
@@ -91,7 +94,7 @@ export function useEmail(){
     let data;
     try{data=await request('session',{profileId,rememberEmail:email});}
     catch(error){
-      if(error.status===401||error.reason==='changed')await refresh();
+      if(error.status===401||['changed','contactsChanged'].includes(error.reason))await refresh();
       throw error;
     }
     if(data.user?.id!==profileId||data.ownerEmail!==email||version!==generation.current){
@@ -105,7 +108,7 @@ export function useEmail(){
     let next;
     try{next=await request(route,data);}
     catch(error){
-      if(error.status===401||error.reason==='changed')await refresh();
+      if(error.status===401||['changed','contactsChanged'].includes(error.reason))await refresh();
       if(route==='verify'&&error.status===410)sent.current=null;
       throw error;
     }
@@ -132,6 +135,8 @@ export function useEmail(){
       }
       next.ownerEmail=check.ownerEmail;
       next.contactsEnabled=check.contactsEnabled;
+      next.telegramAvailable=check.telegramAvailable;
+      next.contacts=check.contacts;
     }
     const user=sessionProfile(next.user);
     // В базе хранится только контрольное значение почты. Адрес показываем самому
@@ -162,6 +167,18 @@ export function useEmail(){
     sent.current={email:data.email,editProfileId:data.editProfileId,id:next.id,expiresAt:next.expiresAt,until:Date.now()+next.retryAfter*1000};
     return next;
   }
+  async function approveTelegramSave({id,code,editProfileId,telegramProof}){
+    try{
+      const data=await request('verify',{id,code,editProfileId,telegramProof,approveTelegramSave:true,
+        contactConsent:'__CONTACTS_VERSION__'});
+      if(sent.current?.id===id)sent.current=null;
+      return data.telegramSaveApproval;
+    }catch(error){
+      if(error.status===410&&sent.current?.id===id)sent.current=null;
+      if(error.status===401||error.reason==='changed')await refresh();
+      throw error;
+    }
+  }
   function removed(id){
     ++generation.current;
     sent.current=null;
@@ -169,9 +186,9 @@ export function useEmail(){
     setState({});
     channel.current?.postMessage('refresh');
   }
-  function refreshAccount(){
+  function refreshContacts(){
     channel.current?.postMessage('refresh');
     return refresh(true);
   }
-  return {...state,refresh,refreshAccount,rememberEmail,change,start,removed};
+  return {...state,refresh,refreshContacts,rememberEmail,change,start,approveTelegramSave,removed};
 }

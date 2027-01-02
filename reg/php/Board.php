@@ -111,6 +111,7 @@ final class Board {
             $args[]=$viewer;
         }
         $paused=$this->safetyPause();
+        $canContact=$paused?'0':$this->contactAccess($viewer,$args);
         // Старый анонимный отклик учитывается в общем счётчике, но не подтверждает участие.
         $participating='0';
         if ($viewer!==''&&$this->hasTable('tvs_board_participants')) {
@@ -123,8 +124,11 @@ final class Board {
         if ($id!==null) $args[]=$id;
         $signature=$this->hasTable('tvs_board_signatures')?
             '(SELECT stamp FROM tvs_board_signatures WHERE meeting_id=m.id)':'NULL';
-        $rows=$this->query('SELECT '.$signature.' AS stamp,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
-            '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,
+        $photo=$this->hasTable('tvs_public_portraits')?
+            'EXISTS(SELECT 1 FROM tvs_public_portraits v JOIN tvs_portraits p ON p.stamp=v.stamp
+                WHERE v.meeting_id=m.id AND p.user_id=m.owner_id)':'0';
+        $rows=$this->query('SELECT '.$signature.' AS stamp,'.$photo.' AS show_photo,m.id,m.title,m.place,m.starts,m.community,m.owner_id,'.$coordinates.','.$hasDirections.' AS has_directions,
+            '.$this->districtColumn().','.$theme.' AS theme,'.$hidden.' AS hidden,'.$canContact.' AS can_contact,
             (SELECT COUNT(*) FROM tvs_board_reactions r WHERE r.meeting_id=m.id) AS interest,
             '.$participating.' AS participating,
             EXISTS(SELECT 1 FROM tvs_board_reports q WHERE q.meeting_id=m.id AND q.member_id=?) AS reported,
@@ -149,7 +153,8 @@ final class Board {
                 $this->meetingMember($r['id'],$viewer,$r['owner_id'])));
             $visible=isset($r['stamp'])&&hash_equals($r['stamp'],$this->signature($r['id'],$author))
                 &&!self::publicIssue($author['name'],true);
-            if ($inside&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
+            if (($inside||($visible&&$r['show_photo']))&&!$paused&&$r['starts']>time()-1800) $author+=$this->accounts->portrait($r['owner_id']);
+            if ($inside&&!$paused&&$this->accounts->telegramVerified($r['owner_id'],$r['id'])) $author['telegramVerified']=true;
             if (!$inside) {
                 if ($visible&&!$paused) unset($author['publicId']);
                 else $author=['name'=>'Организатор','emoji'=>'👤'];
@@ -166,6 +171,9 @@ final class Board {
             $items[]=['id'=>$r['id'],'title'=>$r['title'],'place'=>$r['place'],'date'=>gmdate('Y-m-d',$local),
                 'time'=>gmdate('H:i',$local),'community'=>$r['community'],'listed'=>true,'version'=>1,
                 'district'=>$r['district'],'point'=>self::pointDegrees($r),'theme'=>$r['theme'],'hidden'=>(bool)$r['hidden'],
+                ...($viewer!==''&&$r['owner_id']===$viewer&&$this->accounts->contactsEnabled?['visibilityVersion'=>$this->visibilityVersion($r['id'])]:[]),
+                ...($r['owner_id']===$viewer&&$this->canRevokeContacts($viewer,$r['id'])?['canRevokeContacts'=>true]:[]),
+                ...($this->accounts->telegramAvailable()?['canContact'=>!$r['hidden']&&(bool)$r['can_contact']]:[]),
                 'hasDirections'=>$showDirections,'mine'=>$r['owner_id']===$viewer,'photo'=>false,'hasAvatar'=>false,
                 'interest'=>(int)$r['interest'],'liked'=>(bool)$r['liked'],'participating'=>(bool)$r['participating'],
                 'reported'=>$viewer!==''&&(bool)$r['reported'],
@@ -183,7 +191,7 @@ final class Board {
 
     public const PUBLIC_RULES='__CONTACTS_AGREEMENT__';
     private function publish(string $owner,?string $school,array $a,string $token):array {
-        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','publicSignature','listed','landmark']);
+        $this->fields($a,['op','profileId','draftId','title','place','point','entrance','floor','room','date','time','community','district','theme','signature','publicSignature','landmark','portraitStamp','listed','contactConsent','contactRevision','contactTelegram','telegramProof','saveTelegram','telegramSaveApproval']);
         if (($a['profileId']??null)!==$owner) throw new ApiError(409,'account');
         $draft=$this->text($a['draftId']??null,36);
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$draft)
@@ -215,7 +223,8 @@ final class Board {
             // При смене учебного заведения возвращаем прежнюю публикацию даже по новому выбору.
             $sameFeed=$currentFeed||(is_string($community)&&($district===null||is_string($district))
                 &&self::audience($prior['community'],$item['district'])===self::audience($community,$district));
-            if (!$sameFeed
+            if (!$this->sameContactGrant($owner,$prior['id'],$a)
+                || !$sameFeed
                 || $item['point']!==self::pointDegrees($point)
                 || $this->storedDirections($prior['id'])!==$directions
                 || [$prior['title'],$prior['place'],(int)$prior['starts'],$item['theme']]
@@ -229,6 +238,7 @@ final class Board {
         }
         // Клиент подтверждает ожидаемую ленту. Новую публикацию привязывает сервер.
         if (!$currentFeed) throw new ApiError(409,'school');
+        $grant=$this->contactGrant($owner,$a);
         $author=null;
         if ($publishSignature) {
             $author=$this->query('SELECT name,emoji FROM tvs_email_users WHERE id=?',$owner)->fetch(PDO::FETCH_ASSOC)
@@ -250,7 +260,16 @@ final class Board {
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE,
                 stamp TEXT NOT NULL,terms_version TEXT NOT NULL)');
             $this->query('INSERT INTO tvs_board_signatures VALUES(?,?,?)',$id,$this->signature($id,$author),self::PUBLIC_RULES);
+            if (isset($a['portraitStamp'])) {
+                if (!is_string($a['portraitStamp'])||($this->accounts->portrait($owner,true)['portraitStamp']??null)!==$a['portraitStamp'])
+                    throw new ApiError(409,'changed');
+                $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_public_portraits (
+                    meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_signatures(meeting_id) ON DELETE CASCADE,
+                    stamp TEXT NOT NULL REFERENCES tvs_portraits(stamp) ON DELETE CASCADE)');
+                $this->query('INSERT INTO tvs_public_portraits VALUES(?,?)',$id,$a['portraitStamp']);
+            }
         }
+        $this->storeContactGrant($owner,$id,$grant,$now,$token);
         if ($theme!==null) {
             $this->db->exec('CREATE TABLE IF NOT EXISTS tvs_board_themes (
                 meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_meetings(id) ON DELETE CASCADE, theme TEXT NOT NULL)');
@@ -301,7 +320,7 @@ final class Board {
                 unset($meeting['lat_e6'],$meeting['lng_e6']);
             }
             unset($meeting);
-            $personal=[];
+            $personal=$this->contactExport($owner);
             $age=$this->accounts->ageRecord($owner);
             if ($age) $personal['age']=array_diff_key($age,['report_id'=>true]);
             foreach (['arrivals'=>'meeting_id,arrived','feedback'=>'meeting_id,outcome,again,submitted'] as $kind=>$columns) {
@@ -337,6 +356,7 @@ final class Board {
     private function stopShowing(string $where,array $args):array {
         $this->query("INSERT INTO tvs_board_stops SELECT id,starts,? FROM tvs_board_meetings WHERE $where",time(),...$args);
         $count=$this->query("UPDATE tvs_board_meetings SET starts=0 WHERE $where",...$args)->rowCount();
+        $this->purgeClosedContacts();
         return ['stopped'=>$count];
     }
 
@@ -358,22 +378,46 @@ final class Board {
     }
 
     public function handle(array $a,string $token):array {
-        if (in_array($a['op']??null,['contacts','revokeContacts','showContacts'],true)||
-            (is_string($a['op']??null)&&str_starts_with($a['op'],'telegram'))) throw new ApiError(404,'missing');
+        $this->accounts->resetTelegramBadges();
+        if ((is_string($a['op']??null)&&str_starts_with($a['op'],'telegram'))||
+            (!$this->accounts->telegramAvailable()&&in_array($a['op']??null,['contacts','showContacts'],true)))
+            throw new ApiError(404,'missing');
+        $receipt=null;
+        if (($a['op']??null)==='contacts') {
+            $who=$this->accounts->current($token,false)['user']['id']??'';
+            if (!$who) throw new ApiError(401,'profile');
+            $id=$a['id']??null;
+            if (!is_string($id)||!preg_match('/^[0-9a-f]{32}$/D',$id)) throw new ApiError(400,'fields');
+            // Запрос Telegram не удерживает блокировку БД. Повторно проверим все права после ответа.
+            $this->accounts->requireAdult($who);
+            if ($this->safetyPause()) throw new ApiError(503,'safetyPause');
+            $row=$this->accessRow($a,$who,$id);
+            $this->checkContactLimit($who,$row['owner_id'],time(),record:false);
+            $receipt=$this->accounts->checkTelegramName($row['owner_id']);
+        }
         // Сверяем сессию и меняем данные в одной транзакции, включая гонку с удалением.
-        $write=in_array($a['op']??null,['save','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'blockContacts','unblockContacts','arrival','readNotices','subscribe','unsubscribe'],true);
+        $write=in_array($a['op']??null,['save','removeOwnPortrait','stop','stopAll','hideSignature','export','report','restoreHidden','interest',...self::REVIEW_OPS,'contacts','revokeContacts','blockContacts','unblockContacts','showContacts','arrival','readNotices','subscribe','unsubscribe'],true);
         // Несколько SELECT участников, прав, количества и списка видят один снимок базы.
-        return $this->accounts->atomic(fn()=>$this->perform($a,$token),$write,$write?$a['op']:'');
+        return $this->accounts->atomic(fn()=>$this->perform($a,$token,$receipt),$write,$write?$a['op']:'');
     }
-    private function perform(array $a,string $token):array {
+    private function perform(array $a,string $token,?string $receipt):array {
         $op=$a['op']??null;
         $user=$this->accounts->current($token,false)['user'];
         $viewer=$user['id']??'';
         // Запрет проверяем в той же транзакции, что и действие. Владелец сохраняет
         // право отказаться от участия, снять публикацию и получить свои данные.
         if (isset($user['ageStatus'])&&!in_array($op,['list','get','avatar','cover','publicProfile','participants',
-            'export','stop','stopAll','hideSignature','blockContacts','unsubscribe','report'],true)
+            'export','stop','stopAll','hideSignature','revokeContacts','blockContacts','unsubscribe','report'],true)
             && !($op==='interest'&&($a['liked']??null)===false)) throw new ApiError(403,'adultRequired');
+        if ($op==='removeOwnPortrait') {
+            $this->fields($a,['op','profileId','stamp']);
+            if (!$viewer) throw new ApiError(401,'profile');
+            if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+            if (!is_string($a['stamp']??null)||!$this->hasTable('tvs_portraits')||
+                !$this->query('DELETE FROM tvs_portraits WHERE user_id=? AND stamp=?',$viewer,$a['stamp'])->rowCount())
+                throw new ApiError(409,'changed');
+            return ['removed'=>true];
+        }
         if (in_array($op,self::REVIEW_OPS,true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (empty($user['moderator'])) throw new ApiError(403,'forbidden');
@@ -400,7 +444,8 @@ final class Board {
             if ($op!=='unsubscribe'&&(!$this->meetingNotifications||!$this->accounts->contactsEnabled)) throw new ApiError(503,'paused');
             return $this->notices($a,$viewer,$token);
         }
-        if (in_array($op,['cover','participantAvatar','directions'],true)&&$this->safetyPause())
+        // Повторная проверка после сетевого вызова Telegram внутри транзакции выдачи.
+        if (in_array($op,['cover','participantAvatar','directions','contacts'],true)&&$this->safetyPause())
             throw new ApiError(503,'safetyPause');
         if ($op==='publicProfile') return $this->publicProfile($a,$viewer);
         if ($op==='restoreHidden') {
@@ -425,7 +470,10 @@ final class Board {
         if (in_array($op,['avatar','participantAvatar','cover'],true)) throw new ApiError(404,'missing');
         if (!$viewer) throw new ApiError(401,'profile');
         if (in_array($op,['rendezvous','arrival'],true)) return $this->rendezvous($a,$viewer,$id);
+        if ($op==='revokeContacts') return $this->revokeContacts($a,$viewer,$id);
+        if ($op==='showContacts') return $this->showContacts($a,$viewer,$id,$token);
         if ($op==='blockContacts'||$op==='unblockContacts') return $this->blockContacts($a,$viewer,$id);
+        if ($op==='contacts') return $this->contacts($a,$viewer,$id,$receipt);
         if ($op==='directions') return $this->directions($a,$viewer,$id);
         if (!in_array($op,['interest','report'],true)) throw new ApiError(400,'fields');
         if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');

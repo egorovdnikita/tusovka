@@ -25,6 +25,13 @@ final class Retention {
             'tvs_private_contacts','tvs_profile_phones'] as $table) {
             if (!isset($tables[$table])) continue;
             $where=in_array($table,['tvs_meeting_contacts','tvs_board_contacts'],true)?$held.$table.'.meeting_id)':'';
+            $columns=$db->query("SELECT name FROM pragma_table_info('$table')")->fetchAll(PDO::FETCH_COLUMN);
+            if (in_array($table,['tvs_contact_access','tvs_contact_visibility'],true)&&isset($tables['tvs_private_contacts'])&&
+                $db->query("SELECT 1 FROM pragma_table_info('tvs_private_contacts') WHERE name='revision'")->fetchColumn()) continue;
+            if (in_array('consent',$columns,true)&&in_array($table,['tvs_telegram_links','tvs_telegram_challenges','tvs_meeting_contacts','tvs_private_contacts'],true)) {
+                $where.=($where?' AND ':' WHERE ').'consent IS NOT '.$db->quote(Accounts::CONTACTS);
+                if ($table==='tvs_private_contacts') $where.=' AND sealed IS NOT NULL';
+            }
             $db->exec("DELETE FROM $table$where");
             if ($db->query("SELECT 1 FROM $table$where LIMIT 1")->fetchColumn()) throw new RuntimeException();
         }

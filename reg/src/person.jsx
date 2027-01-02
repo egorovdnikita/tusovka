@@ -6,6 +6,7 @@ import {glyphs} from './glyphs.js';
 import {shapes,checkPaths} from './symbols.js';
 
 export function CheckMark({variant}){
+  if(variant==='verified')return <span className="verified" role="img" aria-label="Telegram подтверждён" title="Telegram подтверждён"><Glyph name="verified-check" size={16}/></span>;
   return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
     <path d={checkPaths[variant]} fill="currentColor" fillRule="evenodd"/>
   </svg>;
@@ -30,11 +31,11 @@ export function Avatar({person,large=false}){
   return <span aria-hidden="true" className={'person-avatar'+(large?' large-face':'')}
     data-face={face} style={avatarStyle(person?.avatarColor,face)}>
     <span className="face-fallback">{person?.portrait?<img alt="" src={person.portrait}/>:face}</span>
-    {person?.statusEmoji&&<span className="face-tag">{person.statusEmoji}</span>}
+    {person?.portrait&&<span className="face-tag">{face}</span>}
   </span>;
 }
 export function Author({person,size=16}){
   return <span className="author"><strong>{person.name||person.host||'Участник'}</strong>
-    {person.verified===true&&<Glyph name="verified-check" size={size}/>}
+    {(person.verified===true||person.telegramVerified===true)&&<Glyph name="verified-check" size={size}/>}
   </span>;
 }

@@ -31,10 +31,11 @@ export function meetingAuthor(item,localProfile){
   if(item.author){
     const {name,emoji}=item.author;
     return {name,emoji,publicId:item.author.publicId,
-      ...(item.author.publicId&&item.author.portrait?{portrait:item.author.portrait}:{}),
+      ...(item.author.portrait?{portrait:item.author.portrait}:{}),
       ...(item.author.verified===true?{verified:true}:{}),
       ...(item.author.avatarColor?{avatarColor:item.author.avatarColor}:{}),
-      ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{})};
+      ...(item.author.statusEmoji?{statusEmoji:item.author.statusEmoji}:{}),
+      ...(item.author.telegramVerified===true?{telegramVerified:true}:{})};
   }
   if(item.mine&&localProfile&&!item.host)return localProfile;
   return {host:item.host,emoji:item.emoji};
@@ -43,7 +44,7 @@ export function meetingAuthor(item,localProfile){
 export function publicationAuthor(user){
   if(!user)return;
   const {name,emoji,avatarColor,statusEmoji}=user;
-  return {name,emoji,avatarColor,statusEmoji};
+  return {name,emoji,avatarColor,statusEmoji,...(user.portraitStamp?{portraitStamp:user.portraitStamp}:{})};
 }
 const key='tusovki.profile.v1';
 export function identity(value){

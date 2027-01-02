@@ -186,7 +186,7 @@ try{
   assert.equal(calls.at(-1).district,null);
   await assert.rejects(api.save(data,{draftId:ticket.draftId}));
   for(const key of ['contacts','showContacts','revokeContacts','telegramStart','telegramDelivery','telegramCheck','telegramCancel'])
-    assert.equal(api[key],undefined);
+    assert.equal(typeof api[key],'function');
   await api.save({...data,landmark:'У фонтана',contactTelegram:'ignored'},{...ticket,contacts:{telegramProof:'ignored'}});
   assert.deepEqual(calls.at(-1),{op:'save',...data,...ticket,landmark:'У фонтана'});
   await api.unblockContacts(id,user,blockId);

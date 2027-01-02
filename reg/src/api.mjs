@@ -1,10 +1,12 @@
 import {creationWarning} from './meeting-form.mjs';
+import {telegramErrors} from './contact-fields.mjs';
 import {watchRefresh} from './refresh.mjs';
 import {detectTheme} from './meetings.mjs';
 import {normalizePoint,normalizeDirections} from './point.mjs';
 export const staticDemo=false;
 const messages={
-  landmark:'Убери контакты из деталей адреса. Для подсказки оставь только ориентир.',
+  ...telegramErrors,
+  landmark:'Оставь только ориентир без контактов и номеров помещений',
   contact:creationWarning('contact').message,details:creationWarning('details').message,
   adultRequired:'Проверь возрастное ограничение в профиле.',
   profile:'Войди в профиль, чтобы продолжить.',
@@ -20,6 +22,8 @@ const messages={
   caseFields:'Проверь даты, основание и выбранное действие.',
   stale:'Жалоба уже рассмотрена или встреча изменилась. Обнови список.',
   reportLimit:'Достигнут лимит жалоб за час',
+  contactsChanged:'Контакты изменились. Проверь их ещё раз.',
+  contactLimit:'Сегодня ты уже открыл контакты двух организаторов. Следующий доступ — с полуночи по Якутску.',
   pushPaused:'Уведомления на устройстве пока недоступны.',
   consent:'Условия изменились. Обнови страницу.',
   activeLimit:'Сначала откажись от одной из встреч.',
@@ -30,7 +34,7 @@ const messages={
 async function call(op,data={},signal){
   let r,result;
   try{
-    r=await fetch('/board.php',{method:'POST',credentials:'same-origin',cache:'no-store',
+    r=await fetch('/board.php',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:op==='telegramCancel',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data}),
       signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
     result=await r.json();
@@ -38,7 +42,8 @@ async function call(op,data={},signal){
     if(signal?.aborted)throw error;
     throw Error(navigator.onLine?'Нет ответа от сервера. Попробуй ещё раз.':'Нет подключения к интернету.');
   }
-  if(!r.ok)throw Object.assign(Error(op==='directions'&&result?.error==='forbidden'?
+  if(!r.ok)throw Object.assign(Error(op==='contacts'&&[403,404].includes(r.status)?
+    'Контакт больше недоступен.':op==='directions'&&result?.error==='forbidden'?
     'Подробности доступны участникам встречи.':messages[result?.error]||'Не удалось выполнить действие. Попробуй позже.'),
     {status:r.status,code:result?.error,retryAfter:r.headers.get('Retry-After'),
       choices:result?.error==='activeLimit'?result.choices:undefined});
@@ -65,6 +70,7 @@ export const api={
   caseList:(profileId,view,offset,signal)=>call('caseList',{profileId,view,offset},signal),
   caseHistory:(profileId,fields,signal)=>call('caseHistory',{...fields,profileId},signal),
   caseAction:(profileId,fields)=>call('caseAction',{...fields,profileId}),
+  removeOwnPortrait:(profileId,stamp)=>call('removeOwnPortrait',{profileId,stamp}),
   portraits:(profileId,cursor,signal)=>call('portraits',{profileId,cursor},signal),
   removePortrait:(profileId,stamp)=>call('removePortrait',{profileId,stamp}),
   reports:(profileId,history,cursor,signal)=>call('queue',{profileId,history,cursor},signal),
@@ -72,10 +78,20 @@ export const api={
   stop:(profileId,id)=>call('stop',{profileId,id}),
   hideSignature:(profileId,id)=>call('hideSignature',{profileId,id}),
   restoreHidden:(profileId,id)=>call('restoreHidden',{profileId,id}),
+  showContacts:(id,profileId,visibilityVersion,telegram,revision,proof)=>call('showContacts',{
+    id,profileId,visibilityVersion,contactTelegram:telegram,contactRevision:revision??null,
+    contactConsent:'__CONTACTS_VERSION__',telegramProof:proof
+  }),
   unblockContacts:(id,profileId,member)=>call('unblockContacts',{id,profileId,member}),
+  revokeContacts:(id,profileId)=>call('revokeContacts',{id,profileId}),
   blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
   rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),
   arrival:(id,profileId,here)=>call('arrival',{id,profileId,here}),
+  telegramStart:(profileId,signal)=>call('telegramStart',{profileId,contactConsent:'__CONTACTS_VERSION__'},signal),
+  telegramDelivery:(profileId,challenge,signal)=>call('telegramDelivery',{profileId,challenge},signal),
+  telegramCancel:(profileId,challenge)=>call('telegramCancel',{profileId,challenge}),
+  telegramCheck:(profileId,challenge,code,signal)=>call('telegramCheck',{profileId,challenge,code},signal),
+  contacts:(id,profileId,signal)=>call('contacts',{id,profileId},signal),
   directions:(id,profileId,signal)=>call('directions',{id,profileId},signal),
   participants:(id,cursor,signal)=>call('participants',{id,cursor},signal),
   publicProfile:(publicId,signal)=>call('publicProfile',{publicId},signal),
@@ -87,6 +103,11 @@ export const api={
     if(!directions)throw Error(messages.fields);
     const {profileId,draftId}=identity;
     const data={title,place,date,time,community,district,theme,listed,profileId,draftId,...directions};
+    if(identity.contacts?.contactTelegram){
+      for(const key of ['contactTelegram','contactRevision','telegramProof','saveTelegram','telegramSaveApproval'])
+        if(Object.hasOwn(identity.contacts,key))data[key]=identity.contacts[key];
+      data.contactConsent='__CONTACTS_VERSION__';
+    }
     if(input.point!=null){
       const point=normalizePoint(input.point);
       if(!point)throw Error(messages.fields);
@@ -94,6 +115,7 @@ export const api={
     }
     if(input.publicSignature===true&&author){
       data.publicSignature=true;
+      if(author.portraitStamp)data.portraitStamp=author.portraitStamp;
       data.signature={name:author.name,emoji:author.emoji,avatarColor:author.avatarColor||'',statusEmoji:author.statusEmoji||''};
     }
     return enrich(await call('save',data));
