@@ -50,7 +50,11 @@ const edition31=read('.data/reg/requisites-v31.html');
 assert.match(edition31,/№ 31/);
 const edition32=read('.data/reg/requisites-v32.html');
 assert.match(edition32,/№ 32/);
-assert.match(current,/№ 33/);
+const edition33=read('.data/reg/requisites-v33.html');
+assert.match(edition33,/№ 33/);
+assert.match(current,/№ 34/);
+assert.match(current,/личный опрос в профиле/);
+assert.doesNotMatch(current,/в разделе «Уведомления»/);
 assert.doesNotMatch(current,/Разрешаю показ профиля в ленте|Гости видят только фото|Новые ответы не собираем|Уведомления о встречах отключены/);
 assert.match(current,/ответы на опрос/);
 assert.match(current,/Открытый показ фото на сайте отключён/);
@@ -97,7 +101,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition32.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition33.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -289,7 +293,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v33-before-support.html');
+const oldLayout=read('.data/reg/requisites-v34-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);
@@ -305,7 +309,7 @@ for(const id of ['agreement','contacts','avatar']){
 }
 assert.doesNotMatch(launch,/ответе на опрос|желании встретиться вновь|Контакты, участие и отзывы/);
 assert.match(launch,/Ранее оставленные ответы.*Новые ответы не собираем/);
-const ui=['api.mjs','rendezvous.jsx','notifications.jsx','push-consent.mjs'].map(file=>read('reg/src/'+file)).join('\n');
+const ui=['api.mjs','rendezvous.jsx','profile.jsx','push-consent.mjs'].map(file=>read('reg/src/'+file)).join('\n');
 for(const label of ['MeetingFeedback','feedbackSaved','Как прошла встреча?','Встретились бы ещё раз?'])assert.ok(ui.includes(label));
 assert.match(read('reg/rendezvous.css'),/meeting-feedback|feedback-again/);
 assert.doesNotMatch(launch,/WhatsApp|Сайт не открывает мессенджер и не передаёт ему контакт/);

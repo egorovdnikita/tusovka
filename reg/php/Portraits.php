@@ -10,7 +10,7 @@ trait Portraits {
     public function portrait(string $id,bool $owner=false):array {
         if (!$this->portraitsExist()) return [];
         $row=$this->query('SELECT stamp,jpeg,policy FROM tvs_portraits WHERE user_id=?',$id)->fetch(PDO::FETCH_ASSOC);
-        if (!$row||(!$owner&&(!in_array($row['policy'],[$this->privacyVersion(),'__V32_PRIVACY__','__V31_PRIVACY__','__V30_PRIVACY__','__V29_PRIVACY__'],true)||$this->ageState($id)!=='confirmed'))) return [];
+        if (!$row||(!$owner&&(!in_array($row['policy'],[$this->privacyVersion(),'__V33_PRIVACY__','__V32_PRIVACY__','__V31_PRIVACY__','__V30_PRIVACY__','__V29_PRIVACY__'],true)||$this->ageState($id)!=='confirmed'))) return [];
         return ['portrait'=>'data:image/jpeg;base64,'.base64_encode($row['jpeg'])]+($owner?['portraitStamp'=>$row['stamp']]:[]);
     }
 

@@ -131,7 +131,9 @@ img{max-width:100%}
 .panel-controls{pointer-events:none}
 .panel-controls :is(button,.context-menu){pointer-events:auto}
 .feed-title,.panel-controls{display:flex;align-items:center;gap:var(--gap);min-height:calc(var(--size-2xl) + 2 * var(--spacing-2xs));font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
-.feed-title{justify-content:space-between;padding-inline:var(--inset)}
+.feed-title{display:grid;grid-template-columns:var(--size-40) minmax(0,1fr) var(--size-40);padding-inline:var(--inset)}
+.feed-title .select-community{justify-self:center;max-width:100%}
+.feed-title .select-community>span{text-align:center}
 #side{position:fixed;inset:0;z-index:5;height:100dvh;width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:calc(var(--safe-top) + 80px) calc(var(--bottom) + var(--control-height))}
 #side:is([data-screen=editor],[data-screen=profile]){overflow:hidden;height:var(--view-height,100dvh)}
 .panel-controls{justify-content:center;min-height:var(--header-height);padding-inline:var(--spacing-m)}

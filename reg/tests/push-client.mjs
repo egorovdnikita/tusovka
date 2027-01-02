@@ -8,11 +8,12 @@ const version=createHash('sha256').update(JSON.stringify(pushConsent)).digest('h
 const web='.data/reg/web/';
 const js=readFileSync(web+readdirSync(web).find(n=>n.endsWith('.js')),'utf8');
 const php=readFileSync(web+'live.php','utf8');
-// Колокольчик работает без запроса внешней доставки.
-assert.ok(js.includes('notices-button')&&js.includes('Как прошла встреча?'));
+// Центр уведомлений и запросы прочтения исключены даже для вошедших пользователей.
+assert.doesNotMatch(js,/notices-button|readNotices|["']notices["']/);
+assert.ok(js.includes('pendingFeedback')&&js.includes('Как прошла встреча?'));
 assert.ok(!js.includes('Notification.requestPermission')&&!js.includes(version));
 assert.ok(php.includes(version));
-assert.ok(php.includes("const MEETING_NOTIFICATIONS='on'==='on'"));
+assert.ok(php.includes("const MEETING_NOTIFICATIONS='off'==='on'"));
 assert.ok(php.includes('const EXTERNAL_PUSH=false;'));
 assert.ok(php.includes('$deliveryAllowed=EXTERNAL_PUSH&&MEETING_NOTIFICATIONS&&'));
 assert.ok(php.includes('$contacts&&EXTERNAL_PUSH&&MEETING_NOTIFICATIONS),MEETING_NOTIFICATIONS)'));

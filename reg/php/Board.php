@@ -432,6 +432,7 @@ final class Board {
             };
             return in_array($op,['queue','caseList'],true)?$result+['security'=>$this->securitySummary()]:$result;
         }
+        if ($op==='pendingFeedback') return $this->pendingFeedback($a,$viewer);
         if (in_array($op,['notices','readNotices','subscribe','unsubscribe'],true)) {
             if (!$viewer) throw new ApiError(401,'profile');
             if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');

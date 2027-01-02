@@ -48,6 +48,14 @@ foreach ([$host,$member,$other,$outsider] as $person) {
     $connected->confirmAge($person['token'],['profileId'=>$person['id'],'adult'=>true,
         'agreement'=>$connected->agreementVersion(),'privacy'=>$connected->privacyVersion()]);
 }
+$prior=file_get_contents(__DIR__.'/../../.data/reg/requisites-v33.html');
+check(preg_match('~<section id="privacy">.*?</section>~s',$prior,$match)===1);
+$priorHash=hash('sha256',$match[0]);
+$setPolicy=$db->prepare('UPDATE tvs_age_access SET privacy_version=? WHERE user_id=?');
+$setPolicy->execute(['not-current',$host['id']]);
+check($connected->ageState($host['id'])==='required');
+$setPolicy->execute([$priorHash,$host['id']]);
+check($connected->ageState($host['id'])==='confirmed'&&$connected->ageRecord($host['id'])['privacy_version']===$priorHash);
 $when=static fn(int $offset)=>$db->prepare('UPDATE tvs_board_meetings SET starts=? WHERE id=?')->execute([time()+$offset,$id]);
 $run=static fn(array $who,string $op='rendezvous',array $extra=[])=>$board->handle(
     $extra+['op'=>$op,'id'=>$id,'profileId'=>$who['id']],$who['token']);
@@ -83,15 +91,28 @@ denied(400,fn()=>$read($seen+300));
 $join($member,false);
 check(!$kinds($member));
 $join($member);
-// При завершении остаётся только приглашение к опросу.
+// Доступ к личному опросу не требует включения уведомлений.
+$profile=new Board($db,$connected);
+$pending=static fn($who)=>$profile->handle(['op'=>'pendingFeedback','profileId'=>$who['id']],$who['token']);
+denied(401,fn()=>$profile->handle(['op'=>'pendingFeedback','profileId'=>$host['id']],''));
+denied(409,fn()=>$profile->handle(['op'=>'pendingFeedback','profileId'=>$host['id']],$member['token']));
+denied(503,fn()=>$profile->handle(['op'=>'notices','profileId'=>$host['id']],$host['token']));
+check(!$pending($host)&&!$pending($member));
 $when(-1800);
 check($kinds($member)===['feedback']&&$kinds($host)===['feedback']&&!$kinds($outsider));
+check(!$pending($outsider)&&$pending($host)[0]['mine']&&!$pending($member)[0]['mine']);
+check(array_keys($pending($member)[0])===['id','title','mine','until']);
+$profile->handle(['op'=>'feedback','profileId'=>$host['id'],'id'=>$id,'outcome'=>'met','again'=>true],$host['token']);
+check(!$pending($host)&&count($pending($member))===1);
 $run($host,'feedback',['outcome'=>'met','again'=>true]);
 check(!$kinds($host)&&$kinds($member)===['feedback']);
+$when(-88200);
+check(!$pending($member));
 $when(-90000);
 check(!$kinds($host));
 $when(720);
 $run($host,'stop');
+check(!$pending($member)&&!$pending($host));
 check($kinds($member)===['cancelled']&&$notices($member)['items'][0]['title']==='');
 check(!$kinds($host));
 $delivery=WebPush::forRequest($dir,$key,true);

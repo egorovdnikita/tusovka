@@ -11,6 +11,7 @@ import {enabled} from './email.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {compact,FloatingField} from './ui.jsx';
 import {CreateButton} from './create-button.jsx';
+import {MeetingFeedback} from './rendezvous.jsx';
 import {ProfileMeetingList} from './cards.jsx';
 import {profileMeetings} from './profile-meetings.mjs';
 import {visibleInFeed} from './promotion.mjs';
@@ -401,13 +402,45 @@ export function ProfileMenu({onLogout,ownerEmail}){
   </>;
 }
 
-function ProfileEvents({status,items,now,go}){
-  if(status)return <InlineAlert>{status}</InlineAlert>;
+function ProfileEvents({status,items,now,go,profileId}){
+  const [pending,setPending]=useState([]);
+  const [selected,select]=useState(null);
   const {mine,going}=profileMeetings(items.filter(item=>visibleInFeed(item,now)));
-  if(!mine.length&&!going.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
+  // Запрашиваем только в открытом профиле, без таймера и отметок прочтения.
+  const activeIds=[...mine,...going].map(item=>item.id).sort().join(',');
+  useEffect(()=>{
+    let request;
+    function refresh(){
+      request?.abort();
+      if(document.hidden)return;
+      const task=request=new AbortController();
+      api.pendingFeedback(profileId,task.signal).then(rows=>{
+        if(!task.signal.aborted)setPending(rows);
+      }).catch(()=>{if(!task.signal.aborted)setPending([]);});
+    }
+    refresh();
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{request?.abort();document.removeEventListener('visibilitychange',refresh);};
+  },[profileId,activeIds]);
+  const available=pending.filter(row=>row.until*1000>now);
+  const current=available.find(row=>row.id===selected);
+  function done(){
+    setPending(rows=>rows.filter(row=>row.id!==selected));
+    select(null);
+  }
+  if(status)return <InlineAlert>{status}</InlineAlert>;
+  if(!mine.length&&!going.length&&!available.length)return <EmptyState compact emoji="🗓️" title="У тебя пока нет встреч"/>;
   return <>
     <ProfileMeetingList title="Мои встречи" items={mine} go={go}/>
     <ProfileMeetingList title="Я иду" items={going} go={go}/>
+    {!!available.length&&<section className="profile-meetings">
+      <h3>Как прошла встреча?</h3>
+      {available.map(row=><Button key={row.id} fullWidth family="neutral" className="survey-entry"
+        aria-haspopup="dialog" onClick={()=>select(row.id)} endIcon={<Glyph name="arrow-right" size={24}/>}>
+        <span>{row.title}</span>
+      </Button>)}
+    </section>}
+    {current&&<MeetingFeedback {...current} profileId={profileId} close={()=>select(null)} done={done}/>}
   </>;
 }
 
@@ -437,7 +470,7 @@ export function Profile({account,profile,items,now,go,newDraft,notify,step,setSt
           startIcon={user?<Glyph name="pen" size={20}/>:undefined} onClick={()=>setStep(user?'account':'email')}>
           {user?'Изменить профиль':'Войти или создать профиль'}</Button>}
       </div>
-      {user&&<ProfileEvents {...{status,items,now,go}}/>}
+      {user&&<ProfileEvents key={user.id} profileId={user.id} {...{status,items,now,go}}/>}
     </div>
     <ActionBar className="profile-create">
       {account.error&&<Notification message="Нет связи с сервисом входа" emoji="🔒" duration={0}/>}

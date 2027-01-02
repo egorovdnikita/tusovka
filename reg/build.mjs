@@ -1,4 +1,4 @@
-import {pilotDocuments,pausedBotDocuments} from './pilot-documents.mjs';
+import {pilotDocuments,pausedBotDocuments,profileSurveyDocuments} from './pilot-documents.mjs';
 import {organizerDocuments,inlineConsentDocuments} from './organizer-documents.mjs';
 import {portraitDocuments} from './portrait-documents.mjs';
 import {signatureDocuments} from './signature-documents.mjs';
@@ -41,7 +41,7 @@ const origin = process.env.REG_ORIGIN;
 if(!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin||'')) throw Error('Нужен REG_ORIGIN вида https://example.com');
 const host=new URL(origin).hostname;
 // Отдельно от установки PWA, проверки контактов и служебных писем.
-const meetingNotifications=true;
+const meetingNotifications=false;
 const moderatorPin=process.env.REG_MODERATOR_SHA256||'';
 if(moderatorPin&&!/^[a-f0-9]{64}$/.test(moderatorPin))throw Error('Проверьте настройку модератора');
 const revision=process.env.GITHUB_SHA??'local';
@@ -74,7 +74,9 @@ const edition29=portraitDocuments(edition28);
 const edition30=organizerDocuments(edition29);
 const edition31=inlineConsentDocuments(edition30);
 const edition32=pilotDocuments(edition31);
-const connected=pausedBotDocuments(edition32);
+const edition33=pausedBotDocuments(edition32);
+const edition34=profileSurveyDocuments(edition33);
+const connected=edition34;
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -92,6 +94,11 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
+  .replaceAll('__V34_PRIVACY__',version('privacy',edition34))
+  .replaceAll('__V33_AGREEMENT__',version('agreement',edition33))
+  .replaceAll('__V33_PRIVACY__',version('privacy',edition33))
+  .replaceAll('__V33_CONTACTS__',version('contacts',edition33))
+  .replaceAll('__V33_AVATAR__',version('avatar',edition33))
   .replaceAll('__V32_AGREEMENT__',version('agreement',edition32))
   .replaceAll('__V32_PRIVACY__',version('privacy',edition32))
   .replaceAll('__V32_CONTACTS__',version('contacts',edition32))
@@ -130,8 +137,7 @@ const put=(name,content)=>writeFileSync(out+'/web/'+name,content);
 const result=await build({entryPoints:['src/app.jsx'],bundle:true,write:false,minify:true,legalComments:'none',
   format:'esm',platform:'browser',target:'es2022',charset:'utf8',jsxFactory:'createElement',jsxFragment:'Fragment',
   loader:{'.svg':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{
-    'import.meta.localPreview':'false','import.meta.showSamples':'false',
-    'import.meta.meetingNotifications':String(meetingNotifications)
+    'import.meta.localPreview':'false','import.meta.showSamples':'false'
   },
   plugins:[{name:'reg',setup(b){
     // Сохраняем разрешение относительных импортов общих компонентов из src.
@@ -154,7 +160,7 @@ const keyboardFade=Array.from({length:129},(_,row)=>{
   return 'rgba(0,0,0,'+Number((t*t*(3-2*t)).toFixed(5))+')';
 }).join(',');
 const css=[...foundation,fluentStyles(),...['style','scroll-fade','forms','events','phone','rendezvous',
-  ...(meetingNotifications?['notifications']:[]),'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
+  'contact-controls','install'].map(file=>read('reg/'+file+'.css'))].join('\n')
   .replace('__KEYBOARD_FADE__',keyboardFade)
   .replace(/url\((assets\/[\w-]+\.woff2)\)/g,(_,f)=>'url(data:font/woff2;base64,'+readFileSync(f).toString('base64')+')');
 const prefix='tusovka-'+sha(js+css).slice(0,12);
@@ -211,14 +217,16 @@ const v29=portraitDocuments(v28);
 const v30=organizerDocuments(v29);
 const v31=inlineConsentDocuments(v30);
 const v32=pilotDocuments(v31);
-const beforeSupport=pausedBotDocuments(v32);
+const v33=pausedBotDocuments(v32);
+const beforeSupport=profileSurveyDocuments(v33);
+writeFileSync(out+'/requisites-v33.html',supportLayout(v33));
 writeFileSync(out+'/requisites-v32.html',supportLayout(v32));
 writeFileSync(out+'/requisites-v31.html',supportLayout(v31));
 writeFileSync(out+'/requisites-v30.html',supportLayout(v30));
 writeFileSync(out+'/requisites-v29.html',supportLayout(v29));
 writeFileSync(out+'/requisites-v28.html',supportLayout(v28));
 const currentPage=supportLayout(beforeSupport);
-writeFileSync(out+'/requisites-v33-before-support.html',beforeSupport);
+writeFileSync(out+'/requisites-v34-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
@@ -250,7 +258,7 @@ const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString
   .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__LEGACY_ICONS__',sha(beforeSupport.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__BEFORE_SUPPORT__',sha(beforeSupport.replaceAll('\r\n','\n').trim()))
-  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v32).replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v33).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

@@ -56,11 +56,6 @@ function watch(id,options){
     items:id?enrich(await call('get',{id},signal)):(await call('list',{},signal)).map(enrich)
   })});
 }
-// Внутренние события встреч без подписки на внешнюю доставку.
-export const noticeApi={
-  notices:(profileId,signal)=>call('notices',{profileId},signal),
-  readNotices:(profileId,through)=>call('readNotices',{profileId,through}),
-};
 export const api={
   board:true,moderation:false,
   confirmAge:(profileId,data)=>call('confirmAge',{profileId,...data}),
@@ -84,6 +79,7 @@ export const api={
   unblockContacts:(id,profileId,member)=>call('unblockContacts',{id,profileId,member}),
   revokeContacts:(id,profileId)=>call('revokeContacts',{id,profileId}),
   blockContacts:(id,profileId,member)=>call('blockContacts',{id,profileId,member}),
+  pendingFeedback:(profileId,signal)=>call('pendingFeedback',{profileId},signal),
   feedback:(id,profileId,outcome,again)=>call('feedback',{id,profileId,outcome,again}),
   rendezvous:(id,profileId,signal)=>call('rendezvous',{id,profileId},signal),
   arrival:(id,profileId,here)=>call('arrival',{id,profileId,here}),

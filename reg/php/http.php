@@ -196,7 +196,7 @@ function runLive():void {
     $joining=$route==='/board.php'&&($data['op']??null)==='interest'
         &&($data['liked']??null)===true&&($data['participate']??null)===true;
     $boardOp=$route==='/board.php'?($data['op']??null):null;
-    $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','telegramCancel','contacts','showContacts','unblockContacts','subscribe','notices','readNotices','arrival','rendezvous','feedback'],true);
+    $contactFlow=in_array($boardOp,['telegramDelivery','telegramStatus','telegramStart','telegramCheck','telegramCancel','contacts','showContacts','unblockContacts','subscribe','notices','readNotices','arrival','rendezvous','feedback','pendingFeedback'],true);
     $requiresDocuments=$route==='/auth-api/start'||$removal||$joining||$contactFlow||in_array($boardOp,['save','confirmAge','participantAvatar'],true);
     $contacts=false;
     if ($auth||$review||$requiresDocuments||in_array($boardOp,['get','list','publicProfile','interest','participants','directions','restoreHidden','blockContacts','unsubscribe','export','stop','stopAll','hideSignature','revokeContacts','removeOwnPortrait'],true)) {

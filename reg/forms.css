@@ -52,6 +52,9 @@
 }
 .profile-meetings{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
 .profile-meetings h3{font:var(--title);letter-spacing:var(--type-h4-letter-spacing)}
+.profile-meetings .survey-entry{justify-content:space-between;text-align:left}
+.survey-entry>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.survey-entry>svg{flex:none}
 .profile-event .event-content h2{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
   overflow:hidden;text-overflow:ellipsis;

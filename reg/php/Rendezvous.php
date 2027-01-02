@@ -29,6 +29,30 @@ trait Rendezvous {
                 WHERE m.id=tvs_board_arrivals.meeting_id AND m.starts>?)',$now-1800);
     }
 
+    // Завершённые встречи не возвращаются в общую ленту.
+    private function pendingFeedback(array $a,string $viewer):array {
+        $this->fields($a,['op','profileId']);
+        if (!$viewer) throw new ApiError(401,'profile');
+        if (($a['profileId']??null)!==$viewer) throw new ApiError(409,'account');
+        if (!$this->accounts->contactsEnabled) return [];
+        $now=time();
+        $member=$this->hasTable('tvs_board_participants')
+            ?' OR EXISTS(SELECT 1 FROM tvs_board_participants p WHERE p.meeting_id=m.id AND p.member_id=:me)':'';
+        $exclude=$this->hasTable('tvs_board_feedback')
+            ?' AND NOT EXISTS(SELECT 1 FROM tvs_board_feedback f WHERE f.meeting_id=m.id AND f.member_id=:me)':'';
+        $q=$this->db->prepare("SELECT m.id,m.title,m.owner_id,m.starts FROM tvs_board_meetings m
+            WHERE m.starts>:since AND m.starts<=:ended AND (m.owner_id=:me $member) $exclude
+            ORDER BY m.starts DESC,m.id");
+        $q->execute(['since'=>$now-1800-86400,'ended'=>$now-1800,'me'=>$viewer]);
+        $items=[];
+        foreach ($q as $row) {
+            if (!$this->meetingMember($row['id'],$viewer,$row['owner_id'])) continue;
+            $items[]=['id'=>$row['id'],'title'=>$row['title'],'mine'=>$viewer===$row['owner_id'],
+                'until'=>(int)$row['starts']+1800+86400];
+        }
+        return $items;
+    }
+
     private function recordFeedback(array $a,string $id,string $viewer,bool $host,int $now):array {
         $outcome=$a['outcome']??null;
         if (!in_array($outcome,['met','missed','noHost','absent'],true)||
