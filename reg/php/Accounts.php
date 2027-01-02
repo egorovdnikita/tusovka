@@ -28,8 +28,8 @@ final class Accounts {
             !preg_match('~<dt>Электронная почта</dt><dd><a href="mailto:([^"]+@[^"]+)">~u',$html,$email)) return false;
         $versions=$contacts?['agreement'=>'__CONTACTS_AGREEMENT__','privacy'=>'__CONTACTS_PRIVACY__','contacts'=>self::CONTACTS]:
             ['agreement'=>self::AGREEMENT,'privacy'=>self::PRIVACY];
-        if ($contacts && $previous) $versions=['agreement'=>'__V29_AGREEMENT__','privacy'=>'__V29_PRIVACY__','contacts'=>'__V29_CONTACTS__'];
-        $versions['avatar']=$contacts?($previous?'__V29_AVATAR__':self::AVATAR):'__V12_AVATAR__';
+        if ($contacts && $previous) $versions=['agreement'=>'__V30_AGREEMENT__','privacy'=>'__V30_PRIVACY__','contacts'=>'__V30_CONTACTS__'];
+        $versions['avatar']=$contacts?($previous?'__V30_AVATAR__':self::AVATAR):'__V12_AVATAR__';
         foreach ($versions as $id=>$version) {
             if (preg_match_all('~<section id="'.$id.'".*?</section>~s',$html,$sections)!==1) return false;
             $text=str_replace([$person[1],$email[1],"\r\n"],['__NAME__','__EMAIL__',"\n"],$sections[0][0]);

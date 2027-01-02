@@ -1,4 +1,4 @@
-import {organizerDocuments} from './organizer-documents.mjs';
+import {organizerDocuments,inlineConsentDocuments} from './organizer-documents.mjs';
 import {portraitDocuments} from './portrait-documents.mjs';
 import {signatureDocuments} from './signature-documents.mjs';
 import {dailyAccessDocuments} from './daily-access-documents.mjs';
@@ -70,7 +70,8 @@ const edition26=composerDocuments(edition25);
 const edition27=dailyAccessDocuments(edition26);
 const edition28=signatureDocuments(edition27);
 const edition29=portraitDocuments(edition28);
-const connected=organizerDocuments(edition29);
+const edition30=organizerDocuments(edition29);
+const connected=inlineConsentDocuments(edition30);
 function version(id,templateSource=template){
   const template=templateSource;
   const start=template.indexOf('<section id="'+id+'"');
@@ -88,7 +89,10 @@ const read=path=>readFileSync(path,'utf8').replaceAll('__REG_HOST__',host)
   .replaceAll('__AVATAR_VERSION__',avatar)
   .replaceAll('__V8_CONTACTS__',version('contacts',edition8))
   .replaceAll('__V9_CONTACTS__',version('contacts',previous))
-  .replaceAll('__V29_AGREEMENT__',version('agreement',edition29))
+  .replaceAll('__V30_AGREEMENT__',version('agreement',edition30))
+  .replaceAll('__V30_PRIVACY__',version('privacy',edition30))
+  .replaceAll('__V30_CONTACTS__',version('contacts',edition30))
+  .replaceAll('__V30_AVATAR__',version('avatar',edition30))
   .replaceAll('__V29_PRIVACY__',version('privacy',edition29))
   .replaceAll('__V29_CONTACTS__',version('contacts',edition29))
   .replaceAll('__V29_AVATAR__',version('avatar',edition29))
@@ -193,11 +197,13 @@ const v27=dailyAccessDocuments(v26);
 const installed=supportLayout(v27);
 const v28=signatureDocuments(v27);
 const v29=portraitDocuments(v28);
-const beforeSupport=organizerDocuments(v29);
+const v30=organizerDocuments(v29);
+const beforeSupport=inlineConsentDocuments(v30);
+writeFileSync(out+'/requisites-v30.html',supportLayout(v30));
 writeFileSync(out+'/requisites-v29.html',supportLayout(v29));
 writeFileSync(out+'/requisites-v28.html',supportLayout(v28));
 const currentPage=supportLayout(beforeSupport);
-writeFileSync(out+'/requisites-v30-before-support.html',beforeSupport);
+writeFileSync(out+'/requisites-v31-before-support.html',beforeSupport);
 writeFileSync(out+'/requisites-v20.html',v20);
 writeFileSync(out+'/requisites-v21.html',incidentDocuments(v20));
 writeFileSync(out+'/requisites-v22.html',v22);
@@ -229,7 +235,7 @@ const bundled=lib.replace('__PWA_PACK__',gzipSync(JSON.stringify(pack)).toString
   .replace('__BEFORE_ICONS__',sha(currentPage.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__LEGACY_ICONS__',sha(beforeSupport.replace(icons,emptyIcon).replaceAll('\r\n','\n').trim()))
   .replace('__BEFORE_SUPPORT__',sha(beforeSupport.replaceAll('\r\n','\n').trim()))
-  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v29).replaceAll('\r\n','\n').trim()))
+  .replace('__DOCUMENT_SOURCE__',sha(supportLayout(v30).replaceAll('\r\n','\n').trim()))
   .replace('__DOCUMENT_PAGE__',gzipSync(readFileSync(out+'/requisites-contacts.html')).toString('base64'));
 writeFileSync(out+'/core.php',header+'\n'+bundled);
 const server=read('reg/php/http.php').replaceAll('__MODERATOR_PIN__',moderatorPin).replaceAll('__INDEX_SHA__',sha(html))+bundled+`

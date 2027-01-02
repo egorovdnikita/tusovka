@@ -477,13 +477,15 @@
 .avatar-palette button:first-child:before{background:conic-gradient(var(--swatches))}
 .avatar-palette button:first-child{--swatches:var(--light-swatches,var(--surface))}
 @media(prefers-color-scheme:dark){.avatar-palette button:first-child{--swatches:var(--dark-swatches,var(--surface))}}
-.publish-alias{margin-block-start:var(--spacing-4xs);display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-2xs);font:var(--small);color:var(--muted);overflow-wrap:anywhere}
-.publish-alias{display:flex;align-items:center;gap:var(--spacing-2xs);color:var(--main)}
+.publish-alias{display:flex;align-items:center;gap:var(--spacing-2xs);min-width:0;cursor:pointer}
+.publish-alias .contact-switch{border:0}
+.publish-alias:has(:disabled){cursor:default}
 .signature-info{display:grid;min-width:0;flex:1;gap:var(--spacing-4xs)}
+.signature-heading{display:flex;align-items:center;gap:var(--spacing-4xs);min-width:0}
 .signature-info .author{font:var(--label)}
 .signature-info>span:last-child,.author-school{color:var(--muted);font:var(--small)}
 .author-school{white-space:nowrap;max-width:32%;overflow:hidden;text-overflow:ellipsis;margin-inline-end:auto}
-.publish-alias a{color:inherit;text-decoration:underline}
+.signature-heading .author-school{flex:none;max-width:45%}
 :is(.meeting-composer,.profile-fields){--field-height:var(--control-height)}
 .float-field input[name=landmark]:not(:focus)::placeholder{opacity:0}
 .school-field[data-empty]:is(:focus-visible,[aria-expanded=true])>span{

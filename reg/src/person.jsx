@@ -28,7 +28,7 @@ export function avatarStyle(color,face){
 }
 export function Avatar({person,large=false}){
   const face=person?.emoji||guestEmoji();
-  return <span aria-hidden="true" className={'person-avatar'+(large?' large-face':'')}
+  return <span aria-hidden="true" className={'person-avatar'+(person?.portrait?' has-portrait':'')+(large?' large-face':'')}
     data-face={face} style={avatarStyle(person?.avatarColor,face)}>
     <span className="face-fallback">{person?.portrait?<img alt="" src={person.portrait}/>:face}</span>
     {person?.portrait&&<span className="face-tag">{face}</span>}

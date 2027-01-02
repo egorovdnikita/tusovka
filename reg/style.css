@@ -212,7 +212,7 @@ img{max-width:100%}
 .menu-list,.emoji-grid{mask-image:linear-gradient(transparent,currentColor var(--from),currentColor calc(100% - var(--to)),transparent)}
 
 /* Аватар. Статус без отдельной подложки. */
-.person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:var(--spacing-4xs);--offset:0px;
+.person-avatar{--avatar-color:transparent;--face:var(--size-48);--glyph:var(--size-32);--badge:var(--size-16);--cut:calc(var(--spacing-10)/2);--offset:0px;
   display:inline-grid;place-items:center;position:relative;flex:none;width:var(--face);height:var(--face);border-radius:50%;font-size:var(--glyph);line-height:1;--avatar-fill:var(--avatar-color,transparent)}
 @media(prefers-color-scheme:dark){
   .person-avatar[data-face="🐙"]{--avatar-dark:#522937}
@@ -220,14 +220,15 @@ img{max-width:100%}
   .person-avatar{--avatar-fill:var(--avatar-dark,color-mix(in oklch,var(--avatar-color) 32%,var(--page)))}
 }
 .profile-link .person-avatar{--face:var(--size-40);--glyph:var(--size-24);--offset:calc(-1 * var(--spacing-4xs))}
-.person-title .person-avatar{--face:var(--size-32);--glyph:var(--size-20);--badge:var(--size-12);--cut:var(--spacing-min)}
+.person-title .person-avatar{--face:var(--size-32);--glyph:var(--size-20);--badge:var(--size-12);--cut:var(--spacing-4xs)}
 .person-avatar.large-face{--face:calc(2 * var(--size-64));--glyph:var(--size-80);--badge:var(--size-40);--cut:var(--size-14);--offset:calc(-1 * var(--spacing-6))}
 .face-tag{position:absolute;display:grid;place-items:center;bottom:var(--offset);right:var(--offset);font-size:var(--badge);width:var(--badge);height:var(--badge)}
 .face-fallback{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;background:var(--avatar-fill)}
-.person-avatar:has(.face-tag) .face-fallback{
+.person-avatar.has-portrait .face-fallback{
   --center:calc(100% - var(--offset) - var(--badge)/2);
   --hole:calc(var(--badge)/2 + var(--cut));
-  mask-image:radial-gradient(circle at var(--center) var(--center),transparent calc(var(--hole) - 1px),black var(--hole))
+  --mask:radial-gradient(circle at var(--center) var(--center),transparent calc(var(--hole) - .5px),black calc(var(--hole) + .5px));
+  -webkit-mask-image:var(--mask);mask-image:var(--mask)
 }
 .author,.event-top,.attendance,.event-meta,.category{display:flex;align-items:center;min-width:0;gap:var(--spacing-4xs)}
 .author strong{font:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -466,7 +467,7 @@ body:has(.sheet-layer) .notification,.notification:has(~.notification){display:n
 .case-list>p {text-align:center;padding:24px 0}
 .case-author {margin-top:4px;font-weight:600}
 .case-author .person-avatar {width:40px;height:40px;font-size:24px}
-.case-author .face-tag {width:18px;height:18px;font-size:13px}
+.case-author .person-avatar:not(.large-face){--badge:var(--size-14);--cut:var(--spacing-4xs)}
 .case-card .cover {width:144px;height:144px;border-radius:24px;margin:0}
 .case-actions .box-button.soft-pill {flex:1 1 auto;background:var(--page);min-height:48px}
 .case-actions .box-button.caution {color:#b12728;--box-ctl-content:#b12728}

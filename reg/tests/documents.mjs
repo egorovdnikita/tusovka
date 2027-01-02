@@ -44,10 +44,13 @@ assert.match(edition29,/Гости фото не видят/);
 assert.match(current,/Гости видят только фото организатора/);
 assert.doesNotMatch(current,/Загрузка и показ фото пользователей и обложек отключены/);
 assert.throws(()=>signatureDocuments(current),/исходную редакцию 27/);
-assert.match(current,/№ 30/);
+const edition30=read('.data/reg/requisites-v30.html');
+assert.match(edition30,/№ 30/);
+assert.match(current,/№ 31/);
+assert.doesNotMatch(current,/Разрешить показ и опубликовать|в окне «Организатор»/);
 for(const id of ['agreement','privacy','avatar']){
   const section=current.split('<section id="'+id+'"')[1].split('</section>')[0];
-  assert.match(section,/«Разрешить показ и опубликовать»/);
+  assert.match(section,/«Разрешаю показ профиля в ленте»/);
   assert.match(section,/«Организатор» и (?:нейтральный значок )?👤/);
 }
 assert.doesNotMatch(current,/Показать подпись всем|второй эмодзи служит статусом/);
@@ -85,7 +88,7 @@ for(const id of ['agreement','privacy','contacts']){
   assert.doesNotMatch(section,/WhatsApp|не проверяет принадлежность|вход через Telegram/i);
 }
 for(const id of ['agreement','privacy','contacts','avatar']){
-  const prior=edition29.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
+  const prior=edition30.match(new RegExp('<section id="'+id+'"[^]*?</section>'))[0];
   assert.ok(read(web+'live.php').includes(createHash('sha256').update(prior).digest('hex')));
 }
 assert.ok(!launch.includes('SMS Aero')&&launch.includes('только для связи'));
@@ -229,7 +232,7 @@ assert.match(launch,/Удаляем прежние фото/i);
 assert.match(launch,/включая связанные снимки/);
 assert.doesNotMatch(launch.split('<section id="distribution"')[1].split('</section>')[0],/□ (?:Снимок профиля|Изображение встречи|Отображаемое имя|Отметка о подтверждении Telegram)/);
 const client=read(web+assets.find(([,file])=>file.endsWith('.js'))[1]);
-assert.doesNotMatch(client,/Подтверждаю и публикую|Оставить эмодзи/);
+assert.doesNotMatch(client,/Подтверждаю и публикую|Оставить эмодзи|Разрешить показ и опубликовать|Условия показа/);
 for(const label of ['Добавить фото','Изменить фото','Удалить фото'])assert.ok(client.includes(label));
 assert.match(client,/Выбрать эмодзи/);
 assert.doesNotMatch(client,/Убрать статус|Выбрать статус|Показать подпись всем|Фото увидят организатор|Эмодзи для ленты/);
@@ -276,7 +279,7 @@ assert.equal(profileForm.match(/<AgeScreen /g)?.length,2);
 assert.equal(profileForm.match(/<RegistrationChecks /g)?.length,1);
 assert.match(profileForm,/!restricted&&<div className="sheet-actions">\s*<RegistrationChecks \{\.\.\.checks\}/);
 assert.equal(current.match(/href="#age"/g)?.length,1);
-const oldLayout=read('.data/reg/requisites-v30-before-support.html');
+const oldLayout=read('.data/reg/requisites-v31-before-support.html');
 assert.equal(current.slice(current.indexOf('<section id="rules"')),oldLayout.slice(oldLayout.indexOf('<section id="rules"')));
 assert.match(launch,/Мне исполнилось 18 лет/);
 assert.match(launch,/Пользователю нет 18 лет/);

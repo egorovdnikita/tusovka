@@ -43,5 +43,7 @@ assert.equal(plain.props.children[0].props.children,'🦊');
 assert.ok(!plain.props.children[1]);
 const photo=Avatar({person:{emoji:'🦊',statusEmoji:'⚡',portrait:'fixture'}});
 assert.equal(photo.props.children[1].props.children,'🦊');
+assert.match(photo.props.className,/has-portrait/);
+assert.doesNotMatch(plain.props.className,/has-portrait/);
 assert.equal(CheckMark({variant:'interest'}).type,'svg');
 console.log('Галочка только при подтверждённом Telegram у автора, в профиле и у участника — OK');

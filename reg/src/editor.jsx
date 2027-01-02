@@ -1,6 +1,4 @@
 import {schoolById} from './communities.mjs';
-import {BottomSheet} from './sheets.jsx';
-import {compact} from './ui.jsx';
 import {Avatar,Author,Glyph} from './person.jsx';
 import {enabled as emailEnabled} from './email.jsx';
 import {ActionBar,Button,Notification} from './product.jsx';
@@ -27,14 +25,20 @@ function ScheduleField({type,label,value,onChange,...props}){
   </div>;
 }
 
-function PublicSignature({person}){
-  return <div className="publish-alias">
+function PublicSignature({person,checked,disabled,onChange}){
+  return <label className="publish-alias">
     <Avatar person={person}/>
     <span className="signature-info">
-      <Author person={person}/>
-      <span>{schoolById(person.school)?.name} · Видно всем в ленте</span>
+      <span className="signature-heading">
+        <Author person={person}/>
+        <span className="author-school">· {schoolById(person.school)?.name}</span>
+      </span>
+      <span id="organizer-consent-label">Разрешаю показ профиля в ленте</span>
     </span>
-  </div>;
+    <input type="checkbox" role="switch" className="contact-switch" name="organizer"
+      aria-labelledby="organizer-consent-label" required checked={checked} disabled={disabled}
+      onChange={event=>onChange(event.target.checked)}/>
+  </label>;
 }
 
 // Если нужно исправить данные или подождать, повторная публикация
@@ -59,6 +63,10 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
   const [approval,setApproval]=useState(null);
   const user=account.user;
   const signatureKey=JSON.stringify([user?.id,user?.school,user?.name,user?.emoji,user?.avatarColor,user?.statusEmoji,user?.portraitStamp]);
+  const needsApproval=!!user?.school&&!draftOnly;
+  const approved=approval===signatureKey;
+  // Даже возврат к прежнему фото не восстанавливает отметку.
+  useLayoutEffect(()=>{setApproval(null);},[signatureKey]);
   const scroll=useRef(0);
   const [title,setTitle]=useState(seed.title||'');
   const manual=useRef(new Set(seed.draftId?['date','time','place']:[]));
@@ -126,8 +134,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
       setError({emoji:'📍',message:'Оставь только ориентир без контактов и номеров помещений'});
       return;
     }
-    if(user?.school&&!draftOnly)setApproval(signatureKey);
-    else create();
+    if(needsApproval&&!approved)return;
+    create();
   }
   function onKeyDown(event){
     if(event.key==='Enter'&&!event.nativeEvent.isComposing&&['title','landmark'].includes(event.target.name)){
@@ -179,7 +187,8 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           autoComplete="off" maxLength={100} enterKeyHint="done" value={landmark} onChange={e=>setLandmark(e.target.value)}/>
       </fieldset>
       {contacts.fields}
-      {!conflict&&user?.school&&<PublicSignature person={user}/>}
+      {!conflict&&needsApproval&&<PublicSignature person={user} disabled={busy} checked={approved}
+        onChange={checked=>setApproval(checked?signatureKey:null)}/>}
     </div>
     <ActionBar className="form-actions create-actions">
       {error&&<Notification {...error} onDismiss={()=>setError(null)}/>}
@@ -188,22 +197,9 @@ export function Editor({editorPage,openEditorPage,publish,discardConflict,hidden
           onClick={()=>window.open('/#meeting-'+encodeURIComponent(conflict.id),'_blank','noopener,noreferrer')}>Открыть публикацию</Button>
         <Button fullWidth family="neutral" disabled={busy} onClick={discardConflict}>Отменить правки</Button>
       </div>}
-      {!conflict&&<Button className="primary-pill" type="submit" disabled={!canSubmit||!contacts.ready||error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
+      {!conflict&&<Button className="primary-pill" type="submit" disabled={!canSubmit||!contacts.ready||(needsApproval&&!approved)||error?.disabled} loading={busy} startIcon={<Glyph name="check" size={24}/>}>
         {submitLabel}
       </Button>}
     </ActionBar>
-    {approval===signatureKey&&user?.school&&<BottomSheet label="Организатор" close={()=>setApproval(null)} centered={!compact.matches}>
-      {(hide,exit)=><section className="action-sheet">
-        <div className="sheet-copy">
-          <h2>Организатор</h2>
-          <PublicSignature person={user}/>
-          <a href="/requisites.html#avatar" target="_blank" rel="noopener noreferrer">Условия показа</a>
-        </div>
-        <div className="sheet-actions">
-          <Button fullWidth disabled={busy||!contacts.ready} onClick={()=>exit(()=>{setApproval(null);create();})}>Разрешить показ и опубликовать</Button>
-          <Button family="neutral" fullWidth onClick={hide}>Назад</Button>
-        </div>
-      </section>}
-    </BottomSheet>}
   </form>;
 }
