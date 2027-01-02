@@ -44,7 +44,15 @@ $item=$read($host,'save',$draft);
 $share=['draftId'=>'2572fb80-cc3e-435e-956a-2ceff164bce0','portraitStamp'=>$host['user']['portraitStamp']]+$draft;
 denied(409,fn()=>$read($host,'save',['portraitStamp'=>$member['user']['portraitStamp']]+$share));
 $published=$read($host,'save',$share);
+// Даже если в базе осталась привязка к открытому снимку из редакции 31,
+// список и прямой запрос карточки не отдают его гостям и посторонним.
+check(!$db->query("SELECT 1 FROM sqlite_master WHERE name='tvs_public_portraits'")->fetchColumn());
+$db->exec('CREATE TABLE tvs_public_portraits (
+    meeting_id TEXT PRIMARY KEY REFERENCES tvs_board_signatures(meeting_id) ON DELETE CASCADE,
+    stamp TEXT NOT NULL REFERENCES tvs_portraits(stamp) ON DELETE CASCADE)');
+$db->prepare('INSERT INTO tvs_public_portraits VALUES(?,?)')->execute([$published['id'],$share['portraitStamp']]);
 $public=fn()=>$read([],'get',['id'=>$published['id']])['author'];
+check(!isset($read($member,'get',['id'=>$published['id']])['author']['portrait']));
 check(!isset($public()['portrait'])&&!isset($public()['portraitStamp'])&&!isset($public()['publicId']));
 check(count($read([],'list'))===2);
 check(!str_contains(json_encode($read([],'list')),'portrait'));
