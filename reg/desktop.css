@@ -1,7 +1,7 @@
 /* Лента центрируется относительно окна. Навигация не участвует в её ширине. */
 @media(min-width:1024px){
   :root{
-    --column:min(712px,calc(100vw - 2 * (var(--rail-width) + var(--rail-gap) + 16px)));
+    --column:min(632px,calc(100vw - 2 * (var(--rail-width) + var(--rail-gap) + 16px)));
     --rail-width:clamp(192px,calc(25vw - 64px),224px);
     --rail-gap:clamp(24px,calc(12.5vw - 104px),48px);
     --desktop-top:clamp(16px,3.7vh,40px);
@@ -29,6 +29,8 @@
   .desktop-nav .create-morph{margin-top:var(--spacing-xs)}
   .desktop-nav .create-morph>.primary-pill{width:100%;padding-inline:var(--spacing-2xs)}
   .desktop-nav .primary-pill[aria-current]{background:var(--interaction-neutral-grayscale-soft-fill-default);color:var(--main)}
+  .desktop-nav .primary-pill[aria-current]:hover{background:var(--interaction-neutral-grayscale-soft-fill-hover)}
+  .desktop-nav .primary-pill[aria-current]:active{background:var(--interaction-neutral-grayscale-soft-fill-active)}
   .desktop-rules{align-self:flex-start;gap:var(--spacing-4xs);font:var(--small);color:var(--muted);margin-top:auto;padding:var(--spacing-m) 0 var(--gap)}
   #feed{padding-bottom:var(--size-40)}
   #feed>header{padding-top:var(--desktop-top);background:var(--page);margin-bottom:var(--spacing-4xs)}
@@ -63,20 +65,16 @@
   #side[data-page] .panel-controls h1{font:var(--headline);letter-spacing:-.6px}
   #side[data-page] .context-menu{right:var(--inset)}
   #side[data-page] #close{position:static;margin-left:calc(-1 * var(--spacing-2xs))}
-  #side[data-page] .profile-summary{
-    display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--spacing-s);
-    row-gap:var(--gap);text-align:left;align-items:center;
-  }
-  #side[data-page] .profile-summary .person-avatar{grid-row:1/3;--face:96px;--glyph:64px;--badge:32px;--cut:10px}
-  #side[data-page] .profile-summary h3{grid-column:2;align-self:end;justify-content:start;text-align:left;font:var(--title)}
-  #side[data-page] .profile-identity{grid-column:2;align-self:start;align-items:start;text-align:left}
-  #side[data-page] .profile-edit{grid-column:3;grid-row:1/3;margin:0}
-  #side[data-page] .profile-content>.empty-state{margin-block:var(--size-64)}
-  #side[data-page] :is(#form[data-stage=composer],.profile-form){flex:0 1 auto}
+  /* Оставшееся место от нижней границы профиля до края окна. */
+  #side[data-page] .profile-content:has(>.empty-state){gap:0;padding-bottom:0}
+  #side[data-page] .profile-content>.empty-state{flex:1 0 auto;margin:0}
+  #side[data-page] .profile-form{flex:0 1 auto}
   #side[data-page] :is(.profile-fields,#form[data-stage=composer] .creation-fields):has(+.action-bar>.primary-pill){
     --reserved:0px;--clearance:var(--spacing-s);
   }
-  #side[data-page] :is(.profile-form,#form[data-stage=composer]) .form-actions{padding-top:var(--spacing-2xs);align-items:flex-end}
+  #side[data-page] :is(.profile-form,#form[data-stage=composer]) .form-actions{padding-top:var(--spacing-2xs)}
+  #side[data-page] .profile-form .form-actions{align-items:flex-end}
+  #side[data-page] #form[data-stage=composer] .create-actions{align-items:center}
   #side[data-page] :is(.profile-form,#form[data-stage=composer]) .form-actions::before{content:none}
   #side[data-page] #form .meeting-composer{padding-top:0}
   #side[data-page] .meeting-composer textarea{text-align:left}

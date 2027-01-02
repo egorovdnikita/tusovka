@@ -36,7 +36,9 @@ export function usePageMotion({showLoader,open,route,mobile,topic,community,retu
     if(!feed||!last||last.mobile!==mobile||matchMedia(reduce).matches||!feed.animate)return;
     if(open!==last.open||route!==last.route){
       enter.current?.cancel();
-      if(open&&side&&!exit.current){
+      // Аватар остаётся на месте при переходе от просмотра к правке и обратно.
+      const sameProfile=!mobile&&side?.dataset.page==='#mine'&&last.route.startsWith('profile/');
+      if(open&&side&&!exit.current&&!sameProfile){
         const focused=side.querySelector('input:focus,textarea:focus');
         const first=!mobile&&!last.open;
         const shift=focused?'0 0':mobile?(back?'-16px 0':'16px 0'):first?'0 12px':'0 6px';
